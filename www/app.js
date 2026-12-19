@@ -1007,8 +1007,8 @@ function boot() {
   watchNetwork();
   linkFromAddress();
   addEventListener("hashchange", linkFromAddress);
-  const last = Store.get("last", null);
-  if (last && chats.some((c) => c.id === last)) openChat(last); else renderChat();
+  // like Claude: every time the app opens, it starts on a new chat; earlier chats stay in the list
+  renderChat();
   updateSend();
   nativeLook();
   warmLocal();
@@ -1020,7 +1020,18 @@ function boot() {
   }).catch(() => {});
   setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
   const app = plugin("App");
-  if (app) app.addListener("resume", () => { checkUpdate(false).catch(() => {}); });
+  let leftAt = 0;
+  if (app) {
+    app.addListener("pause", () => { leftAt = Date.now(); });
+    app.addListener("resume", () => {
+      // back after a long time away counts as opening the app again
+      if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
+      leftAt = 0;
+      checkUpdate(false).catch(() => {});
+    });
+  }
 }
+
+const AWAY_NEW_CHAT = 30 * 60e3;   // half an hour
 
 boot();

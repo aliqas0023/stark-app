@@ -63,6 +63,11 @@ async def run(p, name, viewport, ua):
     check(seen and seen[0]["model"] == "qwen/qwen3.8-27b", f"[{name}] Groq used")
     await page.screenshot(path=str(HERE / "tests" / f"{name}-chat.png"))
 
+    # opening the app again starts a new chat, like Claude; the old one stays in the list
+    await page.goto(base)
+    await page.wait_for_timeout(500)
+    check(await page.locator(".msg").count() == 0, f"[{name}] opens on a new chat")
+
     await page.click("#open-side")
     await page.wait_for_timeout(350)
     check(await page.locator(".side-group").first.inner_text() == "اليوم", f"[{name}] sidebar groups by day")
