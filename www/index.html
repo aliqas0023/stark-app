@@ -12,8 +12,11 @@
         var web = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StarkWeb;
         var st = JSON.parse(localStorage.getItem("stark.web") || "{}");
         if (!web || !(st.active || st.pending)) return;
+        var name = function (p) { return String(p || "").replace(/^file:\/\//, "").replace(/\/+$/, "").split("/").pop(); };
         web.info().then(function (i) {
-          var running = [st.active, st.pending].filter(function (b) { return b && b.path === i.path; })[0];
+          var running = [st.active, st.pending].filter(function (b) {
+            return b && name(b.path).indexOf("web-") === 0 && name(b.path) === name(i.path);
+          })[0];
           if (!running) return;
           st.bad = running.version;
           st.active = null;

@@ -112,6 +112,11 @@ const Update = (() => {
     fetchFn = fetchFn || ((...a) => fetch(...a));
     const dir = `${SNAPSHOTS}/web-${version}`;
     const { fetch: fetchList, copy } = plan(current, next);
+    if (fs.read) {   // already made earlier (for example, before the app was closed): use it as it is
+      try {
+        if (await fs.read(`${dir}/release.json`) === JSON.stringify(next)) return await fs.uri(dir);
+      } catch (_) {}
+    }
     await fs.remove(dir);
     try {
       const place = async (p, bytes) => {
@@ -133,6 +138,20 @@ const Update = (() => {
     }
   }
 
-  return { check, newer, pick, parse, later, shouldPrompt, plan, webAllowed, prepareWeb, fetchManifest, sha256, SNAPSHOTS };
+  /** The folder name of a downloaded copy ("web-1.0.11"), whatever form its path is written in. */
+  function bundleName(p) {
+    let s = String(p || "").replace(/^file:\/\//, "");
+    try { s = decodeURIComponent(s); } catch (_) {}
+    return s.replace(/\/+$/, "").split("/").pop();
+  }
+
+  /** Do two paths point at the same downloaded copy? (The phone may report it differently than it was saved.) */
+  function sameBundle(a, b) {
+    const x = bundleName(a);
+    return x.startsWith("web-") && x === bundleName(b);
+  }
+
+  return { check, newer, pick, parse, later, shouldPrompt, plan, webAllowed, prepareWeb, fetchManifest, sha256, SNAPSHOTS,
+    bundleName, sameBundle };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Update;

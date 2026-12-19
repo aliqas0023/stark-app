@@ -3,9 +3,9 @@
 /* Shows a streaming answer the way a person reads it: whole words at an even pace, quicker when the answer is far
    ahead, and each new word fading in softly. The model's text arrives in bursts; this smooths them out. */
 const Reveal = (() => {
-  const MIN_CPS = 55;        // letters per second when the model is slow
-  const CATCH_UP = 0.45;     // seconds to clear what has piled up
-  const END_CATCH_UP = 0.28; // once the answer is complete, finish a bit faster
+  const BASE_CPS = 75;       // letters per second: a calm reading pace, like Claude
+  const PER_BACKLOG = 0.22;  // speeds up gently when a lot is waiting, so long answers never drag
+  const MAX_CPS = 420;
   const LONG_WORD = 18;      // never wait longer than this for a word to end
   const FADE_MS = 260;       // how long a new word takes to fade in
 
@@ -23,13 +23,8 @@ const Reveal = (() => {
     if (st.shown > target.length) { st.shown = target.length; st.carry = 0; }
     const backlog = target.length - st.shown;
     if (backlog <= 0) { st.carry = 0; return st.shown; }
-    let want = Math.max(MIN_CPS, backlog / CATCH_UP);
-    if (finishing) {
-      // the answer is complete: show the rest within a fixed short time
-      if (st.left === undefined) st.left = END_CATCH_UP;
-      want = Math.max(want, backlog / Math.max(st.left, dt));
-      st.left -= dt;
-    }
+    // the same calm pace to the very end, so the answer never jumps out at once
+    const want = Math.min(MAX_CPS, BASE_CPS + backlog * PER_BACKLOG) * (finishing ? 1.15 : 1);
     st.cps = st.cps ? st.cps + (want - st.cps) * Math.min(1, dt * 8) : want;   // ease speed changes
     st.carry += st.cps * dt;
     if (st.carry < 1) return st.shown;

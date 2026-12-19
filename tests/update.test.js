@@ -178,3 +178,29 @@ test("the manifest of a release is read from that release's files", async () => 
   assert.deepEqual(got, next);
   assert.deepEqual(calls, [RAW + "release.json"]);
 });
+
+test("the running copy is recognised however its path is written", () => {
+  // the app keeps the path as a file:// address; Android and iPhone report a plain path, and on iPhone the
+  // app's folder can move after AltStore reinstalls it
+  assert.equal(Update.sameBundle("file:///data/user/0/app.stark.assistant/files/NoCloud/ionic_built_snapshots/web-1.0.11",
+    "/data/user/0/app.stark.assistant/files/NoCloud/ionic_built_snapshots/web-1.0.11"), true);
+  assert.equal(Update.sameBundle("file:///var/mobile/Containers/Data/Application/AAAA/Library/NoCloud/ionic_built_snapshots/web-1.0.11/",
+    "/var/mobile/Containers/Data/Application/BBBB/Library/NoCloud/ionic_built_snapshots/web-1.0.11"), true);
+  assert.equal(Update.sameBundle("/x/NoCloud/ionic_built_snapshots/web-1.0.11", "/x/NoCloud/ionic_built_snapshots/web-1.0.12"), false);
+  assert.equal(Update.sameBundle("/x/web-1.0.11", "/android_asset/public"), false);
+  assert.equal(Update.sameBundle("", ""), false);
+});
+
+test("an update that is already in its folder is not downloaded again", async () => {
+  const next = manifest({ "app.js": "new" });
+  const fs = memoryFs();
+  const dir = "NoCloud/ionic_built_snapshots/web-1.0.9";
+  fs.files[dir + "/app.js"] = "new";
+  fs.files[dir + "/release.json"] = JSON.stringify(next);
+  fs.read = async (p) => { if (!(p in fs.files)) throw new Error("missing"); return fs.files[p]; };
+  const calls = [];
+  const path = await Update.prepareWeb({ version: "1.0.9", current: manifest({ "app.js": "old" }), next, fs, fetchFn: web({}, calls), origin: ORIGIN });
+  assert.equal(path, "/data/app/files/" + dir);
+  assert.equal(calls.length, 0);
+  assert.equal(fs.files[dir + "/app.js"], "new");
+});

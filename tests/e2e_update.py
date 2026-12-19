@@ -85,21 +85,41 @@ async def main():
             check(calls["writes"].get(dir_ + "/brand-new.txt") == "hello", "a new file was written")
             check(len([k for k in calls["writes"] if k.startswith(dir_ + "/")]) == len(nxt["files"]) + 1,
                   "every file of the new version is in its folder")
-            check(calls["useBundle"] == [{"path": "file:///data/user/0/app.stark.assistant/files/" + dir_, "now": False}],
-                  f"the update is set for the next start {calls['useBundle']}")
+            await page.wait_for_function("window.__calls.useBundle.length > 1", timeout=10000)
+            calls = await page.evaluate("window.__calls")
+            path = "file:///data/user/0/app.stark.assistant/files/" + dir_
+            check(calls["useBundle"][0] == {"path": path, "now": False}, f"the update is kept for the next start {calls['useBundle'][0]}")
+            check(calls["useBundle"][1] == {"path": path, "now": True}, "and, with nothing going on, switched to straight away")
             state = json.loads(await page.evaluate("localStorage.getItem('stark.web')"))
-            check(state.get("pending", {}).get("version") == "1.0.9", "the app remembers the update is waiting")
-            toast = await page.text_content("#toast") if await page.query_selector("#toast") else ""
-            check("1.0.9" in (toast or ""), f"the owner is told quietly [{(toast or '').strip()}]")
+            check(state.get("pending", {}).get("version") == "1.0.9", "the app remembers which copy it switched to")
             check(not await page.is_visible("#sheet"), "no pop-up interrupts the owner")
+            toast = (await page.text_content("#toast") or "") if await page.query_selector("#toast") else ""
+            check("تفتح التطبيق مرة ثانية" not in toast, "nobody is asked to close and reopen the app")
             check(not errors, f"no page errors {errors}")
+
+            # the new copy starts: the phone reports the folder as a plain path, and the app knows it is updated
+            ctx3 = await b.new_context(viewport={"width": 412, "height": 900})
+            page3 = await ctx3.new_page()
+            plain = "/data/user/0/app.stark.assistant/files/" + dir_
+            await page3.add_init_script(STAND_INS.replace("path: ''", "path: '" + plain + "'") +
+                "localStorage.setItem('stark.web', JSON.stringify({ pending: { version: '1.0.9', path: 'file://" + plain + "' } }));")
+            await ctx3.route("https://api.github.com/**", lambda r: r.fulfill(status=200, content_type="application/json",
+                body=json.dumps(release), headers={"Access-Control-Allow-Origin": "*"}))
+            await page3.goto(f"http://127.0.0.1:{PORT}/")
+            await page3.wait_for_timeout(3500)
+            st3 = json.loads(await page3.evaluate("localStorage.getItem('stark.web')"))
+            check((st3.get("active") or {}).get("version") == "1.0.9" and not st3.get("pending"), f"the new copy knows it is running {st3}")
+            t3 = (await page3.text_content("#toast") or "")
+            check("1.0.9" in t3, f"the owner is told it updated [{t3.strip()}]")
+            calls3 = await page3.evaluate("window.__calls")
+            check(calls3["useBundle"] == [], "and it does not download or switch again")
 
             # a downloaded version that cannot start goes back to the built-in one by itself
             ctx2 = await b.new_context(viewport={"width": 412, "height": 900})
             await ctx2.route("**/app.js", lambda r: r.fulfill(status=200, body="throw new Error('broken update')"))
             page2 = await ctx2.new_page()
             bundle = "file:///data/user/0/app.stark.assistant/files/" + dir_
-            await page2.add_init_script(STAND_INS.replace("path: ''", "path: '" + bundle + "'") +
+            await page2.add_init_script(STAND_INS.replace("path: ''", "path: '" + bundle.replace("file://", "") + "'") +
                 "window.Capacitor.Plugins.StarkWeb.useBuiltIn = async () => { __calls.builtIn = true; };" +
                 "localStorage.setItem('stark.web', JSON.stringify({ pending: { version: '1.0.9', path: '" + bundle + "' } }));")
             await page2.goto(f"http://127.0.0.1:{PORT}/")

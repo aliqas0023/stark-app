@@ -809,11 +809,18 @@ async function settleWebState() {
   let info = {};
   try { info = await sw.info(); } catch (_) { return; }
   const st = webState();
-  if (st.pending && info.path === st.pending.path) { st.active = st.pending; st.pending = null; }
-  if (st.active && info.path !== st.active.path) st.active = null;
+  if (st.pending && Update.sameBundle(info.path, st.pending.path)) {
+    st.active = st.pending;
+    st.pending = null;
+    toast(`تحدّث Stark إلى ${st.active.version} ✓`);
+  }
+  if (st.active && !Update.sameBundle(info.path, st.active.path)) st.active = null;
   saveWebState(st);
   cleanOldBundles(st).catch(() => {});
 }
+
+/** Nothing is going on, so the app can switch to the new copy without disturbing anyone. */
+const idle = () => !state.busy && !state.voiceMode && !els.input.value.trim() && document.visibilityState === "visible";
 
 async function cleanOldBundles(st) {
   const fsp = plugin("Filesystem");
@@ -844,6 +851,7 @@ function libraryFs() {
   const fsp = plugin("Filesystem");
   return {
     remove: (dir) => fsp.rmdir({ path: dir, directory: "LIBRARY", recursive: true }).catch(() => {}),
+    read: async (p) => (await fsp.readFile({ path: p, directory: "LIBRARY", encoding: "utf8" })).data,
     write: (p, bytes) => fsp.writeFile({ path: p, data: toBase64(bytes), directory: "LIBRARY", recursive: true }),
     uri: async (p) => (await fsp.getUri({ path: p, directory: "LIBRARY" })).uri,
   };
@@ -877,7 +885,17 @@ async function webUpdate(found) {
 async function restartIntoUpdate() {
   const st = webState();
   const sw = plugin("StarkWeb");
-  if (sw && st.pending) await sw.useBundle({ path: st.pending.path, now: true });
+  if (!sw || !st.pending) return;
+  // a copy that will not take after a few tries is given up on, so the app never keeps reloading
+  st.pending.tries = (st.pending.tries || 0) + 1;
+  if (st.pending.tries > 3) { st.bad = st.pending.version; st.pending = null; saveWebState(st); return; }
+  saveWebState(st);
+  try {
+    await sw.useBundle({ path: st.pending.path, now: true });
+  } catch (_) {
+    st.pending = null;
+    saveWebState(st);
+  }
 }
 
 /** Full update: Android installs the APK the app downloads itself; iPhone hands the link to AltStore. */
@@ -915,8 +933,8 @@ async function checkUpdate(byHand) {
   if (!found) { if (byHand) toast(`عندك آخر نسخة (${runningVersion()}).`); return; }
   if (await webUpdate(found)) {
     showUpdateNote(found);
-    if (byHand) await restartIntoUpdate();
-    else toast(`نزل تحديث Stark ${found.version}. يشتغل من تفتح التطبيق مرة ثانية.`);
+    // switch straight away when nothing is going on; otherwise it happens the next time Stark comes back on screen
+    if (byHand || idle()) await restartIntoUpdate();
     return;
   }
   if (!byHand && !Update.shouldPrompt(found.version)) return;
@@ -1063,6 +1081,8 @@ function boot() {
       // back after a long time away counts as opening the app again
       if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
       leftAt = 0;
+      // an update that is already downloaded is switched to now, before anything else starts
+      if (webState().pending && idle()) { restartIntoUpdate().catch(() => {}); return; }
       checkUpdate(false).catch(() => {});
     });
   }

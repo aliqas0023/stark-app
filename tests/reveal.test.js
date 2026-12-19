@@ -26,23 +26,26 @@ test("words appear whole, never cut in the middle", () => {
   }
 });
 
-test("a big burst from a fast model is mostly shown within the first second", () => {
-  const long = "كلمة ".repeat(300);
-  const { st } = run(long, 0.8);
-  assert.ok(st.shown > long.length * 0.8, `${st.shown} of ${long.length}`);
+test("even when the whole answer arrives at once, it is written at a calm, readable pace", () => {
+  const answer = "كلمة ".repeat(80);            // 400 letters, as Groq sends it in a blink
+  const { st } = run(answer, 1);
+  assert.ok(st.shown < answer.length * 0.6, `not rushed: ${st.shown} of ${answer.length} after 1 s`);
+  assert.ok(st.shown > answer.length * 0.2, `but not slow: ${st.shown} after 1 s`);
+  const done = run(answer, 5);
+  assert.equal(done.st.shown, answer.length, "a normal answer is fully written within a few seconds");
 });
 
-test("a short answer flows at a calm pace instead of jumping", () => {
-  const { frames } = run(sentence, 0.15);
-  const moves = frames.filter((v, i) => i && v !== frames[i - 1]).length;
-  assert.ok(moves >= 3, "it moves in several small steps");
-  assert.ok(frames.at(-1) < sentence.length, "but is not finished after 150 ms");
-});
-
-test("at the end, what is left is shown quickly", () => {
-  const long = "كلمة ".repeat(200);
-  const { st } = run(long, 0.32, { finishing: true });
+test("a very long answer speeds up a little so it never drags", () => {
+  const long = "كلمة ".repeat(400);             // 2000 letters
+  const { st } = run(long, 10);
   assert.equal(st.shown, long.length);
+});
+
+test("the end of the answer keeps the same calm pace", () => {
+  const answer = "كلمة ".repeat(80);
+  const a = run(answer, 0.5).st.shown;
+  const b = run(answer, 0.5, { finishing: true }).st.shown;
+  assert.ok(b <= a * 1.5, `finishing does not jump ahead (${a} vs ${b})`);
 });
 
 test("nothing is shown past the text, and a shorter text pulls it back", () => {
