@@ -2,8 +2,8 @@
  "native": 3,
  "files": {
   "app.js": {
-   "sha256": "acc0a89822970f0d19077902dc467b4ea21c191669017853e5e8f0b4cf58115a",
-   "size": 69429
+   "sha256": "5ab91c983002622736b616485632f8fa6e2a58ebb75474a9ed089a0219c15c92",
+   "size": 70071
   },
   "brain.js": {
    "sha256": "48f5925c2a1adb4968ca7792df525b0704d4b421cdbd6e5c3abc1b5ccb9f5b41",

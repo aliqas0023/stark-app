@@ -1225,7 +1225,7 @@ async function watchNetwork() {
   const set = (on) => { state.online = on; showBrain(); if (!on) warmLocal(); };
   if (net) {
     try { set((await net.getStatus()).connected); } catch (_) {}
-    net.addListener("networkStatusChange", (s) => set(s.connected));
+    listen(net, "networkStatusChange", (s) => set(s.connected));
   }
   addEventListener("online", () => set(true));
   addEventListener("offline", () => set(false));
@@ -1248,13 +1248,20 @@ function keyboardInset(px) {
   if (h > 0) window.scrollTo(0, 0);   // the page itself never moves; only the chat inside it scrolls
   if (wasAtBottom) setTimeout(() => scrollDown(true), 260);   // after the resize settles
 }
+/** Listens to a native plugin's event. Plugins answer with a promise or a plain handle, so never chain on the answer. */
+function listen(p, event, fn) {
+  try {
+    const r = p.addListener(event, fn);
+    if (r && typeof r.catch === "function") r.catch(() => {});
+  } catch (_) { /* a missing event must never stop the app */ }
+}
 function watchKeyboard() {
   if (platformName() !== "ios") return;
   const kb = plugin("Keyboard");
   let told = false;   // the plugin gave a height, so the visible-area fallback stays quiet
   if (kb) {
-    kb.addListener("keyboardWillShow", (i) => { told = true; keyboardInset(i && i.keyboardHeight); }).catch(() => {});
-    kb.addListener("keyboardWillHide", () => { told = false; keyboardInset(0); }).catch(() => {});
+    listen(kb, "keyboardWillShow", (i) => { told = true; keyboardInset(i && i.keyboardHeight); });
+    listen(kb, "keyboardWillHide", () => { told = false; keyboardInset(0); });
   }
   const vv = window.visualViewport;
   if (vv) vv.addEventListener("resize", () => { if (!told) keyboardInset(coveredBelow(window.innerHeight, vv.height, vv.offsetTop)); });
@@ -1427,7 +1434,7 @@ function warmLocal() {
 
 /* ---------- wiring ---------- */
 function wire() {
-  watchKeyboard();
+  try { watchKeyboard(); } catch (_) { /* the keyboard is a nicety; the buttons below must always be wired */ }
   $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast(t("updateCheckFailed"))); });
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });
   els.scrim.addEventListener("click", closeSide);
@@ -1593,7 +1600,7 @@ function wire() {
     sx = null;
   }, { passive: true });
   const app = plugin("App");
-  if (app) app.addListener("backButton", () => { if (!back()) app.minimizeApp(); });
+  if (app) listen(app, "backButton", () => { if (!back()) app.minimizeApp(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") back(); });
 }
 
@@ -1616,34 +1623,36 @@ async function nativeLook() {
 }
 
 function boot() {
-  Voice.setup({ settings: () => settings, onNote: toast });
-  setupHelpers();
-  wire();
-  applySettings();
-  watchNetwork();
-  linkFromAddress();
+  // updates come first: a fault in any step below must never keep a fix from reaching the phone
+  setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
+  const step = (fn) => { try { fn(); } catch (e) { console.error(e); } };   // one broken part never stops the rest
+  step(() => Voice.setup({ settings: () => settings, onNote: toast }));
+  step(setupHelpers);
+  step(wire);
+  step(applySettings);
+  step(watchNetwork);
+  step(linkFromAddress);
   addEventListener("hashchange", linkFromAddress);
   // like Claude: every time the app opens, it starts on a new chat; earlier chats stay in the list
-  renderChat();
-  updateSend();
-  nativeLook();
-  warmLocal();
-  if (wide.matches) renderSide();
+  step(renderChat);
+  step(updateSend);
+  step(nativeLook);
+  step(warmLocal);
+  step(() => { if (wide.matches) renderSide(); });
   wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
   clearTimeout(window.__starkBoot);
   readVersion().then(settleWebState).then(() => {
     $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   }).catch(() => {});
-  setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
   const app = plugin("App");
   let leftAt = 0;
   if (app) {
     // Google sends the person back to the app with app.stark.assistant://google?…
     const isGoogle = (u) => Google.isLinkBack(u);
-    app.addListener("appUrlOpen", (e) => { if (e && isGoogle(e.url)) googleCameBack(e.url); });
+    listen(app, "appUrlOpen", (e) => { if (e && isGoogle(e.url)) googleCameBack(e.url); });
     if (app.getLaunchUrl) app.getLaunchUrl().then((r) => { if (r && isGoogle(r.url)) googleCameBack(r.url); }).catch(() => {});
-    app.addListener("pause", () => { leftAt = Date.now(); });
-    app.addListener("resume", () => {
+    listen(app, "pause", () => { leftAt = Date.now(); });
+    listen(app, "resume", () => {
       // back after a long time away counts as opening the app again
       if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
       leftAt = 0;

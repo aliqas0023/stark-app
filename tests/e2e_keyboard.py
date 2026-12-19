@@ -57,6 +57,32 @@ async def main():
         check(abs((box["y"] + box["height"]) - (before["y"] + before["height"])) <= 1, "[closed again] the bar goes back down")
         check(not await page.evaluate("document.body.classList.contains('kb-open')"), "[closed again] keyboard state cleared")
         check(not errors, f"[page] no errors {errors}")
+
+        # inside the iPhone app: a Keyboard plugin whose addListener gives back a plain handle (no promise)
+        ip = await ctx.new_page()
+        ip_errors = []
+        ip.on("pageerror", lambda e: ip_errors.append(str(e)))
+        await ip.add_init_script("""
+          window.__kb = {};
+          window.Capacitor = {
+            isNativePlatform: () => true, getPlatform: () => "ios", isPluginAvailable: (n) => n === "Keyboard",
+            convertFileSrc: (u) => u,
+            Plugins: { Keyboard: { addListener: (ev, fn) => { window.__kb[ev] = fn; return { remove() {} }; } } },
+          };""")
+        await ip.goto(f"http://127.0.0.1:{PORT}/www/")
+        await ip.wait_for_selector("#input")
+        await ip.wait_for_timeout(500)
+        check(not ip_errors, f"[iphone] the app starts without errors {ip_errors}")
+        await ip.fill("#input", "هلا")
+        await ip.dispatch_event("#input", "input")
+        check(await ip.get_attribute("#send", "aria-label") == await ip.evaluate("I18n.t('send')"), "[iphone] typing turns the button into Send")
+        await ip.evaluate("window.__kb.keyboardWillShow && window.__kb.keyboardWillShow({ keyboardHeight: 336 })")
+        await ip.wait_for_timeout(300)
+        box = await ip.locator(".composer").bounding_box()
+        check(box["y"] + box["height"] <= 844 - 336 + 1, "[iphone] the keyboard plugin's height moves the bar up")
+        await ip.click("#open-side")
+        await ip.wait_for_timeout(300)
+        check(await ip.evaluate("document.querySelector('.app').classList.contains('side-open')"), "[iphone] buttons work (the side menu opens)")
         await b.close()
 
 
