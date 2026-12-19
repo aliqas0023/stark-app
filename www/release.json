@@ -2,12 +2,12 @@
  "native": 1,
  "files": {
   "app.js": {
-   "sha256": "f4c08930f6f4449a0d4e9b0ccb578f7f1db80bb64c8fbdbb3906510e19cb9bab",
-   "size": 46050
+   "sha256": "fe4d9f75e26c118b61d9474b0d6a5e017fe5f768a18d0037dc597fe92c4d6760",
+   "size": 46424
   },
   "brain.js": {
-   "sha256": "4fa773c66aa34e786d6b050e6ff0635dffa138065ca03b5534ab9c19a4fdafda",
-   "size": 12755
+   "sha256": "17370f247c6f22645f754f75a203bb58d9b55a7f3d9641e177773a5833299106",
+   "size": 13529
   },
   "fonts/OFL-ibm-plex-sans-arabic.txt": {
    "sha256": "1c32ddc3fc6efd167cdcbe475195287f2dc26ed1a4c92fbe31c87ceaffe44f98",
@@ -42,8 +42,8 @@
    "size": 11776
   },
   "index.html": {
-   "sha256": "36568a63845179866647e2b8661aba53bf2be06937d8701e6da2320e20f6a9e0",
-   "size": 19571
+   "sha256": "829ef58c7902b6173ed64f3b1c40623f5ac76136fc630c9963004ffd0a6ef520",
+   "size": 19880
   },
   "local.js": {
    "sha256": "89bb9b7e474d072309bc79adb3343a734565c3718f9bade7abe2fcf7e19bc0bd",
@@ -110,8 +110,8 @@
    "size": 10126184
   },
   "voice.js": {
-   "sha256": "e8cc5b735b70033e8e97cbff3cc7fd999c504dd2d1ac37871ae9ab270326eabc",
-   "size": 7706
+   "sha256": "4e886945fb83bcc824b8f4dcf99525463fdde2e4bb77c68b52d4fdf49bf935cf",
+   "size": 7640
   }
  }
 }

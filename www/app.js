@@ -27,11 +27,17 @@ const Store = {
 };
 
 let settings = Object.assign({ userName: "", mode: "auto" }, Brain.DEFAULTS, Store.get("settings", {}));
+// a random id made on this phone, so Stark's server can slow down heavy use; it says nothing about who you are
+if (!settings.deviceId) {
+  settings.deviceId = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+  Store.set("settings", settings);
+}
 let chats = Store.get("chats", []);
 const state = { chat: null, busy: false, abort: null, images: [], voiceMode: false, listening: null, dictation: null,
   online: navigator.onLine, pages: [] };
 
-const hasKey = () => !!((settings.groqKey || "").trim() || (settings.geminiKey || "").trim());
+const hasKey = () => Brain.hasBrain(settings);
+const ownKey = () => !!((settings.groqKey || "").trim() || (settings.geminiKey || "").trim());
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 function saveChats() {
@@ -585,7 +591,7 @@ async function voiceLoop() {
 
 function startVoiceMode() {
   if (state.voiceMode || state.busy) return;
-  if (!(settings.groqKey || "").trim()) { toast("المحادثة الصوتية تحتاج مفتاح Groq (يحوّل صوتك لكتابة)."); return; }
+  if (!Brain.groqAccess(settings)) { toast("المحادثة الصوتية تحتاج نت."); return; }
   Voice.unlock();
   Voice.stop();
   tap();
@@ -737,7 +743,7 @@ function fillPages() {
   $("#me-sub").textContent = settings.name || "Stark";
   const modes = { auto: "تلقائي", online: "بالنت بس", local: "على التلفون بس" };
   $("#row-brain").textContent = modes[settings.mode];
-  $("#row-keys").textContent = hasKey() ? "مربوط" : "مو مربوط";
+  $("#row-keys").textContent = ownKey() ? "مفاتيحك" : hasKey() ? "سيرفر Stark" : "مو مربوط";
   $("#row-local").textContent = Local.ready() ? Local.model(Local.installedId()).title : "مو منزّل";
   $("#row-voice").textContent = settings.voiceAr ? settings.voiceAr[0].toUpperCase() + settings.voiceAr.slice(1) : "";
   document.querySelectorAll("#mode-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.mode === settings.mode));

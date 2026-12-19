@@ -129,6 +129,51 @@ jobs:
           name: ios
           status: ${{ job.status }}
 
+  server:
+    # Stark's small server on Cloudflare: holds the Groq key so the app works for anyone without linking.
+    # Needs two repository secrets: CLOUDFLARE_API_TOKEN and STARK_SERVER_GROQ_KEY. Without them it does nothing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Put the server online
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GROQ_KEY: ${{ secrets.STARK_SERVER_GROQ_KEY }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_HIDE_BANNER: "true"
+        run: |
+          set -o pipefail
+          mkdir -p ci
+          (
+            set -e
+            if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "no Cloudflare token yet: skipping the server"; exit 0; fi
+            api() { curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+            export CLOUDFLARE_ACCOUNT_ID=$(api https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id // empty')
+            if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "the token cannot see an account"; exit 1; fi
+            sub=$(api "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+            if [ -z "$sub" ]; then
+              api -X PUT -d '{"subdomain":"stark-ali"}' "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -c '{success, errors}'
+              sub=stark-ali
+            fi
+            cd server
+            npx -y wrangler@4 deploy
+            if [ -n "$GROQ_KEY" ]; then printf '%s' "$GROQ_KEY" | npx -y wrangler@4 secret put GROQ_API_KEY; else echo "no Groq key secret yet"; fi
+            echo "SERVER_URL=https://stark.$sub.workers.dev"
+            sleep 5
+            echo "health: $(curl -s https://stark.$sub.workers.dev/health)"
+          ) 2>&1 | tee ci/server.log
+      - name: Share the log
+        if: always()
+        uses: ./.github/actions/share-log
+        with:
+          name: server
+          status: ${{ job.status }}
+
   release:
     needs: [android, ios]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.android.result == 'success' || needs.ios.result == 'success') }}

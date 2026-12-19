@@ -1,0 +1,31 @@
+# Stark's small server: keeps the Groq key hidden and passes requests through. It stores nothing.
+name = "stark"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# no request logs: conversations must not be kept anywhere
+[observability]
+enabled = false
+
+# per phone and per network, to stop anyone from draining the free allowance
+[[ratelimits]]
+name = "PER_DEVICE"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 12
+  period = 60
+
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 40
+  period = 60
+
+[[ratelimits]]
+name = "VOICE"
+namespace_id = "1003"
+  [ratelimits.simple]
+  limit = 40
+  period = 60

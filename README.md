@@ -15,3 +15,14 @@
 - **Full updates (new native code):** Android downloads the APK and opens the system installer; iPhone opens AltStore.
 - After changing anything in `www/`, run `npm run manifest` (the tests fail if `www/release.json` is stale).
   Raise `NATIVE_API` in `scripts/web-manifest.js` and both `StarkWebPlugin` files when web code needs new native code.
+
+## Stark's server (no linking needed)
+
+`server/` is a small Cloudflare Worker. It holds a Groq key so anyone can use the app without a key or a QR code,
+and passes requests through without storing anything (logs off, no database). Each phone sends a random id it made
+itself, used only for rate limits (per phone and per network). Gemini is not offered through the server: its free tier
+uses prompts to improve Google's products. People can still add their own Groq key in the app's settings.
+
+The cloud build deploys it on every push to `main` when these repository secrets exist:
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template.
+- `STARK_SERVER_GROQ_KEY`: a Groq key just for the server (turn on Zero Data Retention in Groq's Data Controls).

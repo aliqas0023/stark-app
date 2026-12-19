@@ -36,6 +36,13 @@ async def run(p, name, viewport, ua):
         await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*"},
                             body=sse("هلا بيك. شلون أكدر أساعدك؟"))
     await ctx.route("https://api.groq.com/**", groq)
+    server_seen = []
+
+    async def server(route):
+        server_seen.append({"device": route.request.headers.get("x-stark-device"), "auth": route.request.headers.get("authorization")})
+        await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*"},
+                            body=sse("أهلين من السيرفر."))
+    await ctx.route("https://stark.stark-ali.workers.dev/**", server)
     if TINY:
         data = TINY.read_bytes()
 
@@ -50,7 +57,15 @@ async def run(p, name, viewport, ua):
     base = f"http://127.0.0.1:{PORT}/"
     await page.goto(base)
     await page.wait_for_timeout(500)
-    check(await page.locator("#setup-card").is_visible(), f"[{name}] asks to link first")
+    check(not await page.locator("#setup-card").is_visible(), f"[{name}] works straight away, no linking needed")
+    await page.fill("#input", "مرحبا")
+    await page.click("#send")
+    await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 3", timeout=6000)
+    check("أهلين من السيرفر" in await page.locator(".msg.bot .body").last.inner_text(), f"[{name}] answered through Stark's server")
+    check(server_seen and server_seen[0]["device"] and len(server_seen[0]["device"]) >= 16 and not server_seen[0]["auth"],
+          f"[{name}] the server gets only the phone's random id, no key")
+    await page.goto(base)
+    await page.wait_for_timeout(400)
     code = await page.evaluate("Brain.encodeLink({v:1, groq:'gsk_t', gemini:'AIza_t', name:'Stark'})")
     await page.goto(base + "#stark=" + code)
     await page.wait_for_timeout(400)
@@ -88,7 +103,7 @@ async def run(p, name, viewport, ua):
     await page.click("#open-side")
     await page.wait_for_timeout(350)
     check(await page.locator(".side-group").first.inner_text() == "اليوم", f"[{name}] sidebar groups by day")
-    check(await page.locator(".side-item").count() == 1, f"[{name}] sidebar lists the chat")
+    check(await page.locator(".side-item").count() == 2, f"[{name}] sidebar lists both chats")
     await page.screenshot(path=str(HERE / "tests" / f"{name}-side.png"))
     await page.click("#open-settings")
     await page.wait_for_timeout(300)

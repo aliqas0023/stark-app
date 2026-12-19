@@ -129,3 +129,43 @@ test("laptop link round-trips keys and rejects anything else", () => {
   assert.equal(Brain.decodeLink("stark=" + Brain.encodeLink({ v: 2, groq: "x" })), null);
   assert.equal(Brain.decodeLink("stark=%%%"), null);
 });
+
+// ---------- no keys: the app uses Stark's own server ----------
+
+test("without keys, Groq is reached through Stark's server with the phone's own id and no key", async () => {
+  const s = { ...Brain.DEFAULTS, deviceId: "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" };
+  assert.ok(Brain.plan(s, false).every((t) => t.provider === "groq"));
+  assert.ok(Brain.plan(s, false).length > 0);
+  const access = Brain.groqAccess(s);
+  assert.equal(access.url, Brain.SERVER_URL);
+  assert.equal(access.headers["X-Stark-Device"], s.deviceId);
+  assert.equal(access.headers.Authorization, undefined);
+  const calls = [];
+  const fetchFn = async (url, init) => { calls.push({ url, init }); return sse(["هلا"]); };
+  const events = [];
+  for await (const ev of Brain.answer({ settings: s, messages: [{ role: "user", content: "هلو" }], fetchFn })) events.push(ev);
+  assert.equal(calls[0].url, Brain.SERVER_URL + "/chat/completions");
+  assert.equal(calls[0].init.headers["X-Stark-Device"], s.deviceId);
+  assert.ok(!("Authorization" in calls[0].init.headers));
+  assert.ok(events.some((e) => e.type === "text" && e.text === "هلا"));
+});
+
+test("a person's own Groq key goes straight to Groq, not through the server", () => {
+  const s = { ...Brain.DEFAULTS, groqKey: "gsk_mine", deviceId: "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" };
+  const access = Brain.groqAccess(s);
+  assert.equal(access.url, Brain.GROQ_URL);
+  assert.equal(access.headers.Authorization, "Bearer gsk_mine");
+  assert.equal(access.headers["X-Stark-Device"], undefined);
+});
+
+test("Gemini is only used with a person's own key", () => {
+  const s = { ...Brain.DEFAULTS, deviceId: "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" };
+  assert.ok(Brain.plan(s, false).every((t) => t.provider !== "gemini"));
+  assert.ok(Brain.plan(s, true).every((t) => t.provider !== "gemini"));
+});
+
+test("the app knows it has a brain when the server is there", () => {
+  assert.equal(Brain.hasBrain({ ...Brain.DEFAULTS }), false);
+  assert.equal(Brain.hasBrain({ ...Brain.DEFAULTS, deviceId: "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" }), true);
+  assert.equal(Brain.hasBrain({ ...Brain.DEFAULTS, geminiKey: "AIza" }), true);
+});

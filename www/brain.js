@@ -4,6 +4,8 @@
   "use strict";
 
   const GROQ_URL = "https://api.groq.com/openai/v1";
+  // Stark's own server: holds the Groq key so anyone can use the app without one. It stores nothing.
+  const SERVER_URL = "https://stark.stark-ali.workers.dev/v1";
   const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
   const GROQ_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"];
   const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
@@ -82,9 +84,19 @@
     return trim(out);
   }
 
+  /** How to reach Groq: with the person's own key, or through Stark's server with the phone's random id. */
+  function groqAccess(settings) {
+    const key = (settings.groqKey || "").trim();
+    if (key) return { url: GROQ_URL, headers: { Authorization: "Bearer " + key } };
+    if (SERVER_URL && settings.deviceId) return { url: SERVER_URL, headers: { "X-Stark-Device": settings.deviceId } };
+    return null;
+  }
+
+  const hasBrain = (settings) => !!(groqAccess(settings) || (settings.geminiKey || "").trim());
+
   /** Which brains to try, in order. */
   function plan(settings, hasImages) {
-    const groq = (settings.groqKey || "").trim() ? GROQ_MODELS.map((m) => ({ provider: "groq", model: m })) : [];
+    const groq = groqAccess(settings) ? GROQ_MODELS.map((m) => ({ provider: "groq", model: m })) : [];
     const gemini = (settings.geminiKey || "").trim() ? GEMINI_MODELS.map((m) => ({ provider: "gemini", model: m })) : [];
     if (hasImages) return gemini.concat(groq.filter((g) => g.model.startsWith("qwen/")));
     return groq.concat(gemini);
@@ -156,10 +168,12 @@
         if (gemini && !noThinking.has(t.model)) body.reasoning_effort = "low";
         let resp;
         try {
-          resp = await go((gemini ? GEMINI_URL : GROQ_URL) + "/chat/completions", {
+          const access = gemini
+            ? { url: GEMINI_URL, headers: { Authorization: "Bearer " + settings.geminiKey.trim() } }
+            : groqAccess(settings);
+          resp = await go(access.url + "/chat/completions", {
             method: "POST",
-            headers: { "Content-Type": "application/json",
-              Authorization: "Bearer " + (gemini ? settings.geminiKey : settings.groqKey).trim() },
+            headers: { "Content-Type": "application/json", ...access.headers },
             body: JSON.stringify(body),
             signal,
           });
@@ -266,7 +280,8 @@
     }
   }
 
-  const Brain = { DEFAULTS, GROQ_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
+  const Brain = { DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
+    groqAccess, hasBrain,
     kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES };
   root.Brain = Brain;
   if (typeof module !== "undefined" && module.exports) module.exports = Brain;

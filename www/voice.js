@@ -80,8 +80,8 @@ const Voice = (() => {
   }
 
   async function transcribe(blob) {
-    const key = (settings().groqKey || "").trim();
-    if (!key) throw new Error("تحويل الصوت لكتابة يحتاج مفتاح Groq. حطه بالإعدادات.");
+    const access = Brain.groqAccess(settings());
+    if (!access) throw new Error("تحويل الصوت لكتابة يحتاج نت.");
     const ext = (blob.type || "").includes("webm") ? "webm" : "m4a";
     const form = new FormData();
     form.append("file", blob, "speech." + ext);
@@ -89,7 +89,7 @@ const Voice = (() => {
     form.append("response_format", "json");
     let res;
     try {
-      res = await fetch(Brain.GROQ_URL + "/audio/transcriptions", { method: "POST", headers: { Authorization: "Bearer " + key }, body: form });
+      res = await fetch(access.url + "/audio/transcriptions", { method: "POST", headers: access.headers, body: form });
     } catch (_) {
       throw new Error("ماكو نت، فما كدرت أحوّل الصوت لكتابة.");
     }
@@ -120,9 +120,10 @@ const Voice = (() => {
   function fetchChunk(chunk) {
     const s = settings();
     const voice = chunk.lang === "ar" ? s.voiceAr || "abdullah" : s.voiceEn || "daniel";
-    const p = fetch(Brain.GROQ_URL + "/audio/speech", {
+    const access = Brain.groqAccess(s);
+    const p = fetch(access.url + "/audio/speech", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (s.groqKey || "").trim() },
+      headers: { "Content-Type": "application/json", ...access.headers },
       body: JSON.stringify({ model: TTS_MODELS[chunk.lang], voice, input: chunk.text, response_format: "wav" }),
     }).then((res) => {
       if (res.ok) return res.blob();
@@ -148,7 +149,7 @@ const Voice = (() => {
     const session = { stopped: false, cancel: () => {} };
     playing = session;
     const chunks = Brain.speechChunks(text);
-    let usePhone = !(settings().groqKey || "").trim();
+    let usePhone = !Brain.groqAccess(settings());
     let next = !usePhone && chunks.length ? fetchChunk(chunks[0]) : null;
     for (let i = 0; i < chunks.length && !session.stopped; i++) {
       let blob = null;

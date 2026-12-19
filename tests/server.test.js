@@ -1,0 +1,170 @@
+// Stark's small server: anyone with the app can talk to Groq through it, without ever seeing the key.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+let worker;
+test.before(async () => { worker = (await import("../server/worker.js")).default; });
+
+const DEVICE = "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11";
+const ORIGIN = "https://localhost";
+
+function limiter(max = Infinity) {
+  const counts = {};
+  return { counts, limit: async ({ key }) => { counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= max }; } };
+}
+
+function env(over = {}) {
+  return { GROQ_API_KEY: "gsk_secret", PER_DEVICE: limiter(), PER_IP: limiter(), VOICE: limiter(), ...over };
+}
+
+function upstream(calls, reply = () => new Response("data: {}\n\n", { status: 200, headers: { "Content-Type": "text/event-stream" } })) {
+  global.fetch = async (url, init) => { calls.push({ url, init }); return reply(url, init); };
+}
+
+function chat(body, headers = {}) {
+  return new Request("https://stark.example.workers.dev/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, "X-Stark-Device": DEVICE, "CF-Connecting-IP": "1.2.3.4", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+const good = { model: "qwen/qwen3.8-27b", messages: [{ role: "user", content: "هلو" }], stream: true };
+
+test("a chat request goes to Groq with the hidden key and streams back", async () => {
+  const calls = [];
+  upstream(calls);
+  const res = await worker.fetch(chat(good), env());
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "text/event-stream");
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), ORIGIN);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer gsk_secret");
+  const sent = JSON.parse(calls[0].init.body);
+  assert.deepEqual(sent.messages, good.messages);
+  assert.equal(sent.model, good.model);
+});
+
+test("the key never reaches the phone", async () => {
+  upstream([], () => new Response(JSON.stringify({ error: { message: "bad key gsk_secret" } }), { status: 401 }));
+  const res = await worker.fetch(chat(good), env());
+  const text = await res.text();
+  assert.ok(!text.includes("gsk_secret"));
+  assert.equal(res.status, 502);
+});
+
+test("Groq being busy is passed on, so the app can fall back", async () => {
+  upstream([], () => new Response("{}", { status: 429, headers: { "Retry-After": "7" } }));
+  const res = await worker.fetch(chat(good), env());
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get("Retry-After"), "7");
+});
+
+test("only Stark's own models can be used", async () => {
+  const calls = [];
+  upstream(calls);
+  const res = await worker.fetch(chat({ ...good, model: "some/other-model" }), env());
+  assert.equal(res.status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test("answers are kept to a sane length", async () => {
+  const calls = [];
+  upstream(calls);
+  await worker.fetch(chat({ ...good, max_tokens: 100000, max_completion_tokens: 100000 }), env());
+  const sent = JSON.parse(calls[0].init.body);
+  assert.ok(sent.max_completion_tokens <= 4096);
+  assert.equal(sent.max_tokens, undefined);
+});
+
+test("only the fields Stark uses are passed on", async () => {
+  const calls = [];
+  upstream(calls);
+  await worker.fetch(chat({ ...good, tools: [{ type: "function" }], n: 9, user: "someone", reasoning_effort: "none" }), env());
+  const sent = JSON.parse(calls[0].init.body);
+  assert.equal(sent.tools, undefined);
+  assert.equal(sent.n, undefined);
+  assert.equal(sent.user, undefined);
+  assert.equal(sent.reasoning_effort, "none");
+});
+
+test("a request without a phone id is refused", async () => {
+  const calls = [];
+  upstream(calls);
+  const res = await worker.fetch(chat(good, { "X-Stark-Device": "" }), env());
+  assert.equal(res.status, 401);
+  assert.equal(calls.length, 0);
+});
+
+test("too many requests from one phone are slowed down", async () => {
+  const calls = [];
+  upstream(calls);
+  const e = env({ PER_DEVICE: limiter(2) });
+  assert.equal((await worker.fetch(chat(good), e)).status, 200);
+  assert.equal((await worker.fetch(chat(good), e)).status, 200);
+  const third = await worker.fetch(chat(good), e);
+  assert.equal(third.status, 429);
+  assert.equal(calls.length, 2);
+});
+
+test("too many requests from one network are slowed down too", async () => {
+  upstream([]);
+  const e = env({ PER_IP: limiter(1) });
+  await worker.fetch(chat(good), e);
+  const res = await worker.fetch(chat(good, { "X-Stark-Device": "1f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" }), e);
+  assert.equal(res.status, 429);
+});
+
+test("voice to text and text to voice go through with the hidden key", async () => {
+  const calls = [];
+  upstream(calls, () => new Response("{\"text\":\"هلو\"}", { status: 200, headers: { "Content-Type": "application/json" } }));
+  const form = new FormData();
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("file", new Blob([new Uint8Array(10)]), "a.webm");
+  const res = await worker.fetch(new Request("https://x/v1/audio/transcriptions",
+    { method: "POST", body: form, headers: { Origin: ORIGIN, "X-Stark-Device": DEVICE } }), env());
+  assert.equal(res.status, 200);
+  assert.equal(calls[0].url, "https://api.groq.com/openai/v1/audio/transcriptions");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer gsk_secret");
+
+  const speech = await worker.fetch(new Request("https://x/v1/audio/speech", { method: "POST",
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, "X-Stark-Device": DEVICE },
+    body: JSON.stringify({ model: "canopylabs/orpheus-arabic-saudi", voice: "abdullah", input: "هلا", response_format: "wav" }) }), env());
+  assert.equal(speech.status, 200);
+  assert.equal(calls[1].url, "https://api.groq.com/openai/v1/audio/speech");
+});
+
+test("unknown paths and wrong methods are refused", async () => {
+  const calls = [];
+  upstream(calls);
+  assert.equal((await worker.fetch(new Request("https://x/v1/files", { method: "POST", headers: { "X-Stark-Device": DEVICE } }), env())).status, 404);
+  assert.equal((await worker.fetch(new Request("https://x/v1/chat/completions", { method: "GET", headers: { "X-Stark-Device": DEVICE } }), env())).status, 405);
+  assert.equal(calls.length, 0);
+});
+
+test("the app's pages may call it; other websites may not", async () => {
+  upstream([]);
+  const pre = await worker.fetch(new Request("https://x/v1/chat/completions", { method: "OPTIONS",
+    headers: { Origin: "capacitor://localhost", "Access-Control-Request-Method": "POST" } }), env());
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("Access-Control-Allow-Origin"), "capacitor://localhost");
+  assert.match(pre.headers.get("Access-Control-Allow-Headers"), /X-Stark-Device/i);
+  const other = await worker.fetch(chat(good, { Origin: "https://evil.example" }), env());
+  assert.equal(other.status, 403);
+});
+
+test("a health check answers without touching Groq", async () => {
+  const calls = [];
+  upstream(calls);
+  const res = await worker.fetch(new Request("https://x/health"), env());
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ok, true);
+  assert.equal(calls.length, 0);
+});
+
+test("the server is set up without a key: it says so instead of failing oddly", async () => {
+  upstream([]);
+  const res = await worker.fetch(chat(good), env({ GROQ_API_KEY: "" }));
+  assert.equal(res.status, 503);
+});
