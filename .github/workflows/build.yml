@@ -155,8 +155,17 @@ jobs:
           mkdir -p ci
           (
             set -e
+            # which secrets are there (never their values: this log is public)
+            for v in CLOUDFLARE_API_TOKEN GROQ_KEY OWNER_KEY GOOGLE_ID GOOGLE_SECRET; do
+              if [ -n "${!v}" ]; then echo "secret $v: present"; else echo "secret $v: missing"; fi
+            done
             if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "no Cloudflare token yet: skipping the server"; exit 0; fi
             api() { curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+            echo "cloudflare token: $(api https://api.cloudflare.com/client/v4/user/tokens/verify | jq -c '{success, status: .result.status, errors: [.errors[]?.message]}')"
+            if [ -n "$GROQ_KEY" ]; then
+              code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GROQ_KEY" https://api.groq.com/openai/v1/models)
+              case "$code" in 200) echo "groq key: works";; 401) echo "groq key: WRONG (Groq says 401: not a valid key)";; *) echo "groq key: Groq answered $code";; esac
+            fi
             export CLOUDFLARE_ACCOUNT_ID=$(api https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id // empty')
             if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "the token cannot see an account"; exit 1; fi
             sub=$(api "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
@@ -181,6 +190,13 @@ jobs:
             echo "SERVER_URL=https://stark.$sub.workers.dev"
             sleep 5
             echo "health: $(curl -s https://stark.$sub.workers.dev/health)"
+            # one real question through the server, as a phone would ask it (a made-up phone id)
+            reply=$(curl -s -w '\nHTTP %{http_code}' -X POST "https://stark.$sub.workers.dev/v1/chat/completions" \
+              -H "Origin: https://localhost" -H "Content-Type: application/json" -H "X-Stark-Device: ci-check-0000000000000001" \
+              -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Reply with the single word: ready"}],"max_completion_tokens":40}')
+            echo "test question: $(echo "$reply" | tail -1), answer: $(echo "$reply" | head -n -1 | jq -r '.choices[0].message.content // .error.message // "?"' 2>/dev/null | head -c 120)"
+            echo "plan: $(curl -s -H 'Origin: https://localhost' -H 'X-Stark-Device: ci-check-0000000000000001' https://stark.$sub.workers.dev/v1/plan | jq -c '{plan, used, limit}' 2>/dev/null)"
+            echo "google start: HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://stark.$sub.workers.dev/google/start?state=abcdefghijklmnop1234&challenge=$(printf 'a%.0s' $(seq 43))")  (302 = ready, 503 = no Google client yet)"
           ) 2>&1 | tee ci/server.log
       - name: Share the log
         if: always()
