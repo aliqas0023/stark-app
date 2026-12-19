@@ -46,7 +46,7 @@ async def run(p, name, viewport, ua):
         server_seen.append({"device": route.request.headers.get("x-stark-device"), "auth": route.request.headers.get("authorization")})
         await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*"},
                             body=sse("أهلين من السيرفر."))
-    await ctx.route("https://stark.stark-ali.workers.dev/**", server)
+    await ctx.route("https://stark.idarb333.workers.dev/**", server)
     if TINY:
         data = TINY.read_bytes()
 
@@ -229,7 +229,7 @@ async def run_subscription(p):
             await route.fulfill(status=200, headers=cors, body=json.dumps({"codes": ["STARK-ABCD-EFGH-JKMN"]}))
         else:
             await route.fulfill(status=404, headers=cors, body="{}")
-    await ctx.route("https://stark.stark-ali.workers.dev/**", server)
+    await ctx.route("https://stark.idarb333.workers.dev/**", server)
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

@@ -5,7 +5,7 @@
 
   const GROQ_URL = "https://api.groq.com/openai/v1";
   // Stark's own server: holds the Groq key so anyone can use the app without one. It stores nothing.
-  const SERVER_URL = "https://stark.stark-ali.workers.dev/v1";
+  const SERVER_URL = "https://stark.idarb333.workers.dev/v1";
   const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
   const GROQ_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"];
   const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];

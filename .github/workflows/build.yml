@@ -193,7 +193,7 @@ jobs:
             # one real question through the server, as a phone would ask it (a made-up phone id)
             reply=$(curl -s -w '\nHTTP %{http_code}' -X POST "https://stark.$sub.workers.dev/v1/chat/completions" \
               -H "Origin: https://localhost" -H "Content-Type: application/json" -H "X-Stark-Device: ci-check-0000000000000001" \
-              -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Reply with the single word: ready"}],"max_completion_tokens":40}')
+              -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Reply with the single word: ready"}],"max_completion_tokens":300,"reasoning_effort":"low"}')
             echo "test question: $(echo "$reply" | tail -1), answer: $(echo "$reply" | head -n -1 | jq -r '.choices[0].message.content // .error.message // "?"' 2>/dev/null | head -c 120)"
             echo "plan: $(curl -s -H 'Origin: https://localhost' -H 'X-Stark-Device: ci-check-0000000000000001' https://stark.$sub.workers.dev/v1/plan | jq -c '{plan, used, limit}' 2>/dev/null)"
             echo "google start: HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://stark.$sub.workers.dev/google/start?state=abcdefghijklmnop1234&challenge=$(printf 'a%.0s' $(seq 43))")  (302 = ready, 503 = no Google client yet)"

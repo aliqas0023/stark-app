@@ -90,7 +90,7 @@ async def main_flow(p):
             await route.fulfill(status=200, headers={**CORS, "X-Stark-Left": "4"}, body=json.dumps({"image": tiny_jpeg()}))
         else:
             await route.fulfill(status=404, headers=CORS, body="{}")
-    await ctx.route("https://stark.stark-ali.workers.dev/**", server)
+    await ctx.route("https://stark.idarb333.workers.dev/**", server)
     await ctx.route("https://api.open-meteo.com/**", lambda r: r.fulfill(status=200, headers=CORS, body=json.dumps(
         {"current": {"temperature_2m": 17.6, "weather_code": 2}, "daily": {"temperature_2m_max": [21.2], "temperature_2m_min": [8.7]}})))
     await ctx.route("https://news.google.com/**", lambda r: r.fulfill(status=200, headers=CORS, body=RSS))
