@@ -168,12 +168,7 @@ jobs:
             # if the token may not use Workers AI, deploy without pictures rather than not at all
             if ! npx -y wrangler@4 deploy; then
               echo "deploy failed; trying again without the Workers AI (pictures) binding"
-              python3 - <<'PY'
-            import re
-            p = "wrangler.toml"
-            s = open(p).read()
-            open(p, "w").write(re.sub(r'\n# pictures are drawn[^\n]*\n\[ai\]\nbinding = "AI"\n', "\n", s))
-            PY
+              sed -i '/^# pictures are drawn/,/^binding = "AI"/d' wrangler.toml
               npx -y wrangler@4 deploy
               echo "NOTE: pictures are off: give the Cloudflare token the Workers AI permission"
             fi

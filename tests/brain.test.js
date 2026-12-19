@@ -292,3 +292,20 @@ test("the brain is told how to use tools only when it has them", () => {
   assert.match(withTools[0].content, /web_search/);
   assert.match(withTools[0].content, /never invent/i);
 });
+
+/* ---------- careful Arabic ---------- */
+
+test("the brain is told who is 'I' and who is 'you' in Arabic, with a wrong and a right example", () => {
+  const p = Brain.systemPrompt(Brain.DEFAULTS, new Date());
+  assert.match(p, /first person/);
+  assert.match(p, /عندك أي سؤال/);
+  assert.match(p, /عندي أي استفسار/);
+  assert.match(p, /greet/i);
+});
+
+test("answers are asked for with calm sampling, so the dialect stays tidy", async () => {
+  const bodies = [];
+  await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return sse(["هلا"]); } }));
+  assert.equal(bodies[0].temperature, 0.6);
+  assert.equal(bodies[0].top_p, 0.9);
+});

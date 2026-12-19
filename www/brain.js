@@ -27,6 +27,15 @@
     "- If the user writes in English, reply in English.\n" +
     "- Follow the language of the user's latest message.";
 
+  const ARABIC_RULES =
+    "Writing Arabic (very important):\n" +
+    "- You are the speaker and the user is the person you are talking to. Use the first person (أنا، عندي، أكدر، أساعدك) " +
+    "only for yourself and the second person (إنت، عندك، تريد، تحتاج) for the user. " +
+    "Wrong: «إذا عندي أي استفسار». Right: «إذا عندك أي سؤال».\n" +
+    "- Spell every word correctly and keep one dialect in a reply; re-read each sentence before you finish.\n" +
+    "- When the user only greets you, greet back briefly and naturally (for example «هلا بيك، شلون أكدر أساعدك؟») " +
+    "without listing what you can do.";
+
   const PHONE_RULES =
     "The user is talking to you from the Stark app on their phone. Keep answers well organised and easy to read " +
     "on a phone screen. When you write code, write complete working code in fenced code blocks with the language " +
@@ -50,7 +59,7 @@
     const zone = `UTC${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
     const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     return (
-      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${PHONE_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
+      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
       `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.`
     );
   }
@@ -209,7 +218,8 @@
       const gemini = t.provider === "gemini";
       let attempt = 0;
       while (attempt < 2) {
-        const body = { model: t.model, messages: convo, stream: true };
+        // calmer than the default (1.0): fewer slips in the dialect, same substance
+        const body = { model: t.model, messages: convo, stream: true, temperature: 0.6, top_p: 0.9 };
         if (!gemini && t.model.startsWith("qwen/")) body.reasoning_effort = "none";
         if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
         if (gemini && !noThinking.has(t.model)) body.reasoning_effort = "low";
