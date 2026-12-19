@@ -29,7 +29,8 @@ def sse(text):
 async def run(p, name, viewport, ua):
     seen = []
     b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = await b.new_context(viewport=viewport, user_agent=ua, is_mobile=True, has_touch=True, device_scale_factor=3)
+    ctx = await b.new_context(viewport=viewport, user_agent=ua, is_mobile=True, has_touch=True, device_scale_factor=3,
+                              locale="ar-IQ")
 
     async def groq(route):
         seen.append(json.loads(route.request.post_data or "{}"))
@@ -135,10 +136,10 @@ async def run(p, name, viewport, ua):
         await ctx.set_offline(True)
         await page.wait_for_timeout(300)
         label = await page.locator("#brain-label").inner_text()
-        check("على التلفون" in label, f"[{name}] no internet: switches to the phone brain ({label})")
+        check("على الهاتف" in label, f"[{name}] no internet: switches to the phone brain ({label})")
         await page.fill("#input", "hello")
         await page.click("#send")
-        await page.wait_for_function("document.querySelectorAll('.msg.bot').length >= 1 && !document.querySelector('.thinking') && document.querySelector('.send').getAttribute('aria-label') !== 'وكّف'", timeout=60000)
+        await page.wait_for_function("document.querySelectorAll('.msg.bot').length >= 1 && !document.querySelector('.thinking') && document.querySelector('.send').getAttribute('aria-label') !== I18n.t('stop')", timeout=60000)
         bot = page.locator(".msg.bot").last
         check(await bot.locator(".badge").count() >= 1, f"[{name}] the answer says it came from the phone")
         text = await bot.locator(".body").inner_text()
@@ -147,6 +148,51 @@ async def run(p, name, viewport, ua):
         await page.screenshot(path=str(HERE / "tests" / f"{name}-offline.png"))
         await ctx.set_offline(False)
     check(not errors, f"[{name}] no page errors {errors}")
+    await b.close()
+
+
+async def run_english(p):
+    """A phone set to English gets the app in English, mirrored left to right, and can switch to Arabic."""
+    b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    ctx = await b.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True,
+                              device_scale_factor=3, locale="en-US")
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    await page.goto(f"http://127.0.0.1:{PORT}/")
+    await page.wait_for_timeout(600)
+    arabic = "[\u0600-\u06FF]"
+    check(await page.evaluate("document.documentElement.dir") == "ltr", "[english] the screen runs left to right")
+    check(await page.get_attribute("#input", "placeholder") == "Message Stark", "[english] the message box is in English")
+    greet = await page.locator("#greeting").inner_text()
+    check(greet == "Hi, how can I help?", f"[english] greeting in English ({greet})")
+    await page.click("#open-side")
+    await page.wait_for_timeout(400)
+    box = await page.locator("#sidebar").bounding_box()
+    check(box and box["x"] < 5, f"[english] the menu opens from the left ({box and box['x']})")
+    await page.screenshot(path=str(HERE / "tests" / "english-side.png"))
+    await page.click("#open-settings")
+    await page.wait_for_timeout(300)
+    check(await page.locator("#page-title").inner_text() == "Settings", "[english] settings title in English")
+    main_text = await page.locator('.page[data-page="main"]').inner_text()
+    import re
+    check(not re.search(arabic, main_text), f"[english] no Arabic left on the settings page ({re.findall(arabic + '+', main_text)})")
+    await page.screenshot(path=str(HERE / "tests" / "english-settings.png"))
+    await page.click('[data-go="lang"]')
+    await page.wait_for_timeout(300)
+    check(await page.locator("#page-title").inner_text() == "Language", "[english] language page")
+    await page.click('#lang-list [data-lang="ar"]')
+    await page.wait_for_timeout(300)
+    check(await page.evaluate("document.documentElement.dir") == "rtl", "[english] switching to Arabic turns the screen right to left")
+    check(await page.locator("#page-title").inner_text() == "اللغة", "[english] the open page relabels at once")
+    await page.screenshot(path=str(HERE / "tests" / "english-to-arabic.png"))
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Escape")
+    check(await page.get_attribute("#input", "placeholder") == "اكتب رسالتك", "[english] message box now in Arabic")
+    await page.reload()
+    await page.wait_for_timeout(500)
+    check(await page.evaluate("document.documentElement.dir") == "rtl", "[english] the choice is kept after reopening")
+    check(not errors, f"[english] no page errors {errors}")
     await b.close()
 
 
@@ -160,6 +206,7 @@ async def main():
                       "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148")
             await run(p, "android", {"width": 412, "height": 915},
                       "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36")
+            await run_english(p)
     finally:
         server.terminate()
     print("FAILED:", failures if failures else "none")

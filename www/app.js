@@ -26,7 +26,11 @@ const Store = {
   set(key, value) { try { localStorage.setItem("stark." + key, JSON.stringify(value)); return true; } catch (_) { return false; } },
 };
 
+const hadSettings = !!Store.get("settings", null);
 let settings = Object.assign({ userName: "", mode: "auto" }, Brain.DEFAULTS, Store.get("settings", {}));
+// the app's own words: people who already used Stark keep Arabic; a new install follows the phone's language
+if (!settings.uiLang) { settings.uiLang = hadSettings ? "ar" : "auto"; Store.set("settings", settings); }
+I18n.setLang(settings.uiLang, navigator.language);
 // a random id made on this phone, so Stark's server can slow down heavy use; it says nothing about who you are
 if (!settings.deviceId) {
   settings.deviceId = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
@@ -36,6 +40,8 @@ let chats = Store.get("chats", []);
 const state = { chat: null, busy: false, abort: null, images: [], voiceMode: false, listening: null, dictation: null,
   online: navigator.onLine, pages: [] };
 
+const t = (key, vars) => I18n.t(key, vars);
+const sizeText = (mb) => (mb >= 1000 ? t("sizeGB", { n: (mb / 1000).toFixed(1) }) : t("sizeMB", { n: mb }));
 const hasKey = () => Brain.hasBrain(settings);
 const ownKey = () => !!((settings.groqKey || "").trim() || (settings.geminiKey || "").trim());
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -44,7 +50,7 @@ function saveChats() {
   const slim = chats.slice(0, 300).map((c) => Object.assign({}, c, {
     messages: c.messages.map((m) => (m.images ? { role: m.role, content: m.content, hadImage: true, via: m.via } : m)),
   }));
-  if (!Store.set("chats", slim)) toast("الذاكرة مليانة: امسح محادثات قديمة.");
+  if (!Store.set("chats", slim)) toast(t("memoryFull"));
   if (wide.matches) renderSide();
 }
 
@@ -52,9 +58,24 @@ function saveChats() {
 const wide = matchMedia("(min-width: 840px)");
 
 function saveSettings(patch) {
+  const langChanged = patch.uiLang && patch.uiLang !== settings.uiLang;
   settings = Object.assign({}, settings, patch);
   Store.set("settings", settings);
+  if (langChanged) relabel();
   applySettings();
+}
+
+/* Rewrites every word on screen after the person picks another language. */
+function relabel() {
+  I18n.setLang(settings.uiLang, navigator.language);
+  updateSend();
+  if (!els.settings.hidden) {
+    fillPages();
+    const page = state.pages[state.pages.length - 1];
+    if (page) els.pageTitle.textContent = els.pages.querySelector(`.page[data-page="${page}"]`).dataset.title;
+  }
+  renderSide();
+  if (!state.busy) renderChat();
 }
 
 /* ---------- small helpers ---------- */
@@ -70,15 +91,15 @@ function tap() { const h = plugin("Haptics"); if (h) h.impact({ style: "LIGHT" }
 function nearBottom() { return els.log.scrollHeight - els.log.scrollTop - els.log.clientHeight < 140; }
 function scrollDown(force) { if (force || nearBottom()) els.log.scrollTop = els.log.scrollHeight; }
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); toast("انسخ."); } catch (_) { toast("ما كدرت أنسخ."); }
+  try { await navigator.clipboard.writeText(text); toast(t("copied")); } catch (_) { toast(t("copyFailed")); }
 }
-const initial = (name) => ((name || "").trim()[0] || "؟").toUpperCase();
+const initial = (name) => ((name || "").trim()[0] || (I18n.lang === "ar" ? "؟" : "?")).toUpperCase();
 
 function greeting() {
   const h = new Date().getHours();
-  const part = h < 5 ? "سهرانين" : h < 12 ? "صباح الخير" : h < 17 ? "هلا" : "مساء الخير";
+  const part = t(h < 5 ? "greetNight" : h < 12 ? "greetMorning" : h < 17 ? "greetDay" : "greetEvening");
   const name = (settings.userName || "").trim();
-  return name ? `${part} يا ${name}` : "هلا، شنو تحتاج؟";
+  return name ? t("greetName", { part, name }) : t("greeting");
 }
 
 /* ---------- which brain answers ---------- */
@@ -90,9 +111,9 @@ function brainNow() {
 
 function showBrain() {
   const now = brainNow();
-  const labels = { auto: "تلقائي", online: "بالنت", local: "على التلفون" };
+  const labels = { auto: t("chipAuto"), online: t("chipOnline"), local: t("chipLocal") };
   let text = labels[settings.mode];
-  if (settings.mode === "auto") text += now === "local" ? " · على التلفون" : state.online ? "" : " · ماكو نت";
+  if (settings.mode === "auto") text += now === "local" ? t("chipOnPhone") : state.online ? "" : t("chipOffline");
   els.brainLabel.textContent = text;
   els.brainDot.className = "dot" + (now === "local" ? " local" : state.online ? "" : " off");
 }
@@ -114,7 +135,7 @@ function renderMarkdown(target, text) {
     bar.innerHTML = `<span>${lang || "code"}</span>`;
     const copy = document.createElement("button");
     copy.type = "button";
-    copy.textContent = "انسخ";
+    copy.textContent = t("copy");
     copy.addEventListener("click", () => copyText(code.textContent));
     bar.appendChild(copy);
     pre.replaceWith(box);
@@ -138,7 +159,7 @@ function addUser(text, images) {
   (images || []).forEach((b64) => {
     const img = document.createElement("img");
     img.src = "data:image/jpeg;base64," + b64;
-    img.alt = "صورة";
+    img.alt = t("image");
     bubble.appendChild(img);
   });
   if (text) bubble.appendChild(document.createTextNode(text));
@@ -222,12 +243,13 @@ function addBot(text, via) {
         const b = document.createElement("button");
         b.type = "button";
         b.innerHTML = icon(name);
+        b.dataset.act = name;
         b.setAttribute("aria-label", label);
         b.addEventListener("click", () => { tap(); run(b); });
         acts.appendChild(b);
       };
-      button("copy", "انسخ", () => copyText(current));
-      button("speak", "استمع", async (b) => {
+      button("copy", t("copy"), () => copyText(current));
+      button("speak", t("listen"), async (b) => {
         if (b.classList.contains("on")) { Voice.stop(); return; }
         Voice.unlock();
         document.querySelectorAll(".acts .on").forEach((x) => x.classList.remove("on"));
@@ -235,10 +257,10 @@ function addBot(text, via) {
         await Voice.speak(current);
         b.classList.remove("on");
       });
-      if (isLast) button("again", "جاوب مرة ثانية", () => regenerate());
+      if (isLast) button("again", t("retry"), () => regenerate());
     },
   };
-  if (via === "local") view.badge("من العقل اللي على التلفون");
+  if (via === "local") view.badge(t("badgeLocal"));
   if (text) view.finish(false);
   return view;
 }
@@ -248,7 +270,7 @@ function renderChat() {
   const msgs = state.chat ? state.chat.messages : [];
   showWelcome(!msgs.length);
   msgs.forEach((m, i) => {
-    if (m.role === "user") addUser(m.content + (m.hadImage ? " (صورة)" : ""), m.images);
+    if (m.role === "user") addUser(m.content + (m.hadImage ? t("imageSuffix") : ""), m.images);
     else addBot(m.content, m.via).finish(i === msgs.length - 1);
   });
   scrollDown(true);
@@ -258,11 +280,11 @@ function renderChat() {
 function dayGroup(ts) {
   const d = new Date(ts), now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (ts >= start) return "اليوم";
-  if (ts >= start - 864e5) return "أمس";
-  if (ts >= start - 7 * 864e5) return "آخر 7 أيام";
-  if (ts >= start - 30 * 864e5) return "آخر 30 يوم";
-  return d.toLocaleDateString("ar-IQ", { year: "numeric", month: "long" });
+  if (ts >= start) return t("today");
+  if (ts >= start - 864e5) return t("yesterday");
+  if (ts >= start - 7 * 864e5) return t("last7");
+  if (ts >= start - 30 * 864e5) return t("last30");
+  return d.toLocaleDateString(I18n.lang === "ar" ? "ar-IQ" : "en-GB", { year: "numeric", month: "long" });
 }
 
 function renderSide() {
@@ -271,7 +293,7 @@ function renderSide() {
     || c.messages.some((m) => (m.content || "").toLowerCase().includes(q)));
   els.sideList.innerHTML = "";
   if (!list.length) {
-    els.sideList.innerHTML = `<p class="side-empty">${q ? "ما لگيت شي." : "محادثاتك تطلع هنا."}</p>`;
+    els.sideList.innerHTML = `<p class="side-empty">${q ? t("noResults") : t("chatsHere")}</p>`;
     return;
   }
   let group = "";
@@ -287,7 +309,7 @@ function renderSide() {
     const b = document.createElement("button");
     b.className = "side-item" + (state.chat && state.chat.id === c.id ? " current" : "");
     b.innerHTML = "<span></span>";
-    b.firstChild.textContent = c.title || "محادثة";
+    b.firstChild.textContent = c.title || t("chatDefault");
     b.firstChild.dir = "auto";
     b.addEventListener("click", () => { openChat(c.id); closeSide(); });
     let press = null;
@@ -303,13 +325,13 @@ function openSide() { renderSide(); els.app.classList.add("side-open"); els.scri
 function closeSide() { els.app.classList.remove("side-open"); els.scrim.hidden = true; els.search.blur(); }
 
 function chatActions(c) {
-  openSheet(c.title || "محادثة", [
-    { icon: "edit", label: "غيّر الاسم", run: () => {
-      const name = prompt("الاسم الجديد:", c.title || "");
+  openSheet(c.title || t("chatDefault"), [
+    { icon: "edit", label: t("rename"), run: () => {
+      const name = prompt(t("newNamePrompt"), c.title || "");
       if (name && name.trim()) { c.title = name.trim().slice(0, 60); saveChats(); renderSide(); }
     } },
-    { icon: "trash", label: "امسح المحادثة", danger: true, run: () => {
-      if (!confirm(`أمسح "${c.title}"؟`)) return;
+    { icon: "trash", label: t("deleteChat"), danger: true, run: () => {
+      if (!confirm(t("confirmDelete", { title: c.title }))) return;
       chats = chats.filter((x) => x.id !== c.id);
       saveChats();
       if (state.chat && state.chat.id === c.id) newChat();
@@ -355,22 +377,22 @@ function openSheet(title, rows) {
 function closeSheet() { els.sheet.hidden = true; els.sheetScrim.hidden = true; }
 
 function brainSheet() {
-  const localNote = Local.ready() ? Local.model(Local.installedId()).detail : "مو منزّل بعد";
+  const localNote = Local.ready() ? Local.model(Local.installedId()).detail : t("notDownloaded");
   const pick = (mode) => {
-    if (mode === "local" && !Local.ready()) { openSettings("local"); toast("نزّل العقل اللي على التلفون أول."); return; }
+    if (mode === "local" && !Local.ready()) { openSettings("local"); toast(t("downloadLocalFirst")); return; }
     saveSettings({ mode });
   };
-  openSheet("منو يجاوبك؟", [
-    { choice: true, on: settings.mode === "auto", icon: "auto", label: "تلقائي", detail: "بالنت القوي، وبدون نت اللي على التلفون.", run: () => pick("auto") },
-    { choice: true, on: settings.mode === "online", icon: "cloud", label: "بالنت بس", detail: "Groq وGemini.", run: () => pick("online") },
-    { choice: true, on: settings.mode === "local", icon: "chip", label: "على التلفون بس", detail: localNote, run: () => pick("local") },
+  openSheet(t("whoAnswers"), [
+    { choice: true, on: settings.mode === "auto", icon: "auto", label: t("modeAuto"), detail: t("sheetAutoHint"), run: () => pick("auto") },
+    { choice: true, on: settings.mode === "online", icon: "cloud", label: t("modeOnline"), detail: t("modeOnlineHint"), run: () => pick("online") },
+    { choice: true, on: settings.mode === "local", icon: "chip", label: t("modeLocal"), detail: localNote, run: () => pick("local") },
   ]);
 }
 
 function attachSheet() {
-  openSheet("أضف", [
-    { icon: "camera", label: "صوّر", run: () => $("#file-camera").click() },
-    { icon: "image", label: "صورة من الألبوم", run: () => $("#file-photo").click() },
+  openSheet(t("add"), [
+    { icon: "camera", label: t("takePhoto"), run: () => $("#file-camera").click() },
+    { icon: "image", label: t("fromAlbum"), run: () => $("#file-photo").click() },
   ]);
 }
 
@@ -382,15 +404,15 @@ function setBusy(on) { state.busy = on; updateSend(); }
 function updateSend() {
   const typed = els.input.value.trim() || state.images.length;
   els.send.innerHTML = icon(state.busy ? "stop" : typed ? "send" : "wave");
-  els.send.setAttribute("aria-label", state.busy ? "وكّف" : typed ? "إرسال" : "محادثة صوتية");
+  els.send.setAttribute("aria-label", state.busy ? t("stop") : typed ? t("send") : t("voiceChat"));
 }
 
 async function* brainStream(messages, hasImages, signal, view) {
   const which = brainNow();
   if (which === "local") {
-    if (hasImages) { yield { type: "error", message: "العقل اللي على التلفون ما يشوف صور. جرّب لما يرجع النت." }; return; }
-    view.badge("من العقل اللي على التلفون");
-    yield* Local.answer({ messages, signal, onLoad: (p) => view.set(`دا أشغّل العقل اللي على التلفون… ${Math.round(p * 100)}%`) });
+    if (hasImages) { yield { type: "error", message: t("localNoImages") }; return; }
+    view.badge(t("badgeLocal"));
+    yield* Local.answer({ messages, signal, onLoad: (p) => view.set(t("loadingLocal", { p: Math.round(p * 100) })) });
     return;
   }
   let netFailed = false;
@@ -402,10 +424,10 @@ async function* brainStream(messages, hasImages, signal, view) {
     state.online = false;
     showBrain();
     if (settings.mode === "auto" && Local.ready() && !hasImages) {
-      view.badge("ماكو نت، فجاوبك العقل اللي على التلفون");
-      yield* Local.answer({ messages, signal, onLoad: (p) => view.set(`دا أشغّل العقل اللي على التلفون… ${Math.round(p * 100)}%`) });
+      view.badge(t("offlineAnswered"));
+      yield* Local.answer({ messages, signal, onLoad: (p) => view.set(t("loadingLocal", { p: Math.round(p * 100) })) });
     } else {
-      yield { type: "error", message: Local.ready() ? Brain.NOTICES.net : Brain.NOTICES.net + " ولو تنزّل العقل اللي على التلفون من الإعدادات، يجاوبك بدون نت." };
+      yield { type: "error", message: Local.ready() ? Brain.NOTICES.net : Brain.NOTICES.net + t("offlineHint") };
     }
   }
 }
@@ -436,11 +458,11 @@ async function runAnswer(view) {
         messages = messages.concat([{ role: "assistant", content: round }, { role: "user", content: CONTINUE }]);
         continue;
       }
-      if (truncated) view.note('الجواب طويل وانقطع. اكتب "كمّل" حتى أكمله.');
+      if (truncated) view.note(t("truncated"));
       break;
     }
   } catch (e) {
-    if (!(state.abort && state.abort.signal.aborted)) view.note("صار خطأ: " + (e.message || e), true);
+    if (!(state.abort && state.abort.signal.aborted)) view.note(t("errorPrefix") + (e.message || e), true);
   }
   state.abort = null;
   if (full.trim()) {
@@ -460,7 +482,7 @@ async function send(textArg) {
   if (!text && !images.length) return "";
   if (!hasKey() && !Local.ready()) { toast(Brain.NOTICES.nokey); return ""; }
   if (!state.chat) {
-    state.chat = { id: newId(), title: (text || "صورة").slice(0, 48), created: Date.now(), updated: Date.now(), messages: [] };
+    state.chat = { id: newId(), title: (text || t("image")).slice(0, 48), created: Date.now(), updated: Date.now(), messages: [] };
     chats.unshift(state.chat);
     Store.set("last", state.chat.id);
   } else {
@@ -469,7 +491,7 @@ async function send(textArg) {
   state.chat.messages.forEach((m) => { if (m.images) { delete m.images; m.hadImage = true; } });
   state.chat.messages.push(images.length ? { role: "user", content: text, images } : { role: "user", content: text });
   saveChats();
-  els.log.querySelectorAll(".acts button[aria-label='جاوب مرة ثانية']").forEach((b) => b.remove());
+  els.log.querySelectorAll(".acts button[data-act='again']").forEach((b) => b.remove());
   addUser(text, images);
   if (textArg === undefined) { els.input.value = ""; autosize(); }
   state.images = [];
@@ -523,7 +545,7 @@ function renderPreviews() {
   state.images.forEach((b64, i) => {
     const t = document.createElement("div");
     t.className = "thumb";
-    t.innerHTML = `<img alt="" src="data:image/jpeg;base64,${b64}"><button type="button" aria-label="شيل">${icon("close")}</button>`;
+    t.innerHTML = `<img alt="" src="data:image/jpeg;base64,${b64}"><button type="button" aria-label="${t("remove")}">${icon("close")}</button>`;
     t.querySelector("button").addEventListener("click", () => { state.images.splice(i, 1); renderPreviews(); updateSend(); });
     els.previews.appendChild(t);
   });
@@ -533,7 +555,7 @@ async function addPicture(input) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
-  try { state.images.push(await shrink(file)); renderPreviews(); updateSend(); } catch (_) { toast("ما كدرت أفتح الصورة."); }
+  try { state.images.push(await shrink(file)); renderPreviews(); updateSend(); } catch (_) { toast(t("imageOpenFailed")); }
 }
 
 /* ---------- voice ---------- */
@@ -561,8 +583,7 @@ async function toggleDictation() {
   }
 }
 
-const VOICE_STATES = { listening: "دا أسمعك… احجي", thinking: "دا يفكر…", speaking: "دا يحجي…" };
-function setVoiceState(name) { els.voice.dataset.state = name; els.voiceState.textContent = VOICE_STATES[name]; }
+function setVoiceState(name) { els.voice.dataset.state = name; els.voiceState.textContent = t(name); }
 
 async function voiceLoop() {
   let silent = 0;
@@ -591,12 +612,12 @@ async function voiceLoop() {
 
 function startVoiceMode() {
   if (state.voiceMode || state.busy) return;
-  if (!Brain.groqAccess(settings)) { toast("المحادثة الصوتية تحتاج نت."); return; }
+  if (!Brain.groqAccess(settings)) { toast(t("voiceNeedsNet")); return; }
   Voice.unlock();
   Voice.stop();
   tap();
   state.voiceMode = true;
-  els.voiceBrain.textContent = brainNow() === "local" ? "يجاوبك العقل اللي على التلفون" : "";
+  els.voiceBrain.textContent = brainNow() === "local" ? t("voiceLocal") : "";
   els.voice.hidden = false;
   voiceLoop();
 }
@@ -618,7 +639,7 @@ async function startScan() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
   } catch (_) {
-    toast("اسمح لـ Stark بالكاميرة حتى يصوّر الرمز.");
+    toast(t("cameraPermission"));
     return;
   }
   els.scanner.hidden = false;
@@ -636,12 +657,12 @@ async function startScan() {
     const found = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: "dontInvert" });
     if (!found) return;
     const linked = Brain.decodeLink(found.data);
-    if (!linked) { toast("هذا مو رمز Stark."); return; }
+    if (!linked) { toast(t("notStarkCode")); return; }
     stopScan();
     tap();
     saveSettings(linked);
     fillPages();
-    toast("انربط وية اللابتوب. Stark جاهز.");
+    toast(t("linked"));
   }, 250) };
 }
 
@@ -708,7 +729,7 @@ function renderModels() {
     b.innerHTML = `${icon(installed === m.id ? "check" : "download")}<span><b></b><small></small><small class="size"></small></span><svg class="tick"><use href="#i-check"/></svg>`;
     b.querySelector("b").textContent = `${m.title} · ${m.detail}`;
     b.querySelectorAll("small")[0].textContent = m.note;
-    b.querySelectorAll("small")[1].textContent = installed === m.id ? "منزّل وجاهز" : `ينزل ${m.sizeMB >= 1000 ? (m.sizeMB / 1000).toFixed(1) + " غيغا" : m.sizeMB + " ميغا"} مرة وحدة`;
+    b.querySelectorAll("small")[1].textContent = installed === m.id ? t("localReady") : t("localSize", { size: sizeText(m.sizeMB) });
     b.addEventListener("click", () => downloadModel(m));
     list.appendChild(b);
   });
@@ -717,47 +738,48 @@ function renderModels() {
 
 async function downloadModel(m) {
   if (Local.isDownloading() || Local.installedId() === m.id) return;
-  if (!state.online) { toast("التنزيل يحتاج نت."); return; }
-  const size = m.sizeMB >= 1000 ? (m.sizeMB / 1000).toFixed(1) + " غيغا" : m.sizeMB + " ميغا";
-  if (!confirm(`أنزّل "${m.title} · ${m.detail}"؟ حجمه ${size}. الأحسن على واي فاي.`)) return;
+  if (!state.online) { toast(t("downloadNeedsNet")); return; }
+  if (!confirm(t("confirmDownload", { title: m.title, detail: m.detail, size: sizeText(m.sizeMB) }))) return;
   const box = $("#local-status");
   box.hidden = false;
-  $("#local-text").textContent = "دا ينزّل… خلي التطبيق مفتوح.";
+  $("#local-text").textContent = t("downloading");
   try {
     await Local.download(m.id, (p) => {
       $("#local-bar").style.width = Math.round(p * 100) + "%";
-      $("#local-text").textContent = `دا ينزّل… ${Math.round(p * 100)}%`;
+      $("#local-text").textContent = t("downloadingP", { p: Math.round(p * 100) });
     });
-    $("#local-text").textContent = "خلص. العقل اللي على التلفون جاهز.";
-    toast("العقل اللي على التلفون جاهز.");
+    $("#local-text").textContent = t("downloadDone");
+    toast(t("localReadyShort"));
   } catch (e) {
-    $("#local-text").textContent = "ما كمل التنزيل: " + (e.message || e);
+    $("#local-text").textContent = t("downloadFailed") + (e.message || e);
   }
   renderModels();
   fillPages();
 }
 
 function fillPages() {
-  $("#me-name").textContent = settings.userName || "إنت";
+  $("#me-name").textContent = settings.userName || t("you");
   $("#me-avatar").textContent = initial(settings.userName);
   $("#me-sub").textContent = settings.name || "Stark";
-  const modes = { auto: "تلقائي", online: "بالنت بس", local: "على التلفون بس" };
+  const modes = { auto: t("modeAuto"), online: t("modeOnline"), local: t("modeLocal") };
   $("#row-brain").textContent = modes[settings.mode];
-  $("#row-keys").textContent = ownKey() ? "مفاتيحك" : hasKey() ? "سيرفر Stark" : "مو مربوط";
-  $("#row-local").textContent = Local.ready() ? Local.model(Local.installedId()).title : "مو منزّل";
+  $("#row-keys").textContent = ownKey() ? t("keysOwn") : hasKey() ? t("keysServer") : t("keysNone");
+  $("#row-local").textContent = Local.ready() ? Local.model(Local.installedId()).title : t("notDownloaded");
   $("#row-voice").textContent = settings.voiceAr ? settings.voiceAr[0].toUpperCase() + settings.voiceAr.slice(1) : "";
   document.querySelectorAll("#mode-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.mode === settings.mode));
+  document.querySelectorAll("#lang-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.lang === settings.uiLang));
+  $("#row-lang").textContent = settings.uiLang === "auto" ? t("langAuto") : settings.uiLang === "en" ? "English" : "العربية";
   const g = $("#groq-key"), m = $("#gemini-key");
   g.value = ""; m.value = "";
-  g.placeholder = settings.groqKey ? "محفوظ. الصق مفتاح جديد إذا تريد تبدّله" : "الصق مفتاح Groq هنا";
-  m.placeholder = settings.geminiKey ? "محفوظ. الصق مفتاح جديد إذا تريد تبدّله" : "الصق مفتاح Gemini هنا";
+  g.placeholder = settings.groqKey ? t("keySavedPh") : t("groqPh");
+  m.placeholder = settings.geminiKey ? t("keySavedPh") : t("geminiPh");
   $("#user-name").value = settings.userName || "";
   $("#bot-name").value = settings.name || "Stark";
   $("#personality").value = settings.personality || "";
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
-  $("#data-count").textContent = `عندك ${chats.length} محادثة محفوظة على هذا التلفون.`;
-  $("#about-version").textContent = `الإصدار ${runningVersion()}` + (native ? "" : " (متصفح)");
+  $("#data-count").textContent = t("dataCount", { n: chats.length });
+  $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   renderModels();
 }
 
@@ -766,8 +788,8 @@ function applySettings() {
   els.title.textContent = name;
   $("#side-name").textContent = name;
   document.title = name;
-  els.input.placeholder = "اكتب رسالتك";
-  $("#profile-name").textContent = settings.userName || "إنت";
+  els.input.placeholder = t("typeMessage");
+  $("#profile-name").textContent = settings.userName || t("you");
   $("#avatar").textContent = initial(settings.userName);
   els.setupCard.hidden = hasKey() || Local.ready();
   if (!els.welcome.hidden) els.greeting.textContent = greeting();
@@ -812,7 +834,7 @@ async function settleWebState() {
   if (st.pending && Update.sameBundle(info.path, st.pending.path)) {
     st.active = st.pending;
     st.pending = null;
-    toast(`تحدّث Stark إلى ${st.active.version} ✓`);
+    toast(t("updated", { v: st.active.version }));
   }
   if (st.active && !Update.sameBundle(info.path, st.active.path)) st.active = null;
   saveWebState(st);
@@ -903,11 +925,11 @@ async function fullUpdate(found) {
   if (platformName() === "ios") { window.open("altstore://install?url=" + encodeURIComponent(found.url), "_blank"); return; }
   const sw = plugin("StarkWeb"), fsp = plugin("Filesystem");
   if (!sw || !fsp || !sw.installApk) { window.open(found.url, "_blank"); return; }
-  toast("دا أنزّل التحديث…");
+  toast(t("updateDownloading"));
   try {
     const r = await fsp.downloadFile({ url: found.url, path: "updates/Stark.apk", directory: "CACHE", recursive: true });
     const res = await sw.installApk({ path: r.path });
-    if (res && res.needsPermission) toast("اسمح لـ Stark يثبّت تحديثاته، وبعدها اضغط نزّلها مرة ثانية.");
+    if (res && res.needsPermission) toast(t("allowInstall"));
   } catch (_) {
     window.open(found.url, "_blank");
   }
@@ -919,18 +941,18 @@ function showUpdateNote(found) {
   const st = webState();
   const ready = found && st.pending && st.pending.version === found.version;
   note.hidden = !found;
-  if (found) note.textContent = ready ? `التحديث ${found.version} جاهز. يشتغل من تفتح التطبيق مرة ثانية.` : `في نسخة جديدة: ${found.version}.`;
-  $("#check-update").textContent = ready ? "حدّث هسه" : found ? "نزّل النسخة الجديدة" : "تحقق من التحديثات";
+  if (found) note.textContent = ready ? t("updateReady", { v: found.version }) : t("updateAvailable", { v: found.version });
+  $("#check-update").textContent = ready ? t("updateNow") : found ? t("downloadNew") : t("checkUpdate");
 }
 
 async function checkUpdate(byHand) {
-  if (platformName() === "web") { if (byHand) toast("التحديثات تشتغل بالتطبيق اللي على التلفون."); return; }
+  if (platformName() === "web") { if (byHand) toast(t("updatesPhoneOnly")); return; }
   await readVersion();
   const st = webState();
   if (byHand && st.pending) { await restartIntoUpdate(); return; }
   const found = await Update.check({ current: runningVersion(), platform: platformName(), force: byHand });
   showUpdateNote(found);
-  if (!found) { if (byHand) toast(`عندك آخر نسخة (${runningVersion()}).`); return; }
+  if (!found) { if (byHand) toast(t("upToDate", { v: runningVersion() })); return; }
   if (await webUpdate(found)) {
     showUpdateNote(found);
     // switch straight away when nothing is going on; otherwise it happens the next time Stark comes back on screen
@@ -938,9 +960,9 @@ async function checkUpdate(byHand) {
     return;
   }
   if (!byHand && !Update.shouldPrompt(found.version)) return;
-  openSheet(`نسخة جديدة من Stark: ${found.version}`, [
-    { icon: "download", label: platformName() === "ios" ? "نزّلها بـ AltStore" : "نزّلها ونصّبها", run: () => fullUpdate(found) },
-    { icon: "close", label: "بعدين", run: () => Update.later(found.version) },
+  openSheet(t("newVersionTitle", { v: found.version }), [
+    { icon: "download", label: platformName() === "ios" ? t("installAltStore") : t("installApk"), run: () => fullUpdate(found) },
+    { icon: "close", label: t("later"), run: () => Update.later(found.version) },
   ]);
 }
 
@@ -953,7 +975,7 @@ function warmLocal() {
 
 /* ---------- wiring ---------- */
 function wire() {
-  $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast("ما كدرت أتحقق هسه. جرّب بعدين.")); });
+  $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast(t("updateCheckFailed"))); });
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });
   els.scrim.addEventListener("click", closeSide);
   $("#side-new").addEventListener("click", () => { newChat(); closeSide(); els.input.focus(); });
@@ -964,8 +986,13 @@ function wire() {
   els.sheetScrim.addEventListener("click", closeSheet);
   $("#page-back").addEventListener("click", back);
   els.pages.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => goPage(b.dataset.go)));
+  document.querySelectorAll("#lang-list .choice").forEach((c) => c.addEventListener("click", () => {
+    tap();
+    saveSettings({ uiLang: c.dataset.lang });
+    fillPages();
+  }));
   document.querySelectorAll("#mode-list .choice").forEach((c) => c.addEventListener("click", () => {
-    if (c.dataset.mode === "local" && !Local.ready()) { goPage("local"); toast("نزّل العقل اللي على التلفون أول."); return; }
+    if (c.dataset.mode === "local" && !Local.ready()) { goPage("local"); toast(t("downloadLocalFirst")); return; }
     saveSettings({ mode: c.dataset.mode });
     fillPages();
   }));
@@ -976,34 +1003,34 @@ function wire() {
     const patch = {};
     if ($("#groq-key").value.trim()) patch.groqKey = $("#groq-key").value.trim();
     if ($("#gemini-key").value.trim()) patch.geminiKey = $("#gemini-key").value.trim();
-    if (!Object.keys(patch).length) { toast("ما كتبت مفتاح."); return; }
+    if (!Object.keys(patch).length) { toast(t("noKeyTyped")); return; }
     saveSettings(patch);
     fillPages();
-    toast("انحفظت المفاتيح.");
+    toast(t("keysSaved"));
   });
   $("#profile-save").addEventListener("click", () => {
     saveSettings({ userName: $("#user-name").value.trim(), name: $("#bot-name").value.trim() || "Stark",
       personality: $("#personality").value.trim() || Brain.DEFAULTS.personality });
     fillPages();
-    toast("انحفظ.");
+    toast(t("saved"));
   });
   $("#voice-ar").addEventListener("change", (e) => saveSettings({ voiceAr: e.target.value }));
   $("#voice-en").addEventListener("change", (e) => saveSettings({ voiceEn: e.target.value }));
   $("#local-remove").addEventListener("click", async () => {
-    if (!confirm("أمسح العقل اللي على التلفون؟ تكدر تنزّله مرة ثانية.")) return;
+    if (!confirm(t("confirmRemoveLocal"))) return;
     await Local.remove();
     if (settings.mode === "local") saveSettings({ mode: "auto" });
     $("#local-status").hidden = true;
     fillPages();
-    toast("انمسح.");
+    toast(t("removed"));
   });
   $("#wipe").addEventListener("click", () => {
-    if (!confirm("أمسح كل المحادثات من التلفون؟ ما ترجع.")) return;
+    if (!confirm(t("confirmWipe"))) return;
     chats = [];
     saveChats();
     newChat();
     fillPages();
-    toast("انمسحت المحادثات.");
+    toast(t("wiped"));
   });
   $("#scan-close").addEventListener("click", stopScan);
   $("#voice-end").addEventListener("click", stopVoiceMode);
@@ -1026,9 +1053,12 @@ function wire() {
   document.addEventListener("touchend", (e) => {
     if (sx === null || !els.settings.hidden) return;
     const dx = e.changedTouches[0].clientX - sx, dy = Math.abs(e.changedTouches[0].clientY - sy);
-    const fromEdge = sx > innerWidth - 28;
-    if (!els.app.classList.contains("side-open") && fromEdge && dx < -60 && dy < 50) openSide();
-    else if (els.app.classList.contains("side-open") && dx > 60 && dy < 50) closeSide();
+    // the menu sits on the right in Arabic and on the left in English
+    const rtl = document.documentElement.dir !== "ltr";
+    const fromEdge = rtl ? sx > innerWidth - 28 : sx < 28;
+    const inward = rtl ? dx < -60 : dx > 60, outward = rtl ? dx > 60 : dx < -60;
+    if (!els.app.classList.contains("side-open") && fromEdge && inward && dy < 50) openSide();
+    else if (els.app.classList.contains("side-open") && outward && dy < 50) closeSide();
     sx = null;
   }, { passive: true });
   const app = plugin("App");
@@ -1041,7 +1071,7 @@ function linkFromAddress() {
   if (!linked) return;
   saveSettings(linked);
   history.replaceState(null, "", location.pathname);
-  toast("انربط وية اللابتوب. Stark جاهز.");
+  toast(t("linked"));
 }
 
 async function nativeLook() {
@@ -1070,7 +1100,7 @@ function boot() {
   wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
   clearTimeout(window.__starkBoot);
   readVersion().then(settleWebState).then(() => {
-    $("#about-version").textContent = `الإصدار ${runningVersion()}` + (native ? "" : " (متصفح)");
+    $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   }).catch(() => {});
   setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
   const app = plugin("App");

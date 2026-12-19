@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Brain = require("../www/brain.js");
+const I18n = require("../www/i18n.js");
 
 function sse(pieces, finish = "stop") {
   const lines = pieces.map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`);
@@ -89,11 +90,19 @@ test("pictures go to Gemini first", () => {
 test("no keys, no internet, and everything busy each get a plain answer", async () => {
   let events = await collect(Brain.answer({ settings: {}, messages: [] }));
   assert.equal(events[0].type, "error");
-  assert.match(events[0].message, /مفاتيح/);
+  assert.equal(events[0].message, I18n.DICT.ar.nNoKey);
   events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async () => { throw new TypeError("Load failed"); } }));
-  assert.match(events.at(-1).message, /نت/);
+  assert.equal(events.at(-1).message, I18n.DICT.ar.nNet);
   events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async () => new Response("{}", { status: 503 }) }));
-  assert.match(events.at(-1).message, /مشغولة/);
+  assert.equal(events.at(-1).message, I18n.DICT.ar.nAll);
+});
+
+test("the plain answers follow the app's language", async () => {
+  I18n.setLang("en");
+  try {
+    const events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async () => { throw new TypeError("Load failed"); } }));
+    assert.equal(events.at(-1).message, "No internet right now. Check your connection and try again.");
+  } finally { I18n.setLang("ar"); }
 });
 
 test("a cut-off answer is flagged so the app can carry on", async () => {

@@ -5,18 +5,20 @@
    downloaded once into the app's own storage. If the native brain cannot start, llama.cpp runs inside the page
    instead (wllama, MIT); in a browser that is the only way and wllama keeps its own copy of the model. */
 const Local = (() => {
+  const words = typeof I18n !== "undefined" ? I18n : typeof require === "function" ? require("./i18n.js") : null;
+  const t = (key, vars) => (words ? words.t(key, vars) : key);
   const MODELS = [
     {
-      id: "qwen3-0.6b", title: "سريع", detail: "Qwen3 0.6B", sizeMB: 397,
+      id: "qwen3-0.6b", get title() { return t("mFast"); }, detail: "Qwen3 0.6B", sizeMB: 397,
       file: "Qwen3-0.6B-Q4_K_M.gguf",
       url: "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
-      note: "ينفع لأغلب التلفونات.",
+      get note() { return t("mFastNote"); },
     },
     {
-      id: "qwen3-1.7b", title: "أذكى", detail: "Qwen3 1.7B", sizeMB: 1107,
+      id: "qwen3-1.7b", get title() { return t("mSmart"); }, detail: "Qwen3 1.7B", sizeMB: 1107,
       file: "Qwen3-1.7B-Q4_K_M.gguf",
       url: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
-      note: "يفهم أحسن، بس أبطأ ويحتاج تلفون بيه ذاكرة كافية.",
+      get note() { return t("mSmartNote"); },
     },
   ];
   const KEY = "stark.local";
@@ -87,8 +89,8 @@ const Local = (() => {
   /** Downloads a model once. onProgress(0..1). */
   async function download(id, onProgress) {
     const m = model(id);
-    if (!m) throw new Error("ما أعرف هذا العقل.");
-    if (downloading) throw new Error("دا ينزّل عقل هسه.");
+    if (!m) throw new Error(t("lUnknown"));
+    if (downloading) throw new Error(t("lBusy"));
     downloading = { id };
     try {
       if (native) {
@@ -264,12 +266,12 @@ const Local = (() => {
         }
         r = step.value;
       } catch (e) {
-        yield { type: "error", message: "العقل اللي على التلفون وكف: " + ((e && e.message) || e) };
+        yield { type: "error", message: t("lStopped") + ((e && e.message) || e) };
         return;
       }
       if (r.code === -2 && tries < 4 && (msgs = shorter(msgs))) continue;
       if (r.code) {
-        yield { type: "error", message: "العقل اللي على التلفون ما كدر يجاوب (" + r.code + ")." };
+        yield { type: "error", message: t("lFailed", { code: r.code }) };
         return;
       }
       const rest = clean("", true);
@@ -282,13 +284,13 @@ const Local = (() => {
   /** Same events as Brain.answer: source, text, truncated, done or error. */
   async function* answer({ messages, signal, onLoad }) {
     if (!ready()) {
-      yield { type: "error", message: "العقل اللي على التلفون مو منزّل. نزّله من الإعدادات، العقل بدون نت." };
+      yield { type: "error", message: t("lMissing") };
       return;
     }
     try {
       await ensureLoaded(onLoad);
     } catch (e) {
-      yield { type: "error", message: "ما كدرت أشغّل العقل اللي على التلفون: " + (e.message || e) };
+      yield { type: "error", message: t("lStartFailed") + (e.message || e) };
       return;
     }
     yield { type: "source", provider: "local", model: loadedId };
@@ -318,7 +320,7 @@ const Local = (() => {
       if (rest) yield { type: "text", text: rest };
     } catch (e) {
       if (signal && signal.aborted) throw e;
-      yield { type: "error", message: "العقل اللي على التلفون وكف: " + (e.message || e) };
+      yield { type: "error", message: t("lStopped") + (e.message || e) };
       return;
     }
     yield { type: "done", provider: "local", model: loadedId };

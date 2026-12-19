@@ -253,11 +253,19 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .hljs-title, .hljs-title.function_ { color: #9FD8C7; }
 
 /* ---------- tablets: chats list always beside the conversation, text in a readable column ---------- */
+/* ---------- English: the same screens mirrored, left to right ---------- */
+[dir=ltr] .sidebar { transform: translateX(-100%); }
+[dir=ltr] .app.side-open .sidebar { transform: none; }
+[dir=ltr] .app.side-open .chat { transform: translateX(28%); }
+[dir=ltr] .page { animation-name: slide-in-ltr; }
+@keyframes slide-in-ltr { from { transform: translateX(8%); opacity: 0; } to { transform: none; opacity: 1; } }
+[dir=ltr] .chev, [dir=ltr] #page-back svg { transform: scaleX(-1); }
+
 @media (min-width: 840px) {
   :root { --side-w: 19rem; }
   .sidebar { transform: none; transition: none; }
   .chat { inset-inline-start: var(--side-w); transition: none; }
-  .app.side-open .chat { transform: none; }
+  .app.side-open .chat, [dir=ltr] .sidebar, [dir=ltr] .app.side-open .chat { transform: none; }
   .scrim { display: none !important; }
   #open-side { visibility: hidden; }
   .log > *, .composer > * { max-width: 46rem; margin-inline: auto; }

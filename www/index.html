@@ -58,6 +58,7 @@
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-chev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
@@ -77,17 +78,17 @@
 
   <div class="app" id="app">
     <!-- sidebar -->
-    <aside id="sidebar" class="sidebar" aria-label="القائمة">
+    <aside id="sidebar" class="sidebar" aria-label="القائمة" data-i18n-aria="menu">
       <div class="side-head">
         <svg class="side-mark" aria-hidden="true"><use href="#s-logo"/></svg>
         <span id="side-name">Stark</span>
       </div>
-      <button class="side-new" id="side-new"><svg><use href="#i-compose"/></svg>محادثة جديدة</button>
-      <label class="side-search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="دوّر بالمحادثات" autocomplete="off"></label>
+      <button class="side-new" id="side-new"><svg><use href="#i-compose"/></svg><span data-i18n="newChat">محادثة جديدة</span></button>
+      <label class="side-search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="ابحث في المحادثات" data-i18n-ph="searchChats" autocomplete="off"></label>
       <div class="side-list" id="side-list"></div>
       <button class="profile" id="open-settings">
         <span class="avatar" id="avatar">ع</span>
-        <span class="profile-text"><b id="profile-name">إنت</b><small>الإعدادات</small></span>
+        <span class="profile-text"><b id="profile-name">أنت</b><small data-i18n="settings">الإعدادات</small></span>
         <svg class="chev"><use href="#i-chev"/></svg>
       </button>
     </aside>
@@ -96,22 +97,22 @@
     <!-- chat -->
     <section class="chat" id="chat">
       <header class="top">
-        <button class="icon-btn" id="open-side" aria-label="القائمة"><svg><use href="#i-side"/></svg></button>
-        <button class="title-btn" id="brain-btn" aria-label="العقل">
+        <button class="icon-btn" id="open-side" aria-label="القائمة" data-i18n-aria="menu"><svg><use href="#i-side"/></svg></button>
+        <button class="title-btn" id="brain-btn" aria-label="العقل" data-i18n-aria="brain">
           <span id="title">Stark</span>
           <span class="brain-chip" id="brain-chip"><i class="dot" id="brain-dot"></i><span id="brain-label">تلقائي</span><svg><use href="#i-down"/></svg></span>
         </button>
-        <button class="icon-btn" id="new-chat" aria-label="محادثة جديدة"><svg><use href="#i-compose"/></svg></button>
+        <button class="icon-btn" id="new-chat" aria-label="محادثة جديدة" data-i18n-aria="newChat"><svg><use href="#i-compose"/></svg></button>
       </header>
 
       <main id="log" class="log" aria-live="polite">
         <section id="welcome" class="welcome">
           <svg class="welcome-mark" aria-hidden="true"><use href="#s-logo"/></svg>
-          <h1 id="greeting">هلا، شنو تحتاج؟</h1>
+          <h1 id="greeting">مرحباً، كيف يمكنني مساعدتك؟</h1>
           <div id="setup-card" class="setup-card" hidden>
-            <p>حتى يشتغل Stark، اربطه باللابتوب مرة وحدة: بـ Stark مال اللابتوب افتح الإعدادات واضغط <b>اربط تلفوني</b>، وبعدين صوّر الرمز.</p>
-            <button class="primary" id="setup-scan"><svg><use href="#i-scan"/></svg>صوّر رمز اللابتوب</button>
-            <button class="link-btn" id="setup-manual">أو حط المفاتيح بنفسك</button>
+            <p data-i18n="setupText">ليعمل Stark، اربطه باللابتوب مرة واحدة.</p>
+            <button class="primary" id="setup-scan"><svg><use href="#i-scan"/></svg><span data-i18n="setupScan">صوّر رمز اللابتوب</span></button>
+            <button class="link-btn" id="setup-manual" data-i18n="setupManual">أو أدخل المفاتيح بنفسك</button>
           </div>
         </section>
       </main>
@@ -119,11 +120,11 @@
       <footer class="composer">
         <div class="box">
           <div id="previews" class="previews" hidden></div>
-          <textarea id="input" rows="1" dir="auto" placeholder="اكتب رسالتك" enterkeyhint="send"></textarea>
+          <textarea id="input" rows="1" dir="auto" placeholder="اكتب رسالتك" data-i18n-ph="typeMessage" enterkeyhint="send"></textarea>
           <div class="tools">
-            <button class="tool" id="attach" aria-label="أضف"><svg><use href="#i-plus"/></svg></button>
+            <button class="tool" id="attach" aria-label="إضافة" data-i18n-aria="add"><svg><use href="#i-plus"/></svg></button>
             <span class="grow"></span>
-            <button class="tool" id="mic" aria-label="احجي بدال ما تكتب"><svg><use href="#i-mic"/></svg></button>
+            <button class="tool" id="mic" aria-label="تحدّث بدلاً من الكتابة" data-i18n-aria="dictate"><svg><use href="#i-mic"/></svg></button>
             <button class="send" id="send" aria-label="محادثة صوتية"><svg><use href="#i-wave"/></svg></button>
           </div>
         </div>
@@ -133,91 +134,100 @@
     </section>
 
     <!-- settings -->
-    <section id="settings" class="settings" hidden aria-label="الإعدادات">
+    <section id="settings" class="settings" hidden aria-label="الإعدادات" data-i18n-aria="settings">
       <header class="page-top">
-        <button class="icon-btn" id="page-back" aria-label="رجوع"><svg><use href="#i-back"/></svg></button>
+        <button class="icon-btn" id="page-back" aria-label="رجوع" data-i18n-aria="back"><svg><use href="#i-back"/></svg></button>
         <h2 id="page-title">الإعدادات</h2>
         <span class="icon-btn ghost"></span>
       </header>
       <div class="pages" id="pages">
-        <div class="page" data-page="main" data-title="الإعدادات">
+        <div class="page" data-page="main" data-title="الإعدادات" data-i18n-title="settings">
           <div class="me-card">
             <span class="avatar big" id="me-avatar">ع</span>
-            <div><b id="me-name">إنت</b><small id="me-sub">Stark</small></div>
+            <div><b id="me-name">أنت</b><small id="me-sub">Stark</small></div>
           </div>
-          <h4 class="group-title">العقل</h4>
+          <h4 class="group-title" data-i18n="groupBrain">العقل</h4>
           <div class="list">
-            <button class="row" data-go="brain"><svg><use href="#i-auto"/></svg><span>طريقة الشغل</span><em id="row-brain">تلقائي</em><svg class="chev"><use href="#i-chev"/></svg></button>
-            <button class="row" data-go="keys"><svg><use href="#i-key"/></svg><span>العقل اللي بالنت</span><em id="row-keys"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-            <button class="row" data-go="local"><svg><use href="#i-chip"/></svg><span>العقل بدون نت</span><em id="row-local"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="brain"><svg><use href="#i-auto"/></svg><span data-i18n="rowMode">طريقة العمل</span><em id="row-brain">تلقائي</em><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="keys"><svg><use href="#i-key"/></svg><span data-i18n="rowOnline">العقل عبر الإنترنت</span><em id="row-keys"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="local"><svg><use href="#i-chip"/></svg><span data-i18n="rowLocal">العقل دون إنترنت</span><em id="row-local"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           </div>
           <h4 class="group-title">Stark</h4>
           <div class="list">
-            <button class="row" data-go="profile"><svg><use href="#i-user"/></svg><span>الاسم والشخصية</span><svg class="chev"><use href="#i-chev"/></svg></button>
-            <button class="row" data-go="voice"><svg><use href="#i-speak"/></svg><span>الصوت</span><em id="row-voice"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="profile"><svg><use href="#i-user"/></svg><span data-i18n="rowProfile">الاسم والشخصية</span><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="voice"><svg><use href="#i-speak"/></svg><span data-i18n="rowVoice">الصوت</span><em id="row-voice"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           </div>
-          <h4 class="group-title">عام</h4>
+          <h4 class="group-title" data-i18n="groupGeneral">عام</h4>
           <div class="list">
-            <button class="row" data-go="data"><svg><use href="#i-data"/></svg><span>المحادثات والبيانات</span><svg class="chev"><use href="#i-chev"/></svg></button>
-            <button class="row" data-go="about"><svg><use href="#i-info"/></svg><span>حول Stark</span><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="lang"><svg><use href="#i-globe"/></svg><span data-i18n="rowLanguage">اللغة</span><em id="row-lang"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="data"><svg><use href="#i-data"/></svg><span data-i18n="rowData">المحادثات والبيانات</span><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="about"><svg><use href="#i-info"/></svg><span data-i18n="rowAbout">حول Stark</span><svg class="chev"><use href="#i-chev"/></svg></button>
           </div>
         </div>
 
-        <div class="page" data-page="brain" data-title="طريقة الشغل" hidden>
+        <div class="page" data-page="brain" data-title="طريقة العمل" data-i18n-title="rowMode" hidden>
           <div class="list choices" id="mode-list">
-            <button class="choice" data-mode="auto"><svg><use href="#i-auto"/></svg><span><b>تلقائي</b><small>بالنت يستخدم العقل القوي، وإذا انقطع النت يحوّل للعقل اللي على التلفون.</small></span><svg class="tick"><use href="#i-check"/></svg></button>
-            <button class="choice" data-mode="online"><svg><use href="#i-cloud"/></svg><span><b>بالنت بس</b><small>Groq وGemini. أقوى وأسرع.</small></span><svg class="tick"><use href="#i-check"/></svg></button>
-            <button class="choice" data-mode="local"><svg><use href="#i-chip"/></svg><span><b>على التلفون بس</b><small>ما يطلع شي للنت. أبطأ وأضعف.</small></span><svg class="tick"><use href="#i-check"/></svg></button>
+            <button class="choice" data-mode="auto"><svg><use href="#i-auto"/></svg><span><b data-i18n="modeAuto">تلقائي</b><small data-i18n="modeAutoHint">.</small></span><svg class="tick"><use href="#i-check"/></svg></button>
+            <button class="choice" data-mode="online"><svg><use href="#i-cloud"/></svg><span><b data-i18n="modeOnline">عبر الإنترنت فقط</b><small data-i18n="modeOnlineHint">أقوى وأسرع.</small></span><svg class="tick"><use href="#i-check"/></svg></button>
+            <button class="choice" data-mode="local"><svg><use href="#i-chip"/></svg><span><b data-i18n="modeLocal">على الهاتف فقط</b><small data-i18n="modeLocalHint">.</small></span><svg class="tick"><use href="#i-check"/></svg></button>
           </div>
         </div>
 
-        <div class="page" data-page="keys" data-title="العقل اللي بالنت" hidden>
-          <p class="hint">Stark يشتغل وحده عن طريق سيرفره بدون أي مفتاح. السيرفر ما يحفظ محادثاتك، ومحادثاتك تبقى بس على هذا التلفون. إذا تريد حدّك الخاص، حط مفتاح Groq مجاني مالتك هنا.</p>
-          <button class="primary wide" id="keys-scan"><svg><use href="#i-scan"/></svg>اربط باللابتوب (صوّر الرمز)</button>
-          <p class="hint center">بـ Stark مال اللابتوب: الإعدادات، التلفون، اربط تلفوني.</p>
-          <label class="field"><span>مفتاح Groq</span><input id="groq-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
-          <label class="field"><span>مفتاح Gemini</span><input id="gemini-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
-          <button class="primary wide" id="keys-save">احفظ المفاتيح</button>
-          <p class="hint">المفاتيح تنحفظ على تلفونك بس.</p>
+        <div class="page" data-page="keys" data-title="العقل عبر الإنترنت" data-i18n-title="rowOnline" hidden>
+          <p class="hint" data-i18n="keysHint">.</p>
+          <button class="primary wide" id="keys-scan"><svg><use href="#i-scan"/></svg><span data-i18n="keysScan">اربط باللابتوب (صوّر الرمز)</span></button>
+          <p class="hint center" data-i18n="keysScanHint">.</p>
+          <label class="field"><span data-i18n="groqKey">مفتاح Groq</span><input id="groq-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
+          <label class="field"><span data-i18n="geminiKey">مفتاح Gemini</span><input id="gemini-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
+          <button class="primary wide" id="keys-save" data-i18n="saveKeys">احفظ المفاتيح</button>
+          <p class="hint" data-i18n="keysLocal">.</p>
         </div>
 
-        <div class="page" data-page="local" data-title="العقل بدون نت" hidden>
-          <p class="hint">عقل صغير ينزل على تلفونك ويشتغل بدون نت. أبطأ وأضعف من عقل النت، بس ينفع لما ينقطع النت.</p>
+        <div class="page" data-page="local" data-title="العقل دون إنترنت" data-i18n-title="rowLocal" hidden>
+          <p class="hint" data-i18n="localHint">.</p>
           <div class="list choices" id="model-list"></div>
           <div id="local-status" class="local-status" hidden>
             <div class="bar-track"><div class="bar-fill" id="local-bar"></div></div>
             <p id="local-text" class="hint"></p>
           </div>
-          <button class="danger-btn" id="local-remove" hidden>امسح العقل من التلفون</button>
+          <button class="danger-btn" id="local-remove" hidden data-i18n="localRemove">احذف العقل من الهاتف</button>
         </div>
 
-        <div class="page" data-page="profile" data-title="الاسم والشخصية" hidden>
-          <label class="field"><span>اسمك (حتى يسلّم عليك)</span><input id="user-name" maxlength="30"></label>
-          <label class="field"><span>اسم المساعد</span><input id="bot-name" maxlength="40"></label>
-          <label class="field"><span>الشخصية</span><textarea id="personality" rows="6" dir="auto"></textarea></label>
-          <button class="primary wide" id="profile-save">احفظ</button>
+        <div class="page" data-page="profile" data-title="الاسم والشخصية" data-i18n-title="rowProfile" hidden>
+          <label class="field"><span data-i18n="userName">اسمك</span><input id="user-name" maxlength="30"></label>
+          <label class="field"><span data-i18n="botName">اسم المساعد</span><input id="bot-name" maxlength="40"></label>
+          <label class="field"><span data-i18n="personality">الشخصية</span><textarea id="personality" rows="6" dir="auto"></textarea></label>
+          <button class="primary wide" id="profile-save" data-i18n="save">احفظ</button>
         </div>
 
-        <div class="page" data-page="voice" data-title="الصوت" hidden>
-          <label class="field"><span>الصوت العربي</span><select id="voice-ar"></select></label>
-          <label class="field"><span>الصوت الإنكليزي</span><select id="voice-en"></select></label>
-          <p class="hint">بدون نت، يحجي بصوت التلفون نفسه.</p>
+        <div class="page" data-page="voice" data-title="الصوت" data-i18n-title="rowVoice" hidden>
+          <label class="field"><span data-i18n="voiceAr">الصوت العربي</span><select id="voice-ar"></select></label>
+          <label class="field"><span data-i18n="voiceEn">الصوت الإنجليزي</span><select id="voice-en"></select></label>
+          <p class="hint" data-i18n="voiceHint">.</p>
         </div>
 
-        <div class="page" data-page="data" data-title="المحادثات والبيانات" hidden>
+        <div class="page" data-page="lang" data-title="اللغة" data-i18n-title="rowLanguage" hidden>
+          <div class="list choices" id="lang-list">
+            <button class="choice" data-lang="auto"><svg><use href="#i-globe"/></svg><span><b data-i18n="langAuto">حسب لغة الهاتف</b></span><svg class="tick"><use href="#i-check"/></svg></button>
+            <button class="choice" data-lang="ar"><svg><use href="#i-globe"/></svg><span><b>العربية</b></span><svg class="tick"><use href="#i-check"/></svg></button>
+            <button class="choice" data-lang="en"><svg><use href="#i-globe"/></svg><span><b>English</b></span><svg class="tick"><use href="#i-check"/></svg></button>
+          </div>
+        </div>
+
+        <div class="page" data-page="data" data-title="المحادثات والبيانات" data-i18n-title="rowData" hidden>
           <p class="hint" id="data-count"></p>
-          <button class="danger-btn" id="wipe">امسح كل المحادثات</button>
+          <button class="danger-btn" id="wipe" data-i18n="wipeAll">احذف كل المحادثات</button>
         </div>
 
-        <div class="page" data-page="about" data-title="حول Stark" hidden>
+        <div class="page" data-page="about" data-title="حول Stark" data-i18n-title="rowAbout" hidden>
           <div class="about">
             <svg class="welcome-mark small" aria-hidden="true"><use href="#s-logo"/></svg>
             <b>Stark</b>
             <small id="about-version"></small>
           </div>
-          <button class="primary" id="check-update" type="button">تحقق من التحديثات</button>
+          <button class="primary" id="check-update" type="button" data-i18n="checkUpdate">تحقق من التحديثات</button>
           <p class="hint" id="update-note" hidden></p>
-          <p class="hint">مبني بمكونات مفتوحة المصدر: Capacitor (MIT)، wllama وllama.cpp (MIT)، marked (MIT)، DOMPurify (Apache 2.0 / MPL 2.0)، highlight.js (BSD)، jsQR (Apache 2.0)، وخطوط IBM Plex Sans Arabic وReem Kufi (OFL).</p>
+          <p class="hint" data-i18n="credits">.</p>
         </div>
       </div>
     </section>
@@ -233,20 +243,21 @@
 
   <section id="voice" class="voice" hidden>
     <div class="orb" id="orb"></div>
-    <p id="voice-state" class="voice-state">دا أسمعك… احجي</p>
+    <p id="voice-state" class="voice-state" data-i18n="listening">.</p>
     <p id="voice-brain" class="hint"></p>
-    <button class="voice-end" id="voice-end">إنهاء</button>
+    <button class="voice-end" id="voice-end" data-i18n="end">إنهاء</button>
   </section>
 
   <section id="scanner" class="scanner" hidden>
     <video id="cam" playsinline muted></video>
     <div class="scan-frame"></div>
-    <p>وجّه الكاميرة على الرمز اللي بشاشة اللابتوب</p>
-    <button class="voice-end" id="scan-close">إلغاء</button>
+    <p data-i18n="scanAim">.</p>
+    <button class="voice-end" id="scan-close" data-i18n="cancel">إلغاء</button>
   </section>
 
   <div id="toast" class="toast" role="status" hidden></div>
 
+  <script src="i18n.js"></script>
   <script src="vendor/marked.min.js"></script>
   <script src="vendor/purify.min.js"></script>
   <script src="vendor/highlight.min.js"></script>

@@ -3,6 +3,7 @@
 /* Voice on the phone: Groq Whisper listens, Groq voices speak (the iPhone's own voices if that fails).
    iPhones only let a page play sound it was allowed to play once by a tap, so one player is unlocked and reused. */
 const Voice = (() => {
+  const t = (key) => (typeof I18n !== "undefined" ? I18n.t(key) : key);
   const TTS_MODELS = { ar: "canopylabs/orpheus-arabic-saudi", en: "canopylabs/orpheus-v1-english" };
   const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
   let settings = () => ({});
@@ -26,11 +27,11 @@ const Voice = (() => {
   }
 
   async function openMic() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("هذا الجهاز ما يدعم المايك.");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(t("noMic"));
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
-      throw new Error("Stark ما يكدر يسمعك: اسمحله بالمايك من إعدادات الآيفون.");
+      throw new Error(t("micPermission"));
     }
   }
 
@@ -81,7 +82,7 @@ const Voice = (() => {
 
   async function transcribe(blob) {
     const access = Brain.groqAccess(settings());
-    if (!access) throw new Error("تحويل الصوت لكتابة يحتاج نت.");
+    if (!access) throw new Error(t("sttNeedsNet"));
     const ext = (blob.type || "").includes("webm") ? "webm" : "m4a";
     const form = new FormData();
     form.append("file", blob, "speech." + ext);
@@ -91,10 +92,10 @@ const Voice = (() => {
     try {
       res = await fetch(access.url + "/audio/transcriptions", { method: "POST", headers: access.headers, body: form });
     } catch (_) {
-      throw new Error("ماكو نت، فما كدرت أحوّل الصوت لكتابة.");
+      throw new Error(t("sttOffline"));
     }
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(res.status === 429 ? "خلص حد الصوت المجاني لهسه. جرّب بعد شوية." : "ما كدرت أحوّل الصوت لكتابة.");
+    if (!res.ok) throw new Error(res.status === 429 ? t("sttLimit") : t("sttFailed"));
     return (body.text || "").trim();
   }
 
@@ -127,7 +128,7 @@ const Voice = (() => {
       body: JSON.stringify({ model: TTS_MODELS[chunk.lang], voice, input: chunk.text, response_format: "wav" }),
     }).then((res) => {
       if (res.ok) return res.blob();
-      throw new Error(res.status === 429 ? "خلص حد الصوت المجاني." : "صوت Groq ما اشتغل.");
+      throw new Error(res.status === 429 ? t("ttsLimit") : t("ttsFailed"));
     });
     p.catch(() => {});
     return p;
@@ -154,7 +155,7 @@ const Voice = (() => {
     for (let i = 0; i < chunks.length && !session.stopped; i++) {
       let blob = null;
       if (!usePhone) {
-        try { blob = await next; } catch (e) { usePhone = true; onNote(e.message + " راح يحجي بصوت الآيفون."); }
+        try { blob = await next; } catch (e) { usePhone = true; onNote(e.message + t("usePhoneVoice")); }
         next = !usePhone && i + 1 < chunks.length ? fetchChunk(chunks[i + 1]) : null;
       }
       if (session.stopped) break;

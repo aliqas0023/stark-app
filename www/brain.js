@@ -141,11 +141,14 @@
     yield { finish };
   }
 
+  // The app's own messages, in the language the person chose for the app (i18n.js).
+  const words = root.I18n || (typeof require === "function" ? require("./i18n.js") : null);
+  const t = (key) => (words ? words.t(key) : key);
   const NOTICES = {
-    key: "واحد من المفاتيح مو صحيح. شوف الإعدادات.",
-    net: "ماكو نت هسه. تأكد من الاتصال وجرّب مرة ثانية.",
-    nokey: "ما حاطّ مفاتيح بعد. افتح الإعدادات واربط التطبيق باللابتوب، أو حط مفتاح Groq أو Gemini.",
-    all: "كل العقول مشغولة أو خلص حدها المجاني هسه. جرّب بعد دقيقة.",
+    get key() { return t("nKey"); },
+    get net() { return t("nNet"); },
+    get nokey() { return t("nNoKey"); },
+    get all() { return t("nAll"); },
   };
 
   /**
