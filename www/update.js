@@ -1,8 +1,12 @@
 "use strict";
 
-/* Notices a newer Stark on GitHub and points at the right file: the APK on Android, the IPA (for AltStore) on iPhone. */
+/* Keeps Stark up to date.
+   - Web updates (the interface and most features) arrive inside the app: only the changed files are downloaded from
+     the release, each one checked against its fingerprint, into a new folder that the app opens from next time.
+   - When an update needs new native code, the app offers the full update: the APK on Android, AltStore on iPhone. */
 const Update = (() => {
   const REPO = "aliqas0023/stark-app";
+  const SNAPSHOTS = "NoCloud/ionic_built_snapshots";   // where Capacitor looks for web bundles on iPhone
   const KEY = "stark.update";
   const EVERY = 6 * 3600e3;   // ask GitHub at most every six hours
 
@@ -63,6 +67,72 @@ const Update = (() => {
     return read(store || localStorage).later !== version;
   }
 
-  return { check, newer, pick, parse, later, shouldPrompt };
+  const raw = (version) => `https://raw.githubusercontent.com/${REPO}/v${version}/www/`;
+
+  async function sha256(bytes) {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function getBytes(fetchFn, url) {
+    const r = await fetchFn(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("could not fetch " + url + " (" + r.status + ")");
+    return new Uint8Array(await r.arrayBuffer());
+  }
+
+  /** The file list of a release, read from the release's own files. */
+  async function fetchManifest(version, fetchFn) {
+    fetchFn = fetchFn || ((...a) => fetch(...a));
+    const bytes = await getBytes(fetchFn, raw(version) + "release.json");
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  /** Which files must be downloaded and which can be copied from the app as it is now. */
+  function plan(current, next) {
+    const have = (current && current.files) || {};
+    const fetchList = [], copy = [];
+    for (const [p, f] of Object.entries(next.files)) {
+      if (have[p] && have[p].sha256 === f.sha256) copy.push(p);
+      else fetchList.push(p);
+    }
+    return { fetch: fetchList, copy };
+  }
+
+  /** Can this app take this web update, or does it need the full update first? */
+  function webAllowed(next, nativeApi) {
+    return !!(next && next.files && nativeApi >= 1 && (next.native || 1) <= nativeApi);
+  }
+
+  /**
+   * Builds the new version in its own folder and returns the folder's path on the phone.
+   * fs: { remove(dir), write(path, bytes), uri(path) } relative to the app's Library folder.
+   * Any problem removes the folder and throws, so a half-made update is never used.
+   */
+  async function prepareWeb({ version, current, next, fs, fetchFn, origin }) {
+    fetchFn = fetchFn || ((...a) => fetch(...a));
+    const dir = `${SNAPSHOTS}/web-${version}`;
+    const { fetch: fetchList, copy } = plan(current, next);
+    await fs.remove(dir);
+    try {
+      const place = async (p, bytes) => {
+        if (await sha256(bytes) !== next.files[p].sha256) throw new Error("fingerprint mismatch: " + p);
+        await fs.write(`${dir}/${p}`, bytes);
+      };
+      for (const p of fetchList) await place(p, await getBytes(fetchFn, raw(version) + p));
+      for (const p of copy) {
+        let bytes = null;
+        try { bytes = await getBytes(fetchFn, `${origin}/${p}`); } catch (_) {}
+        if (!bytes || await sha256(bytes) !== next.files[p].sha256) bytes = await getBytes(fetchFn, raw(version) + p);
+        await place(p, bytes);
+      }
+      await fs.write(`${dir}/release.json`, new TextEncoder().encode(JSON.stringify(next)));
+      return await fs.uri(dir);
+    } catch (e) {
+      await fs.remove(dir).catch(() => {});
+      throw e;
+    }
+  }
+
+  return { check, newer, pick, parse, later, shouldPrompt, plan, webAllowed, prepareWeb, fetchManifest, sha256, SNAPSHOTS };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Update;

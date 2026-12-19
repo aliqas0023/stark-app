@@ -1,0 +1,115 @@
+"""In-app web update, end to end in a browser that pretends to be the Android app.
+GitHub and the native plugins are stood in for; the page's own update code runs for real.
+Run: python3 tests/e2e_update.py"""
+import asyncio, hashlib, json, subprocess, sys, time
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+WWW = ROOT / "www"
+PORT = 8793
+FAILS = []
+
+def check(cond, what):
+    print(("PASS " if cond else "FAIL ") + what)
+    if not cond:
+        FAILS.append(what)
+
+def manifest_with(changes):
+    m = json.loads((WWW / "release.json").read_text())
+    for path, body in changes.items():
+        b = body.encode()
+        m["files"][path] = {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}
+    return m
+
+STAND_INS = """
+window.__calls = { useBundle: [], writes: {}, rmdir: [], opened: [] };
+window.open = (u) => { __calls.opened.push(u); return null; };
+const b64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+window.Capacitor = {
+  getPlatform: () => 'android', isNativePlatform: () => true, isPluginAvailable: () => false,
+  convertFileSrc: (u) => u,
+  Plugins: {
+    App: { getInfo: async () => ({ version: '1.0.7', build: '7' }), addListener: () => ({ remove() {} }) },
+    StarkWeb: {
+      info: async () => ({ nativeApi: 1, path: '' }),
+      useBundle: async (o) => { __calls.useBundle.push(o); },
+      useBuiltIn: async () => {},
+    },
+    Filesystem: {
+      rmdir: async (o) => { __calls.rmdir.push(o.path); },
+      readdir: async () => ({ files: [] }),
+      writeFile: async (o) => { __calls.writes[o.path] = b64(o.data); },
+      getUri: async (o) => ({ uri: 'file:///data/user/0/app.stark.assistant/files/' + o.path }),
+    },
+  },
+};
+"""
+
+async def main():
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "-d", str(WWW)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    new_app = (WWW / "app.js").read_text() + "\n// a newer interface\n"
+    nxt = manifest_with({"app.js": new_app, "brand-new.txt": "hello"})
+    release = {"tag_name": "v1.0.9", "html_url": "https://github.com/aliqas0023/stark-app/releases/tag/v1.0.9",
+               "assets": [{"name": "Stark-android.apk", "browser_download_url": "https://github.com/aliqas0023/stark-app/releases/download/v1.0.9/Stark-android.apk"}]}
+    raw = "https://raw.githubusercontent.com/aliqas0023/stark-app/v1.0.9/www/"
+    downloaded = []
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+            ctx = await b.new_context(viewport={"width": 412, "height": 900})
+            await ctx.route("https://api.github.com/**", lambda r: r.fulfill(
+                status=200, content_type="application/json", body=json.dumps(release), headers={"Access-Control-Allow-Origin": "*"}))
+            async def raw_route(route):
+                name = route.request.url[len(raw):]
+                downloaded.append(name)
+                bodies = {"release.json": json.dumps(nxt), "app.js": new_app, "brand-new.txt": "hello"}
+                if name in bodies:
+                    await route.fulfill(status=200, body=bodies[name], headers={"Access-Control-Allow-Origin": "*"})
+                else:
+                    await route.fulfill(status=404, body="", headers={"Access-Control-Allow-Origin": "*"})
+            await ctx.route(raw + "**", raw_route)
+            page = await ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            await page.add_init_script(STAND_INS)
+            await page.goto(f"http://127.0.0.1:{PORT}/")
+            await page.wait_for_function("window.__calls.useBundle.length > 0", timeout=30000)
+            calls = await page.evaluate("window.__calls")
+            dir_ = "NoCloud/ionic_built_snapshots/web-1.0.9"
+            check(sorted(downloaded) == ["app.js", "brand-new.txt", "release.json"],
+                  f"only the changed files were downloaded {sorted(downloaded)}")
+            check(calls["writes"].get(dir_ + "/app.js") == new_app, "the new interface file was written")
+            check(calls["writes"].get(dir_ + "/brand-new.txt") == "hello", "a new file was written")
+            check(len([k for k in calls["writes"] if k.startswith(dir_ + "/")]) == len(nxt["files"]) + 1,
+                  "every file of the new version is in its folder")
+            check(calls["useBundle"] == [{"path": "file:///data/user/0/app.stark.assistant/files/" + dir_, "now": False}],
+                  f"the update is set for the next start {calls['useBundle']}")
+            state = json.loads(await page.evaluate("localStorage.getItem('stark.web')"))
+            check(state.get("pending", {}).get("version") == "1.0.9", "the app remembers the update is waiting")
+            toast = await page.text_content("#toast") if await page.query_selector("#toast") else ""
+            check("1.0.9" in (toast or ""), f"the owner is told quietly [{(toast or '').strip()}]")
+            check(not await page.is_visible("#sheet"), "no pop-up interrupts the owner")
+            check(not errors, f"no page errors {errors}")
+
+            # a downloaded version that cannot start goes back to the built-in one by itself
+            ctx2 = await b.new_context(viewport={"width": 412, "height": 900})
+            await ctx2.route("**/app.js", lambda r: r.fulfill(status=200, body="throw new Error('broken update')"))
+            page2 = await ctx2.new_page()
+            bundle = "file:///data/user/0/app.stark.assistant/files/" + dir_
+            await page2.add_init_script(STAND_INS.replace("path: ''", "path: '" + bundle + "'") +
+                "window.Capacitor.Plugins.StarkWeb.useBuiltIn = async () => { __calls.builtIn = true; };" +
+                "localStorage.setItem('stark.web', JSON.stringify({ pending: { version: '1.0.9', path: '" + bundle + "' } }));")
+            await page2.goto(f"http://127.0.0.1:{PORT}/")
+            await page2.wait_for_function("window.__calls.builtIn === true", timeout=20000)
+            st2 = json.loads(await page2.evaluate("localStorage.getItem('stark.web')"))
+            check(st2.get("bad") == "1.0.9" and not st2.get("pending"), "a broken update is undone and never taken again")
+            await b.close()
+    finally:
+        srv.terminate()
+    print("FAILED: " + (", ".join(FAILS) if FAILS else "none"))
+    sys.exit(1 if FAILS else 0)
+
+asyncio.run(main())

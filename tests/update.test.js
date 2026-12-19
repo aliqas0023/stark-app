@@ -85,3 +85,96 @@ test("a version the owner said 'later' to is not offered again on its own", () =
   assert.equal(Update.shouldPrompt("1.0.9", store), false);
   assert.equal(Update.shouldPrompt("1.0.10", store), true);
 });
+
+// ---------- updates that arrive inside the app (web files only) ----------
+
+const crypto = require("node:crypto");
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const enc = (s) => new TextEncoder().encode(s);
+const dec = (b) => new TextDecoder().decode(b);
+
+function manifest(files, native = 1) {
+  const out = { native, files: {} };
+  for (const [p, body] of Object.entries(files)) out.files[p] = { sha256: sha(body), size: enc(body).length };
+  return out;
+}
+
+function memoryFs() {
+  const files = {};
+  return {
+    files,
+    async remove(dir) { for (const k of Object.keys(files)) if (k === dir || k.startsWith(dir + "/")) delete files[k]; },
+    async write(p, bytes) { files[p] = dec(bytes); },
+    async uri(p) { return "/data/app/files/" + p; },
+  };
+}
+
+function web(map, calls) {
+  return async (url) => {
+    calls.push(url);
+    if (!(url in map)) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+    const b = enc(map[url]);
+    return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
+  };
+}
+
+const RAW = "https://raw.githubusercontent.com/aliqas0023/stark-app/v1.0.9/www/";
+const ORIGIN = "https://localhost";
+
+test("only changed or new files are fetched; the rest are copied from the running app", () => {
+  const cur = manifest({ "app.js": "old", "vendor/big.wasm": "WASM", "gone.js": "x" });
+  const next = manifest({ "app.js": "new", "vendor/big.wasm": "WASM", "added.js": "y" });
+  const p = Update.plan(cur, next);
+  assert.deepEqual(p.fetch.sort(), ["added.js", "app.js"]);
+  assert.deepEqual(p.copy, ["vendor/big.wasm"]);
+});
+
+test("a web update is prepared in its own folder, checked file by file", async () => {
+  const cur = manifest({ "app.js": "old", "vendor/big.wasm": "WASM" });
+  const next = manifest({ "app.js": "new", "vendor/big.wasm": "WASM" });
+  const calls = [];
+  const fs = memoryFs();
+  const fetchFn = web({ [RAW + "app.js"]: "new", [ORIGIN + "/vendor/big.wasm"]: "WASM" }, calls);
+  const path = await Update.prepareWeb({ version: "1.0.9", current: cur, next, fs, fetchFn, origin: ORIGIN });
+  const dir = "NoCloud/ionic_built_snapshots/web-1.0.9";
+  assert.equal(path, "/data/app/files/" + dir);
+  assert.equal(fs.files[dir + "/app.js"], "new");
+  assert.equal(fs.files[dir + "/vendor/big.wasm"], "WASM");
+  assert.deepEqual(JSON.parse(fs.files[dir + "/release.json"]), next);
+  assert.ok(!calls.includes(RAW + "vendor/big.wasm"), "unchanged big files are not downloaded");
+});
+
+test("a file that does not match its fingerprint stops the update and leaves nothing behind", async () => {
+  const cur = manifest({ "app.js": "old" });
+  const next = manifest({ "app.js": "new", "style.css": "css" });
+  const fs = memoryFs();
+  const fetchFn = web({ [RAW + "app.js"]: "tampered", [RAW + "style.css"]: "css" }, []);
+  await assert.rejects(Update.prepareWeb({ version: "1.0.9", current: cur, next, fs, fetchFn, origin: ORIGIN }));
+  assert.deepEqual(Object.keys(fs.files), []);
+});
+
+test("a copied file that differs from the record is downloaded instead", async () => {
+  const cur = manifest({ "lib.js": "same" });
+  const next = manifest({ "lib.js": "same" });
+  const calls = [];
+  const fs = memoryFs();
+  const fetchFn = web({ [ORIGIN + "/lib.js"]: "edited-on-phone", [RAW + "lib.js"]: "same" }, calls);
+  await Update.prepareWeb({ version: "1.0.9", current: cur, next, fs, fetchFn, origin: ORIGIN });
+  assert.equal(fs.files["NoCloud/ionic_built_snapshots/web-1.0.9/lib.js"], "same");
+  assert.ok(calls.includes(RAW + "lib.js"));
+});
+
+test("a web update that needs newer native code waits for a full update", () => {
+  assert.equal(Update.webAllowed({ native: 1, files: {} }, 1), true);
+  assert.equal(Update.webAllowed({ native: 2, files: {} }, 1), false);
+  assert.equal(Update.webAllowed(null, 1), false);
+  assert.equal(Update.webAllowed({ native: 1, files: {} }, 0), false, "an app without the updater cannot take web updates");
+});
+
+test("the manifest of a release is read from that release's files", async () => {
+  const calls = [];
+  const next = manifest({ "a.js": "a" });
+  const got = await Update.fetchManifest("1.0.9", web({ [RAW + "release.json"]: JSON.stringify(next) }, calls));
+  assert.deepEqual(got, next);
+  assert.deepEqual(calls, [RAW + "release.json"]);
+});

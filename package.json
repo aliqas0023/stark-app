@@ -4,7 +4,8 @@
   "private": true,
   "description": "Stark for iPhone and Android",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "manifest": "node scripts/web-manifest.js"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",

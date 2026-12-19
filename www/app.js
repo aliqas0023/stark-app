@@ -721,7 +721,7 @@ function fillPages() {
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
   $("#data-count").textContent = `عندك ${chats.length} محادثة محفوظة على هذا التلفون.`;
-  $("#about-version").textContent = `الإصدار ${appVersion}` + (native ? "" : " (متصفح)");
+  $("#about-version").textContent = `الإصدار ${runningVersion()}` + (native ? "" : " (متصفح)");
   renderModels();
 }
 
@@ -760,30 +760,132 @@ async function readVersion() {
   return appVersion;
 }
 
-/** iPhone: AltStore installs straight from the link. Android: the browser downloads the APK to install. */
-function installUpdate(found) {
-  const url = platformName() === "ios" ? "altstore://install?url=" + encodeURIComponent(found.url) : found.url;
-  window.open(url, "_blank");
+/* Web updates arrive inside the app; full updates (new native code) go through Android's installer or AltStore. */
+const WEB_KEY = "stark.web";
+const webState = () => { try { return JSON.parse(localStorage.getItem(WEB_KEY)) || {}; } catch (_) { return {}; } };
+const saveWebState = (v) => localStorage.setItem(WEB_KEY, JSON.stringify(v));
+let webUpdating = false;
+
+/** Which copy of the interface is running: the one that came with the app, or a downloaded one. */
+async function settleWebState() {
+  const sw = plugin("StarkWeb");
+  if (!sw) return;
+  let info = {};
+  try { info = await sw.info(); } catch (_) { return; }
+  const st = webState();
+  if (st.pending && info.path === st.pending.path) { st.active = st.pending; st.pending = null; }
+  if (st.active && info.path !== st.active.path) st.active = null;
+  saveWebState(st);
+  cleanOldBundles(st).catch(() => {});
+}
+
+async function cleanOldBundles(st) {
+  const fsp = plugin("Filesystem");
+  if (!fsp) return;
+  let entries = [];
+  try { entries = (await fsp.readdir({ path: Update.SNAPSHOTS, directory: "LIBRARY" })).files || []; } catch (_) { return; }
+  const keep = [st.active, st.pending].filter(Boolean).map((b) => b.path.split("/").pop());
+  for (const e of entries) {
+    const name = typeof e === "string" ? e : e.name;
+    if (name && name.startsWith("web-") && !keep.includes(name)) {
+      await fsp.rmdir({ path: `${Update.SNAPSHOTS}/${name}`, directory: "LIBRARY", recursive: true }).catch(() => {});
+    }
+  }
+}
+
+function runningVersion() {
+  const st = webState();
+  return st.active && Update.newer(st.active.version, appVersion) ? st.active.version : appVersion;
+}
+
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function libraryFs() {
+  const fsp = plugin("Filesystem");
+  return {
+    remove: (dir) => fsp.rmdir({ path: dir, directory: "LIBRARY", recursive: true }).catch(() => {}),
+    write: (p, bytes) => fsp.writeFile({ path: p, data: toBase64(bytes), directory: "LIBRARY", recursive: true }),
+    uri: async (p) => (await fsp.getUri({ path: p, directory: "LIBRARY" })).uri,
+  };
+}
+
+/** Downloads only what changed and gets it ready for the next start. Returns true when it did. */
+async function webUpdate(found) {
+  const sw = plugin("StarkWeb");
+  if (!sw || !plugin("Filesystem") || webUpdating) return false;
+  const st = webState();
+  if (st.bad === found.version) return false;
+  if (st.pending && st.pending.version === found.version) return true;
+  let nativeApi = 0, next = null, current = null;
+  try { nativeApi = (await sw.info()).nativeApi || 0; } catch (_) {}
+  try { next = await Update.fetchManifest(found.version); } catch (_) { return false; }
+  if (!Update.webAllowed(next, nativeApi)) return false;
+  try { current = await (await fetch("release.json", { cache: "no-store" })).json(); } catch (_) {}
+  webUpdating = true;
+  try {
+    const path = await Update.prepareWeb({ version: found.version, current, next, fs: libraryFs(), origin: location.origin });
+    await sw.useBundle({ path, now: false });
+    saveWebState(Object.assign(webState(), { pending: { version: found.version, path } }));
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    webUpdating = false;
+  }
+}
+
+async function restartIntoUpdate() {
+  const st = webState();
+  const sw = plugin("StarkWeb");
+  if (sw && st.pending) await sw.useBundle({ path: st.pending.path, now: true });
+}
+
+/** Full update: Android installs the APK the app downloads itself; iPhone hands the link to AltStore. */
+async function fullUpdate(found) {
+  if (platformName() === "ios") { window.open("altstore://install?url=" + encodeURIComponent(found.url), "_blank"); return; }
+  const sw = plugin("StarkWeb"), fsp = plugin("Filesystem");
+  if (!sw || !fsp || !sw.installApk) { window.open(found.url, "_blank"); return; }
+  toast("دا أنزّل التحديث…");
+  try {
+    const r = await fsp.downloadFile({ url: found.url, path: "updates/Stark.apk", directory: "CACHE", recursive: true });
+    const res = await sw.installApk({ path: r.path });
+    if (res && res.needsPermission) toast("اسمح لـ Stark يثبّت تحديثاته، وبعدها اضغط نزّلها مرة ثانية.");
+  } catch (_) {
+    window.open(found.url, "_blank");
+  }
 }
 
 function showUpdateNote(found) {
   const note = $("#update-note");
   if (!note) return;
+  const st = webState();
+  const ready = found && st.pending && st.pending.version === found.version;
   note.hidden = !found;
-  if (found) note.textContent = `في نسخة جديدة: ${found.version}. اضغط الزر حتى تنزّلها.`;
-  $("#check-update").textContent = found ? "نزّل النسخة الجديدة" : "تحقق من التحديثات";
-  $("#check-update").dataset.version = found ? found.version : "";
+  if (found) note.textContent = ready ? `التحديث ${found.version} جاهز. يشتغل من تفتح التطبيق مرة ثانية.` : `في نسخة جديدة: ${found.version}.`;
+  $("#check-update").textContent = ready ? "حدّث هسه" : found ? "نزّل النسخة الجديدة" : "تحقق من التحديثات";
 }
 
 async function checkUpdate(byHand) {
   if (platformName() === "web") { if (byHand) toast("التحديثات تشتغل بالتطبيق اللي على التلفون."); return; }
   await readVersion();
-  const found = await Update.check({ current: appVersion, platform: platformName(), force: byHand });
+  const st = webState();
+  if (byHand && st.pending) { await restartIntoUpdate(); return; }
+  const found = await Update.check({ current: runningVersion(), platform: platformName(), force: byHand });
   showUpdateNote(found);
-  if (!found) { if (byHand) toast(`عندك آخر نسخة (${appVersion}).`); return; }
+  if (!found) { if (byHand) toast(`عندك آخر نسخة (${runningVersion()}).`); return; }
+  if (await webUpdate(found)) {
+    showUpdateNote(found);
+    if (byHand) await restartIntoUpdate();
+    else toast(`نزل تحديث Stark ${found.version}. يشتغل من تفتح التطبيق مرة ثانية.`);
+    return;
+  }
   if (!byHand && !Update.shouldPrompt(found.version)) return;
   openSheet(`نسخة جديدة من Stark: ${found.version}`, [
-    { icon: "download", label: platformName() === "ios" ? "نزّلها بـ AltStore" : "نزّلها ونصّبها", run: () => installUpdate(found) },
+    { icon: "download", label: platformName() === "ios" ? "نزّلها بـ AltStore" : "نزّلها ونصّبها", run: () => fullUpdate(found) },
     { icon: "close", label: "بعدين", run: () => Update.later(found.version) },
   ]);
 }
@@ -912,7 +1014,10 @@ function boot() {
   warmLocal();
   if (wide.matches) renderSide();
   wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
-  readVersion();
+  clearTimeout(window.__starkBoot);
+  readVersion().then(settleWebState).then(() => {
+    $("#about-version").textContent = `الإصدار ${runningVersion()}` + (native ? "" : " (متصفح)");
+  }).catch(() => {});
   setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
   const app = plugin("App");
   if (app) app.addListener("resume", () => { checkUpdate(false).catch(() => {}); });
