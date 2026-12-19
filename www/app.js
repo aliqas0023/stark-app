@@ -953,7 +953,17 @@ function renderGoogle() {
 
 async function linkGoogle() {
   if (!state.online) { toast(t("googleNeedsNet")); return; }
-  try { await Google.link(); } catch (_) { toast(t("googleFailed")); }
+  try {
+    const r = await Google.link();
+    if (r && r.done) {                       // Android: Google's window inside the app already finished
+      toast(t("googleDone", { email: r.email || "Google" }));
+      renderGoogle();
+      fillPages();
+      refreshToday(true);
+    }
+  } catch (e) {
+    toast(t(e && e.kind === "denied" ? "googleDenied" : "googleFailed"));
+  }
 }
 
 async function googleCameBack(url) {

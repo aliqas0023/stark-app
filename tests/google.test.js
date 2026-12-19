@@ -134,3 +134,82 @@ test("unlinking forgets the account here and asks Google to forget the token", a
   assert.equal(calls[0].u, SERVER + "/google/revoke");
   assert.equal(JSON.parse(calls[0].o.body).token, "1//r");
 });
+
+/* ---------- Android: Google's own sign-in window inside the app (no browser, no secret) ---------- */
+
+function nativeGoogle({ consent = true, available = true } = {}) {
+  const calls = [];
+  return { calls, plugin: {
+    available: async () => ({ available }),
+    authorize: async (o) => {
+      calls.push(o);
+      if (!o.interactive && !consent) { const e = new Error("needs_consent"); e.code = "needs_consent"; throw e; }
+      return { accessToken: "ya29.native" + calls.length, grantedScopes: o.scopes };
+    },
+  } };
+}
+
+test("on Android, linking happens in Google's own window inside the app, with no browser", async () => {
+  const { store, calls, opened } = setup({ replies: (u) => (u.includes("userinfo") ? { email: "ali@example.com" } : {}) });
+  const g = nativeGoogle();
+  Google.setup({ native: () => g.plugin });
+  const r = await Google.link();
+  assert.deepEqual(r, { done: true, email: "ali@example.com" });
+  assert.equal(opened.length, 0);
+  assert.equal(g.calls[0].interactive, true);
+  assert.ok(g.calls[0].scopes.includes("https://www.googleapis.com/auth/gmail.readonly"));
+  assert.equal(calls[0].u, "https://www.googleapis.com/oauth2/v3/userinfo");
+  assert.equal(calls[0].o.headers.Authorization, "Bearer ya29.native1");
+  assert.equal(store.get("stark.google").mode, "native");
+  assert.equal(Google.linked(), true);
+  assert.equal(Google.email(), "ali@example.com");
+  Google.setup({ native: () => null });
+});
+
+test("on Android a fresh token is fetched quietly, without showing anything", async () => {
+  const { store, clock } = setup();
+  const g = nativeGoogle();
+  Google.setup({ native: () => g.plugin });
+  store.set("stark.google", { mode: "native", access: "ya29.old", exp: clock.now - 1, email: "a@b" });
+  assert.equal(await Google.accessToken(), "ya29.native1");
+  assert.equal(g.calls[0].interactive, false);
+  assert.equal(await Google.accessToken(), "ya29.native1");
+  assert.equal(g.calls.length, 1);
+  Google.setup({ native: () => null });
+});
+
+test("if the person took the permission back in Google, Stark asks to link again", async () => {
+  const { store, clock } = setup();
+  const g = nativeGoogle({ consent: false });
+  Google.setup({ native: () => g.plugin });
+  store.set("stark.google", { mode: "native", access: "", exp: 0, email: "a@b" });
+  clock.now += 1;
+  await assert.rejects(Google.accessToken(), (e) => e.kind === "relink");
+  Google.setup({ native: () => null });
+});
+
+test("closing Google's window counts as saying no", async () => {
+  setup();
+  Google.setup({ native: () => ({ available: async () => ({ available: true }),
+    authorize: async () => { const e = new Error("denied"); e.code = "denied"; throw e; } }) });
+  await assert.rejects(Google.link(), (e) => e.kind === "denied");
+  assert.equal(Google.linked(), false);
+  Google.setup({ native: () => null });
+});
+
+test("a phone without Google Play services uses the browser sheet instead", async () => {
+  const { opened } = setup();
+  Google.setup({ native: () => nativeGoogle({ available: false }).plugin });
+  const r = await Google.link();
+  assert.equal(r.done, false);
+  assert.match(opened[0], /\/google\/start\?/);
+  Google.setup({ native: () => null });
+});
+
+test("unlinking on Android asks Google to forget the access", async () => {
+  const { store, calls } = setup({ replies: [{ ok: true }] });
+  store.set("stark.google", { mode: "native", access: "ya29.live", exp: 1_900_000_000_000, email: "a@b" });
+  await Google.unlink();
+  assert.equal(Google.linked(), false);
+  assert.equal(JSON.parse(calls[0].o.body).token, "ya29.live");
+});

@@ -13,6 +13,16 @@ const Google = (() => {
   const KEY = "stark.google";
   const PENDING = "stark.google.pending";
   const MAX_TEXT = 6000;
+  const USERINFO = "https://www.googleapis.com/oauth2/v3/userinfo";
+  const SCOPES = [
+    "email",
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/tasks",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/drive.readonly",
+  ];
+  const NATIVE_LIFE = 50 * 60e3;   // Google's access tokens last an hour; ask again a little before
   const EXPORTS = {
     "application/vnd.google-apps.document": "text/plain",
     "application/vnd.google-apps.presentation": "text/plain",
@@ -30,6 +40,12 @@ const Google = (() => {
     },
     open: (url) => window.open(url, "_blank"),
     now: () => Date.now(),
+    // Android: Google's own sign-in window from Google Play services (StarkGoogle plugin), when the phone has it
+    native: () => {
+      const cap = typeof window !== "undefined" && window.Capacitor;
+      if (!cap || !cap.getPlatform || cap.getPlatform() !== "android" || !cap.isPluginAvailable("StarkGoogle")) return null;
+      return cap.Plugins.StarkGoogle;
+    },
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
 
@@ -45,19 +61,43 @@ const Google = (() => {
   }
 
   const saved = () => deps.store.get(KEY);
-  const linked = () => !!(saved() && saved().refresh);
+  const linked = () => { const s = saved(); return !!(s && (s.refresh || s.mode === "native")); };
+
+  async function nativeReady() {
+    const p = deps.native();
+    if (!p) return null;
+    try { return (await p.available()).available ? p : null; } catch (_) { return null; }
+  }
+  const codeOf = (e) => String((e && (e.code || e.message)) || e);
+
+  async function whoAmI(token) {
+    const r = await deps.fetch(USERINFO, { headers: { Authorization: "Bearer " + token } });
+    return r.ok ? ((await r.json()).email || "") : "";
+  }
   const email = () => (saved() && saved().email) || "";
 
   function serverRoot() { return deps.server().replace(/\/v1\/?$/, ""); }
   function headers() { return { "Content-Type": "application/json", "X-Stark-Device": deps.device() }; }
 
-  /** Opens Google's page. The answer comes back later through finish(). */
+  /** Android with Google Play services: Google's window inside the app ({done: true, email}).
+      Otherwise Google's page opens in a sheet and the answer comes back later through finish() ({done: false}). */
   async function link() {
+    const p = await nativeReady();
+    if (p) {
+      let r;
+      try { r = await p.authorize({ scopes: SCOPES, interactive: true }); } catch (e) {
+        throw new GoogleError(/denied|cancel/i.test(codeOf(e)) ? "denied" : "api", codeOf(e));
+      }
+      let email = "";
+      try { email = await whoAmI(r.accessToken); } catch (_) { /* the account still works without its name */ }
+      deps.store.set(KEY, { mode: "native", access: r.accessToken, exp: deps.now() + NATIVE_LIFE, email });
+      return { done: true, email };
+    }
     const state = random(24), verifier = random(48);
     deps.store.set(PENDING, { state, verifier, at: deps.now() });
     const url = serverRoot() + "/google/start?" + new URLSearchParams({ state, challenge: await challengeFor(verifier) });
     await deps.open(url);
-    return url;
+    return { done: false, url };
   }
 
   /** Called with the app link Google sent the person back with. Returns the email that was linked. */
@@ -85,16 +125,27 @@ const Google = (() => {
   async function unlink() {
     const s = saved();
     deps.store.del(KEY);
-    if (s && s.refresh) {
+    const token = s && (s.refresh || (s.mode === "native" && s.access));
+    if (token) {
       await deps.fetch(deps.server() + "/google/revoke", { method: "POST", headers: headers(),
-        body: JSON.stringify({ token: s.refresh }) }).catch(() => null);
+        body: JSON.stringify({ token }) }).catch(() => null);
     }
   }
 
   async function accessToken() {
     const s = saved();
-    if (!s || !s.refresh) throw new GoogleError("not_linked");
+    if (!s || !(s.refresh || s.mode === "native")) throw new GoogleError("not_linked");
     if (s.access && s.exp - 60e3 > deps.now()) return s.access;
+    if (s.mode === "native") {
+      const p = await nativeReady();
+      if (!p) throw new GoogleError("relink");
+      let r;
+      try { r = await p.authorize({ scopes: SCOPES, interactive: false }); } catch (e) {
+        throw new GoogleError(/needs_consent|denied/i.test(codeOf(e)) ? "relink" : "network", codeOf(e));
+      }
+      deps.store.set(KEY, { ...s, access: r.accessToken, exp: deps.now() + NATIVE_LIFE });
+      return r.accessToken;
+    }
     let r;
     try {
       r = await deps.fetch(deps.server() + "/google/refresh", { method: "POST", headers: headers(),

@@ -1,9 +1,9 @@
 {
- "native": 2,
+ "native": 3,
  "files": {
   "app.js": {
-   "sha256": "1cb0b883cfed0004fe022fb21f6aafb7f12bcf986f0b238486ebce13440e7d8d",
-   "size": 66970
+   "sha256": "9e625746924a01da8c7c6461b743545ef93f0d5db5a1ad9f59fadb9296ec9f05",
+   "size": 67276
   },
   "brain.js": {
    "sha256": "6cf8059411e022286b46728cc3258c626f50df4b58c0082ec23527400f94ec82",
@@ -46,8 +46,8 @@
    "size": 11776
   },
   "google.js": {
-   "sha256": "bacd9dab41f7e6f58ab158cb4f7c1b9915fdd92ae3889bfb57585ba01a0ee800",
-   "size": 14564
+   "sha256": "f748d6b6cdc0178c692646d6ecdd6b7680456c169e247a9b82124c5e5c794cac",
+   "size": 17109
   },
   "i18n.js": {
    "sha256": "a3bd47f95e002c0e483666ab7d17cd333c832c77d12f44282f7331ca5efc9c81",

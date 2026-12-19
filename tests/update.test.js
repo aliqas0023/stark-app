@@ -207,7 +207,7 @@ test("an update that is already in its folder is not downloaded again", async ()
 
 test("this release needs the new app: phones with the old one get the full download, not a web update", () => {
   const release = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "www", "release.json"), "utf8"));
-  assert.equal(release.native, 2);
-  assert.equal(Update.webAllowed(release, 1), false);
-  assert.equal(Update.webAllowed(release, 2), true);
+  assert.equal(release.native, 3);
+  assert.equal(Update.webAllowed(release, 2), false);
+  assert.equal(Update.webAllowed(release, 3), true);
 });

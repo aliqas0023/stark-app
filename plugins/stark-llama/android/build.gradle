@@ -71,4 +71,6 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    // Google's own sign-in window inside the app (account picker + consent), from Google Play services
+    implementation "com.google.android.gms:play-services-auth:21.3.0"
 }

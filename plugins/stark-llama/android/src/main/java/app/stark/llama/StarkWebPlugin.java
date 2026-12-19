@@ -28,7 +28,7 @@ import java.net.URI;
 public class StarkWebPlugin extends Plugin {
 
     /** Raise when web updates start needing native code this version does not have. */
-    static final int NATIVE_API = 2;
+    static final int NATIVE_API = 3;
 
     private static String plainPath(String raw) {
         return raw.startsWith("file://") ? URI.create(raw).getPath() : raw;
