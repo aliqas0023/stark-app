@@ -178,3 +178,96 @@ test("the app knows it has a brain when the server is there", () => {
   assert.equal(Brain.hasBrain({ ...Brain.DEFAULTS, deviceId: "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" }), true);
   assert.equal(Brain.hasBrain({ ...Brain.DEFAULTS, geminiKey: "AIza" }), true);
 });
+
+/* ---------- the day's allowance on Stark's server ---------- */
+
+const viaServer = { ...Brain.DEFAULTS, deviceId: "0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11" };
+const limitReply = (plan = "free", limit = 40) => new Response(JSON.stringify({ error: { message: "daily limit reached",
+  code: "daily_limit", plan, limit } }), { status: 429, headers: { "Content-Type": "application/json" } });
+
+test("when the day's free messages run out it says so plainly and stops trying", async () => {
+  const calls = [];
+  const events = await collect(Brain.answer({ settings: viaServer, messages: [],
+    fetchFn: async (u, o) => { calls.push(u); return limitReply(); } }));
+  const last = events.at(-1);
+  assert.equal(last.type, "error");
+  assert.equal(last.limit, true);
+  assert.equal(last.plan, "free");
+  assert.equal(last.message, I18n.t("nLimitFree", { n: 40, pro: 200 }));
+  assert.equal(calls.length, 1);
+});
+
+test("a subscriber who used the day's 200 is told they renew at midnight", async () => {
+  const events = await collect(Brain.answer({ settings: viaServer, messages: [], fetchFn: async () => limitReply("pro", 200) }));
+  assert.equal(events.at(-1).message, I18n.t("nLimitPro", { n: 200 }));
+});
+
+test("with the server out for the day, an own Gemini key still answers", async () => {
+  const s = { ...viaServer, geminiKey: "AIza_y" };
+  const events = await collect(Brain.answer({ settings: s, messages: [],
+    fetchFn: async (u) => (u.includes("generativelanguage") ? sse(["هلا"]) : limitReply()) }));
+  assert.equal(events.at(-1).type, "done");
+  assert.equal(events.at(-1).provider, "gemini");
+});
+
+test("Groq being busy is not mistaken for the daily limit", async () => {
+  let n = 0;
+  const events = await collect(Brain.answer({ settings: viaServer, messages: [],
+    fetchFn: async () => (++n === 1 ? new Response("{}", { status: 429 }) : sse(["تمام"])) }));
+  assert.equal(events.at(-1).type, "done");
+  assert.equal(n, 2);
+});
+
+test("how many messages are left today is passed on to the app", async () => {
+  const events = await collect(Brain.answer({ settings: viaServer, messages: [], fetchFn: async () => {
+    const r = sse(["هلا"]);
+    return new Response(r.body, { status: 200, headers: { "X-Stark-Left": "3", "X-Stark-Plan": "free" } });
+  } }));
+  const left = events.find((e) => e.type === "left");
+  assert.deepEqual(left, { type: "left", left: 3, plan: "free" });
+});
+
+test("a subscription code is sent to the server with the phone's id", async () => {
+  const calls = [];
+  const r = await Brain.redeem(viaServer, " stark-abcd-efgh-jkmn ", async (u, o) => {
+    calls.push({ u, o });
+    return new Response(JSON.stringify({ plan: "pro", limit: 200, until: 1800000000000 }), { status: 200 });
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.plan.plan, "pro");
+  assert.equal(calls[0].u, Brain.SERVER_URL + "/redeem");
+  assert.equal(calls[0].o.headers["X-Stark-Device"], viaServer.deviceId);
+  assert.equal(JSON.parse(calls[0].o.body).code, "stark-abcd-efgh-jkmn");
+});
+
+test("a refused code gets a clear reason", async () => {
+  const refuse = (code) => async () => new Response(JSON.stringify({ error: { code } }), { status: 400 });
+  assert.equal((await Brain.redeem(viaServer, "STARK-AAAA-BBBB-CCCC", refuse("unknown"))).message, I18n.t("codeUnknown"));
+  assert.equal((await Brain.redeem(viaServer, "STARK-AAAA-BBBB-CCCC", refuse("expired"))).message, I18n.t("codeExpired"));
+  assert.equal((await Brain.redeem(viaServer, "STARK-AAAA-BBBB-CCCC", refuse("used"))).message, I18n.t("codeUsed"));
+  const offline = await Brain.redeem(viaServer, "STARK-AAAA-BBBB-CCCC", async () => { throw new TypeError("Load failed"); });
+  assert.equal(offline.message, I18n.t("nNet"));
+});
+
+test("the owner's key goes only to the code-making address", async () => {
+  const calls = [];
+  const r = await Brain.makeCodes("owner-key-123", 2, async (u, o) => {
+    calls.push({ u, o });
+    return new Response(JSON.stringify({ codes: ["STARK-AAAA-BBBB-CCCC", "STARK-DDDD-EEEE-FFFF"] }), { status: 200 });
+  });
+  assert.deepEqual(r.codes, ["STARK-AAAA-BBBB-CCCC", "STARK-DDDD-EEEE-FFFF"]);
+  assert.equal(calls[0].u, Brain.SERVER_URL + "/owner/codes");
+  assert.equal(calls[0].o.headers.Authorization, "Bearer owner-key-123");
+  const wrong = await Brain.makeCodes("nope", 1, async () => new Response("{}", { status: 401 }));
+  assert.equal(wrong.message, I18n.t("ownerNotOwner"));
+});
+
+test("the phone can ask the server for its plan", async () => {
+  const p = await Brain.getPlan(viaServer, async (u, o) => {
+    assert.equal(u, Brain.SERVER_URL + "/plan");
+    assert.equal(o.headers["X-Stark-Device"], viaServer.deviceId);
+    return new Response(JSON.stringify({ plan: "free", used: 5, limit: 40, free: 40, pro: 200 }), { status: 200 });
+  });
+  assert.equal(p.used, 5);
+  assert.equal(await Brain.getPlan({ ...viaServer, deviceId: "" }, async () => { throw new Error("should not ask"); }), null);
+});

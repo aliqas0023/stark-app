@@ -73,6 +73,8 @@ function relabel() {
     fillPages();
     const page = state.pages[state.pages.length - 1];
     if (page) els.pageTitle.textContent = els.pages.querySelector(`.page[data-page="${page}"]`).dataset.title;
+    if (page === "sub") renderPlan();
+    if (page === "owner") renderOwner();
   }
   renderSide();
   if (!state.busy) renderChat();
@@ -230,6 +232,14 @@ function addBot(text, via) {
       p.className = "note" + (error ? " error" : "");
       p.textContent = message;
       notes.appendChild(p);
+    },
+    action(label, run) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "primary note-action";
+      b.textContent = label;
+      b.addEventListener("click", () => { tap(); run(); });
+      notes.appendChild(b);
     },
     finish(isLast) {
       if (pace.shown < current.length && !calm) { finishing = () => view.finish(isLast); wake(); return; }
@@ -415,10 +425,18 @@ async function* brainStream(messages, hasImages, signal, view) {
     yield* Local.answer({ messages, signal, onLoad: (p) => view.set(t("loadingLocal", { p: Math.round(p * 100) })) });
     return;
   }
-  let netFailed = false;
+  let netFailed = false, limited = false;
   for await (const ev of Brain.answer({ settings, messages, hasImages, signal })) {
     if (ev.type === "error" && ev.message === Brain.NOTICES.net) { netFailed = true; break; }
+    if (ev.type === "error" && ev.limit && settings.mode === "auto" && Local.ready() && !hasImages) { limited = true; break; }
     yield ev;
+  }
+  if (limited) {
+    // the day's messages on Stark's server are used up: the brain on the phone carries on
+    view.badge(t("limitLocal"));
+    yield { type: "limited" };
+    yield* Local.answer({ messages, signal, onLoad: (p) => view.set(t("loadingLocal", { p: Math.round(p * 100) })) });
+    return;
   }
   if (netFailed) {
     state.online = false;
@@ -438,7 +456,8 @@ async function runAnswer(view) {
   const last = history[history.length - 1];
   const hasImages = !!(last && last.images && last.images.length);
   let messages = Brain.toApi(settings, history, new Date());
-  let full = "", via = "online", continues = 0;
+  let full = "", via = "online", continues = 0, offerSubscribe = false;
+  state.left = null;
   state.abort = new AbortController();
   view.thinking();
   try {
@@ -449,7 +468,9 @@ async function runAnswer(view) {
         else if (ev.type === "text") { round += ev.text; view.set(full + round); }
         else if (ev.type === "reset") { round = ""; view.set(full); }
         else if (ev.type === "truncated") truncated = true;
-        else if (ev.type === "error") failed = ev.message;
+        else if (ev.type === "left") state.left = ev;
+        else if (ev.type === "limited") offerSubscribe = true;
+        else if (ev.type === "error") { failed = ev.message; if (ev.limit) offerSubscribe = true; }
       }
       full += round;
       if (failed) { view.set(full); view.note(failed, true); break; }
@@ -459,8 +480,11 @@ async function runAnswer(view) {
         continue;
       }
       if (truncated) view.note(t("truncated"));
+      const left = state.left;
+      if (left && left.plan === "free" && left.left > 0 && left.left <= 3) view.note(t("leftFew", { n: left.left }));
       break;
     }
+    if (offerSubscribe && !ownKey()) view.action(t("subscribe"), () => openSettings("sub"));
   } catch (e) {
     if (!(state.abort && state.abort.signal.aborted)) view.note(t("errorPrefix") + (e.message || e), true);
   }
@@ -681,11 +705,88 @@ function showPage(name) {
   const page = els.pages.querySelector(`.page[data-page="${name}"]`);
   els.pageTitle.textContent = page.dataset.title;
   els.pages.scrollTop = 0;
+  if (name === "sub") { renderPlan(); refreshPlan(); }
+  if (name === "owner") renderOwner();
+}
+
+/* ---------- subscription ---------- */
+const fmtDate = (ms) => new Date(ms).toLocaleDateString(I18n.lang === "ar" ? "ar-IQ-u-nu-latn" : "en-GB",
+  { day: "numeric", month: "long", year: "numeric" });
+const SAFE_LINK = /^(https:|tg:|whatsapp:|mailto:|tel:)/i;
+
+async function refreshPlan() {
+  if (ownKey()) { renderPlan(); return; }
+  const p = await Brain.getPlan(settings);
+  state.planInfo = p;
+  renderPlan();
+  const row = $("#row-sub");
+  if (row) row.textContent = planRowText();
+}
+
+function planRowText() {
+  const p = state.planInfo;
+  if (ownKey() || !p) return "";
+  return p.plan === "pro" ? t("rowSubPro") : t("rowSubFree", { used: p.used, limit: p.limit });
+}
+
+function renderPlan() {
+  const p = state.planInfo, own = !!ownKey();
+  $("#sub-own").hidden = !own;
+  $("#plan-card").hidden = own;
+  $("#sub-buy").hidden = own;
+  if (own) return;
+  const card = $("#plan-card");
+  card.classList.toggle("pro", !!(p && p.plan === "pro"));
+  if (!p) {
+    $("#plan-name").textContent = t("subFree");
+    $("#plan-detail").textContent = t("subOffline");
+    $("#plan-used").textContent = "";
+    $("#plan-bar").style.width = "0";
+  } else {
+    $("#plan-name").textContent = p.plan === "pro" ? t("subPro") : t("subFree");
+    $("#plan-detail").textContent = p.plan === "pro" ? t("subProDetail", { n: p.limit, date: fmtDate(p.until) })
+      : t("subFreeDetail", { n: p.limit });
+    $("#plan-used").textContent = t("subUsed", { used: p.used, limit: p.limit });
+    $("#plan-bar").style.width = Math.min(100, Math.round((p.used / Math.max(1, p.limit)) * 100)) + "%";
+  }
+  $("#sub-pitch").textContent = t("subPitch", { n: (p && p.pro) || 200 });
+  const price = $("#sub-price");
+  price.hidden = !(p && p.price);
+  if (p && p.price) price.textContent = t("subPrice", { price: p.price });
+  const contact = $("#sub-contact");
+  const link = p && SAFE_LINK.test(p.contact || "") ? p.contact : "";
+  contact.hidden = !link;
+  contact.dataset.href = link;
+}
+
+function renderOwner() {
+  const has = !!settings.ownerKey;
+  $("#owner-setup").hidden = has;
+  $("#owner-ready").hidden = !has;
+  const codes = settings.ownerCodes || [];
+  const list = $("#owner-codes");
+  list.innerHTML = "";
+  list.hidden = !codes.length;
+  $("#owner-made-title").hidden = !codes.length;
+  codes.forEach((code) => {
+    const row = document.createElement("div");
+    row.className = "code-row";
+    row.innerHTML = `<span></span><button type="button" aria-label="${t("copy")}">${icon("copy")}</button>`;
+    row.firstChild.textContent = code;
+    row.querySelector("button").addEventListener("click", () => { tap(); copyText(code); });
+    list.appendChild(row);
+  });
+}
+
+function newOwnerKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return "stark-owner-" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function openSettings(page) {
   closeSide();
   fillPages();
+  refreshPlan();
   els.settings.hidden = false;
   state.pages = ["main"];
   showPage("main");
@@ -768,6 +869,7 @@ function fillPages() {
   $("#row-voice").textContent = settings.voiceAr ? settings.voiceAr[0].toUpperCase() + settings.voiceAr.slice(1) : "";
   document.querySelectorAll("#mode-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.mode === settings.mode));
   document.querySelectorAll("#lang-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.lang === settings.uiLang));
+  $("#row-sub").textContent = planRowText();
   $("#row-lang").textContent = settings.uiLang === "auto" ? t("langAuto") : settings.uiLang === "en" ? "English" : "العربية";
   const g = $("#groq-key"), m = $("#gemini-key");
   g.value = ""; m.value = "";
@@ -999,6 +1101,58 @@ function wire() {
   $("#keys-scan").addEventListener("click", startScan);
   $("#setup-scan").addEventListener("click", startScan);
   $("#setup-manual").addEventListener("click", () => openSettings("keys"));
+  $("#sub-contact").addEventListener("click", (e) => {
+    e.preventDefault();
+    const link = e.currentTarget.dataset.href;
+    if (link) window.open(link, "_blank");
+  });
+  $("#sub-redeem").addEventListener("click", async () => {
+    const input = $("#sub-code");
+    if (!input.value.trim()) { toast(t("codeBad")); return; }
+    const btn = $("#sub-redeem");
+    btn.disabled = true;
+    const r = await Brain.redeem(settings, input.value);
+    btn.disabled = false;
+    if (!r.ok) { toast(r.message); return; }
+    tap();
+    input.value = "";
+    state.planInfo = r.plan;
+    renderPlan();
+    $("#row-sub").textContent = planRowText();
+    toast(t("subActivated", { date: fmtDate(r.plan.until) }));
+  });
+  $("#owner-open").addEventListener("click", () => { tap(); goPage("owner"); });
+  $("#owner-new").addEventListener("click", () => {
+    tap();
+    saveSettings({ ownerKey: newOwnerKey() });
+    renderOwner();
+  });
+  $("#owner-save").addEventListener("click", () => {
+    const key = $("#owner-key").value.trim();
+    if (key.length < 16) { toast(t("noKeyTyped")); return; }
+    $("#owner-key").value = "";
+    saveSettings({ ownerKey: key });
+    renderOwner();
+    toast(t("saved"));
+  });
+  $("#owner-copy").addEventListener("click", () => { tap(); copyText(settings.ownerKey); });
+  $("#owner-make").addEventListener("click", async () => {
+    const btn = $("#owner-make");
+    btn.disabled = true;
+    const r = await Brain.makeCodes(settings.ownerKey, 1);
+    btn.disabled = false;
+    if (!r.ok) { toast(r.message); return; }
+    tap();
+    saveSettings({ ownerCodes: r.codes.concat(settings.ownerCodes || []).slice(0, 50) });
+    renderOwner();
+    try { await navigator.clipboard.writeText(r.codes[0]); toast(t("ownerMadeToast")); } catch (_) { /* the list has it */ }
+  });
+  $("#owner-forget").addEventListener("click", () => {
+    if (!confirm(t("confirmOwnerForget"))) return;
+    saveSettings({ ownerKey: "" });
+    renderOwner();
+  });
+
   $("#keys-save").addEventListener("click", () => {
     const patch = {};
     if ($("#groq-key").value.trim()) patch.groqKey = $("#groq-key").value.trim();

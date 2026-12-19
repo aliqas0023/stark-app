@@ -253,6 +253,19 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .hljs-title, .hljs-title.function_ { color: #9FD8C7; }
 
 /* ---------- tablets: chats list always beside the conversation, text in a readable column ---------- */
+/* ---------- subscription ---------- */
+.plan-card { display: flex; flex-direction: column; gap: .35rem; padding: 1.1rem 1rem; border-radius: 1.2rem; background: var(--raise); }
+.plan-card b { font-family: var(--display); font-size: 1.3rem; }
+.plan-card.pro b { color: var(--brass); }
+.plan-card small { color: var(--muted); }
+.plan-card .bar-track { margin: .3rem 0 0; background: var(--line); }
+a.primary { text-decoration: none; color: inherit; }
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .8rem 1rem; font-family: ui-monospace, Menlo, monospace; font-size: .95rem; direction: ltr; }
+.code-row + .code-row { border-top: 1px solid var(--line); }
+.code-row button { border: 0; background: none; color: var(--brass); padding: .2rem; }
+.code-row svg { width: 1.2rem; height: 1.2rem; }
+.note-action { display: inline-flex; margin: 0 0 .6rem; padding: .5rem 1rem; font-size: .9rem; }
+
 /* ---------- English: the same screens mirrored, left to right ---------- */
 [dir=ltr] .sidebar { transform: translateX(-100%); }
 [dir=ltr] .app.side-open .sidebar { transform: none; }

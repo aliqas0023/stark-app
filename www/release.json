@@ -2,12 +2,12 @@
  "native": 1,
  "files": {
   "app.js": {
-   "sha256": "5cc23c1c7a0f03d61315fb37c65408606d4a0ed500e60c584b5c18a0360a1279",
-   "size": 46867
+   "sha256": "8580cf12616748fd6fa90d1d0af6acbd396d47afc0ed4e087731b5e0f7875333",
+   "size": 53097
   },
   "brain.js": {
-   "sha256": "59ccd12a42fe3fe3897a895a83b6d93944b300fecd84710533e5a8792bb76c19",
-   "size": 13453
+   "sha256": "c70ce68e8c5b379019556a097b3db15cb229799e9e785bd8d9362252b93b5042",
+   "size": 16631
   },
   "fonts/OFL-ibm-plex-sans-arabic.txt": {
    "sha256": "1c32ddc3fc6efd167cdcbe475195287f2dc26ed1a4c92fbe31c87ceaffe44f98",
@@ -42,12 +42,12 @@
    "size": 11776
   },
   "i18n.js": {
-   "sha256": "2c1ab8b3beb556d2cbdab172d6aa9473213816a27f0d4a62b3f963681b1316b6",
-   "size": 19575
+   "sha256": "36e1c08451dd310f85e562dfa73c65f48a718bae3d18bf48d934682b43dffb32",
+   "size": 24830
   },
   "index.html": {
-   "sha256": "d0822438e2092c818420f6e34524338358ce1bad95e48bd21fcf9b7a2ce17b62",
-   "size": 21401
+   "sha256": "2a1e852d8b264fde2a6f33628c629c2c841e56a91c5ea9aad63e0d65a0d071d2",
+   "size": 24599
   },
   "local.js": {
    "sha256": "20bbd97089f3db49f0eb30a6f33e689dd70976a37b9558ae7bcc0e220b252278",
@@ -62,8 +62,8 @@
    "size": 3946
   },
   "style.css": {
-   "sha256": "12fffd71cf2298f946f0207933de254d9f20fbc8b7a514d4616913230632b60a",
-   "size": 21658
+   "sha256": "eba829bd726075a9032f7a9bb8b8bccef94a80f57676fa6c7895199a9ab652d1",
+   "size": 22599
   },
   "update.js": {
    "sha256": "f8a10d4fcc66cef5aec075b06456fcaa988513b7fea54d244724ffb1e8ce3fca",

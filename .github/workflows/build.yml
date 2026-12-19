@@ -131,7 +131,8 @@ jobs:
 
   server:
     # Stark's small server on Cloudflare: holds the Groq key so the app works for anyone without linking.
-    # Needs two repository secrets: CLOUDFLARE_API_TOKEN and STARK_SERVER_GROQ_KEY. Without them it does nothing.
+    # Needs repository secrets CLOUDFLARE_API_TOKEN and STARK_SERVER_GROQ_KEY (and STARK_OWNER_KEY for making
+    # subscription codes). Without the Cloudflare token it does nothing.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -144,6 +145,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GROQ_KEY: ${{ secrets.STARK_SERVER_GROQ_KEY }}
+          OWNER_KEY: ${{ secrets.STARK_OWNER_KEY }}
           WRANGLER_SEND_METRICS: "false"
           WRANGLER_HIDE_BANNER: "true"
         run: |
@@ -163,6 +165,8 @@ jobs:
             cd server
             npx -y wrangler@4 deploy
             if [ -n "$GROQ_KEY" ]; then printf '%s' "$GROQ_KEY" | npx -y wrangler@4 secret put GROQ_API_KEY; else echo "no Groq key secret yet"; fi
+            # the owner key lets only the owner's own phone make subscription codes
+            if [ -n "$OWNER_KEY" ]; then printf '%s' "$OWNER_KEY" | npx -y wrangler@4 secret put OWNER_KEY; else echo "no owner key secret yet"; fi
             echo "SERVER_URL=https://stark.$sub.workers.dev"
             sleep 5
             echo "health: $(curl -s https://stark.$sub.workers.dev/health)"

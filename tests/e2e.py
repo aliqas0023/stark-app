@@ -196,6 +196,83 @@ async def run_english(p):
     await b.close()
 
 
+async def run_subscription(p):
+    """The 40 run out, the app offers a subscription, a code turns the phone into a subscriber, and the owner makes codes."""
+    b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    ctx = await b.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True,
+                              device_scale_factor=3, locale="ar-IQ")
+    state = {"plan": "free", "owner_auth": None, "redeemed": None}
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Stark-Plan, X-Stark-Left",
+            "Content-Type": "application/json"}
+
+    async def server(route):
+        url = route.request.url
+        if url.endswith("/v1/chat/completions"):
+            await route.fulfill(status=429, headers=cors, body=json.dumps(
+                {"error": {"message": "daily limit reached", "code": "daily_limit", "plan": "free", "limit": 40}}))
+        elif url.endswith("/v1/plan"):
+            pro = state["plan"] == "pro"
+            await route.fulfill(status=200, headers=cors, body=json.dumps({
+                "plan": state["plan"], "used": 40 if not pro else 0, "limit": 200 if pro else 40,
+                "until": 1800000000000 if pro else 0, "free": 40, "pro": 200, "price": "5$ شهرياً",
+                "contact": "https://t.me/example"}))
+        elif url.endswith("/v1/redeem"):
+            state["redeemed"] = json.loads(route.request.post_data or "{}").get("code")
+            state["plan"] = "pro"
+            await route.fulfill(status=200, headers=cors, body=json.dumps({
+                "plan": "pro", "used": 0, "limit": 200, "until": 1800000000000, "free": 40, "pro": 200}))
+        elif url.endswith("/v1/owner/codes"):
+            state["owner_auth"] = route.request.headers.get("authorization")
+            await route.fulfill(status=200, headers=cors, body=json.dumps({"codes": ["STARK-ABCD-EFGH-JKMN"]}))
+        else:
+            await route.fulfill(status=404, headers=cors, body="{}")
+    await ctx.route("https://stark.stark-ali.workers.dev/**", server)
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+    await page.goto(f"http://127.0.0.1:{PORT}/")
+    await page.wait_for_timeout(500)
+    await page.fill("#input", "مرحبا")
+    await page.click("#send")
+    await page.wait_for_selector(".msg.bot .note.error", timeout=10000)
+    note = await page.locator(".msg.bot .note.error").last.inner_text()
+    check("40" in note and "200" in note, f"[subscribe] the limit is explained ({note})")
+    btn = page.locator(".msg.bot .note-action")
+    check(await btn.count() == 1, "[subscribe] a Subscribe button sits under it")
+    await page.screenshot(path=str(HERE / "tests" / "sub-limit.png"))
+    await btn.click()
+    await page.wait_for_timeout(500)
+    check(await page.locator('.page[data-page="sub"]').is_visible(), "[subscribe] it opens the subscription page")
+    check("40" in await page.locator("#plan-used").inner_text(), "[subscribe] shows today's use")
+    check(await page.locator("#sub-contact").is_visible(), "[subscribe] shows how to reach the owner")
+    check("5$" in await page.locator("#sub-price").inner_text(), "[subscribe] shows the price")
+    await page.screenshot(path=str(HERE / "tests" / "sub-page.png"))
+    await page.fill("#sub-code", "stark-abcd-efgh-jkmn")
+    await page.click("#sub-redeem")
+    await page.wait_for_timeout(500)
+    check(state["redeemed"] == "stark-abcd-efgh-jkmn", "[subscribe] the code goes to the server")
+    check(await page.locator("#plan-card.pro").count() == 1, "[subscribe] the page now shows a subscriber")
+    check("200" in await page.locator("#plan-detail").inner_text(), "[subscribe] 200 a day")
+    await page.screenshot(path=str(HERE / "tests" / "sub-pro.png"))
+
+    await page.click("#owner-open")
+    await page.wait_for_timeout(300)
+    check(await page.locator("#owner-new").is_visible(), "[owner] starts by making an owner key")
+    await page.click("#owner-new")
+    key = await page.evaluate("JSON.parse(localStorage.getItem('stark.settings')).ownerKey")
+    check(key.startswith("stark-owner-") and len(key) > 40, "[owner] a long random owner key is made on the phone")
+    check(await page.locator("#owner-copy").is_visible(), "[owner] the key can be copied for GitHub")
+    await page.click("#owner-make")
+    await page.wait_for_timeout(500)
+    check(state["owner_auth"] == "Bearer " + key, "[owner] the key goes only to the code-making request")
+    check(await page.locator("#owner-codes .code-row").count() == 1, "[owner] the new code is listed")
+    check("STARK-ABCD-EFGH-JKMN" in await page.locator("#owner-codes").inner_text(), "[owner] with its text")
+    await page.screenshot(path=str(HERE / "tests" / "sub-owner.png"))
+    check(not errors, f"[subscribe] no page errors {errors}")
+    await b.close()
+
+
 async def main():
     server = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"],
                               cwd=HERE / "www", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -207,6 +284,7 @@ async def main():
             await run(p, "android", {"width": 412, "height": 915},
                       "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36")
             await run_english(p)
+            await run_subscription(p)
     finally:
         server.terminate()
     print("FAILED:", failures if failures else "none")

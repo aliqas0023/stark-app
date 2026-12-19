@@ -29,3 +29,24 @@ namespace_id = "1003"
   [ratelimits.simple]
   limit = 40
   period = 60
+
+# per phone: messages used today and, for subscribers, when the subscription ends (never what was said)
+[[durable_objects.bindings]]
+name = "METER"
+class_name = "Meter"
+
+# subscription codes: only a fingerprint (hash) of each code is kept, never the code itself
+[[durable_objects.bindings]]
+name = "CODES"
+class_name = "Codes"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Meter", "Codes"]
+
+# what the app shows on its Subscription page; change these and push to update them
+[vars]
+FREE_DAILY = "40"
+PRO_DAILY = "200"
+PRICE = ""
+CONTACT = ""

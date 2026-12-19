@@ -143,7 +143,7 @@
 
   // The app's own messages, in the language the person chose for the app (i18n.js).
   const words = root.I18n || (typeof require === "function" ? require("./i18n.js") : null);
-  const t = (key) => (words ? words.t(key) : key);
+  const t = (key, vars) => (words ? words.t(key, vars) : key);
   const NOTICES = {
     get key() { return t("nKey"); },
     get net() { return t("nNet"); },
@@ -161,6 +161,7 @@
     if (!tries.length) { yield { type: "error", message: NOTICES.nokey }; return; }
     const badProvider = new Set();
     const noThinking = new Set();
+    let limited = null;
     for (const t of tries) {
       if (badProvider.has(t.provider)) continue;
       const gemini = t.provider === "gemini";
@@ -187,12 +188,18 @@
         }
         if (!resp.ok) {
           const text = await resp.text().catch(() => "");
+          const limit = dailyLimit(resp.status, text);
+          if (limit) { limited = limit; badProvider.add(t.provider); break; }   // the server is done for today
           const kind = kindFor(resp.status, text);
           if (kind === "thinking" && !noThinking.has(t.model)) { noThinking.add(t.model); continue; }
           if (kind === "key") badProvider.add(t.provider);
           break; // next model
         }
         yield { type: "source", provider: t.provider, model: t.model };
+        const left = resp.headers && resp.headers.get("X-Stark-Left");
+        if (left !== null && left !== undefined && left !== "") {
+          yield { type: "left", left: Number(left), plan: resp.headers.get("X-Stark-Plan") || "free" };
+        }
         let got = false;
         try {
           for await (const ev of readStream(resp)) {
@@ -208,8 +215,65 @@
         return;
       }
     }
+    if (limited) {
+      const message = limited.plan === "pro" ? t("nLimitPro", { n: limited.limit })
+        : t("nLimitFree", { n: limited.limit, pro: limited.pro || 200 });
+      yield { type: "error", message, limit: true, plan: limited.plan };
+      return;
+    }
     yield { type: "error", message: badProvider.size && badProvider.size === new Set(tries.map((t) => t.provider)).size
       ? NOTICES.key : NOTICES.all };
+  }
+
+  /** Stark's server says this phone has used its messages for today (not the same as Groq being busy). */
+  function dailyLimit(status, text) {
+    if (status !== 429) return null;
+    try {
+      const e = (JSON.parse(text) || {}).error || {};
+      return e.code === "daily_limit" ? { plan: e.plan === "pro" ? "pro" : "free", limit: Number(e.limit) || 40 } : null;
+    } catch (_) { return null; }
+  }
+
+  /* --- the phone's plan on Stark's server: free or subscribed --------------------------------- */
+
+  const device = (settings) => ({ "X-Stark-Device": settings.deviceId });
+  const CODE_REASONS = { unknown: "codeUnknown", expired: "codeExpired", used: "codeUsed", bad_code: "codeBad" };
+
+  async function getPlan(settings, fetchFn) {
+    if (!SERVER_URL || !settings.deviceId) return null;
+    const go = fetchFn || ((u, o) => fetch(u, o));
+    try {
+      const r = await go(SERVER_URL + "/plan", { headers: device(settings) });
+      return r.ok ? await r.json() : null;
+    } catch (_) { return null; }
+  }
+
+  async function redeem(settings, code, fetchFn) {
+    const go = fetchFn || ((u, o) => fetch(u, o));
+    let r;
+    try {
+      r = await go(SERVER_URL + "/redeem", { method: "POST", headers: { "Content-Type": "application/json", ...device(settings) },
+        body: JSON.stringify({ code: String(code || "").trim() }) });
+    } catch (_) { return { ok: false, message: NOTICES.net }; }
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) return { ok: true, plan: data };
+    const reason = ((data && data.error) || {}).code;
+    return { ok: false, message: t(CODE_REASONS[reason] || "tryAgain") };
+  }
+
+  /** Only for the owner's phone: the owner key goes to this one address and nowhere else. */
+  async function makeCodes(ownerKey, count, fetchFn, days = 30) {
+    const go = fetchFn || ((u, o) => fetch(u, o));
+    let r;
+    try {
+      r = await go(SERVER_URL + "/owner/codes", { method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + ownerKey },
+        body: JSON.stringify({ count, days }) });
+    } catch (_) { return { ok: false, message: NOTICES.net }; }
+    if (r.status === 401) return { ok: false, message: t("ownerNotOwner") };
+    if (!r.ok) return { ok: false, message: t(r.status === 503 ? "ownerNotReady" : "tryAgain") };
+    const data = await r.json().catch(() => ({}));
+    return { ok: true, codes: data.codes || [] };
   }
 
   /* --- speech: what to read aloud ---------------------------------------------------------- */
@@ -285,7 +349,7 @@
 
   const Brain = { DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
     groqAccess, hasBrain,
-    kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES };
+    kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES, getPlan, redeem, makeCodes };
   root.Brain = Brain;
   if (typeof module !== "undefined" && module.exports) module.exports = Brain;
 })(typeof window !== "undefined" ? window : globalThis);

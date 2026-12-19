@@ -168,3 +168,180 @@ test("the server is set up without a key: it says so instead of failing oddly", 
   const res = await worker.fetch(chat(good), env({ GROQ_API_KEY: "" }));
   assert.equal(res.status, 503);
 });
+
+/* ---------- daily allowance and subscriptions ---------- */
+
+function memory() {
+  const m = new Map();
+  return { get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined), put: async (k, v) => { m.set(k, structuredClone(v)); } };
+}
+function space(Cls) {
+  const objs = new Map();
+  return {
+    objs,
+    idFromName: (n) => n,
+    get: (id) => {
+      if (!objs.has(id)) objs.set(id, new Cls({ storage: memory() }));
+      const o = objs.get(id);
+      return { fetch: (url, init) => o.fetch(new Request(url, init)) };
+    },
+  };
+}
+let mod;
+async function metered(over = {}) {
+  mod = mod || (await import("../server/worker.js"));
+  return env({ METER: space(mod.Meter), CODES: space(mod.Codes), OWNER_KEY: "owner-secret-key", ...over });
+}
+const PHONE_B = "2f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c22";
+function get(path, device = DEVICE) {
+  return new Request("https://x" + path, { headers: { Origin: ORIGIN, "X-Stark-Device": device } });
+}
+function post(path, body, headers = {}) {
+  return new Request("https://x" + path, { method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, "X-Stark-Device": DEVICE, ...headers } });
+}
+async function makeCodes(e, count = 1, days) {
+  const res = await worker.fetch(post("/v1/owner/codes", { count, days }, { Authorization: "Bearer owner-secret-key" }), e);
+  return (await res.json()).codes;
+}
+function at(time, fn) {
+  const real = Date.now;
+  Date.now = () => time;
+  return Promise.resolve(fn()).finally(() => { Date.now = real; });
+}
+
+test("a free phone gets 40 messages a day; the 41st is refused without asking Groq", async () => {
+  const calls = [];
+  upstream(calls);
+  const e = await metered();
+  let last;
+  for (let i = 0; i < 40; i++) last = await worker.fetch(chat(good), e);
+  assert.equal(last.status, 200);
+  assert.equal(last.headers.get("X-Stark-Left"), "0");
+  assert.equal(last.headers.get("X-Stark-Plan"), "free");
+  const over = await worker.fetch(chat(good), e);
+  assert.equal(over.status, 429);
+  const body = await over.json();
+  assert.equal(body.error.code, "daily_limit");
+  assert.equal(body.error.limit, 40);
+  assert.equal(calls.length, 40);
+});
+
+test("an answer Groq could not give does not use up a message", async () => {
+  upstream([], () => new Response("{}", { status: 429 }));
+  const e = await metered();
+  for (let i = 0; i < 45; i++) await worker.fetch(chat(good), e);
+  const plan = await (await worker.fetch(get("/v1/plan"), e)).json();
+  assert.equal(plan.used, 0);
+});
+
+test("the count starts again the next day, at midnight in Baghdad", async () => {
+  upstream([]);
+  const e = await metered({ FREE_DAILY: "2" });
+  const evening = Date.parse("2026-12-19T20:30:00Z");     // 23:30 in Baghdad
+  await at(evening, async () => {
+    await worker.fetch(chat(good), e);
+    await worker.fetch(chat(good), e);
+    assert.equal((await worker.fetch(chat(good), e)).status, 429);
+  });
+  await at(evening + 40 * 60e3, async () => {               // 00:10 in Baghdad
+    assert.equal((await worker.fetch(chat(good), e)).status, 200);
+  });
+});
+
+test("only the owner can make subscription codes", async () => {
+  const e = await metered();
+  const wrong = await worker.fetch(post("/v1/owner/codes", { count: 2 }, { Authorization: "Bearer guess" }), e);
+  assert.equal(wrong.status, 401);
+  const none = await worker.fetch(post("/v1/owner/codes", { count: 2 }), e);
+  assert.equal(none.status, 401);
+  const codes = await makeCodes(e, 3);
+  assert.equal(codes.length, 3);
+  for (const c of codes) assert.match(c, /^STARK-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal(new Set(codes).size, 3);
+  const unset = await worker.fetch(post("/v1/owner/codes", { count: 1 }, { Authorization: "Bearer x" }), await metered({ OWNER_KEY: "" }));
+  assert.equal(unset.status, 503);
+});
+
+test("a code opens 200 messages a day for 30 days", async () => {
+  upstream([]);
+  const e = await metered();
+  const [code] = await makeCodes(e);
+  const now = Date.parse("2026-12-19T10:00:00Z");
+  await at(now, async () => {
+    const res = await worker.fetch(post("/v1/redeem", { code: code.toLowerCase().replace(/-/g, " ") }), e);
+    assert.equal(res.status, 200);
+    const plan = await res.json();
+    assert.equal(plan.plan, "pro");
+    assert.equal(plan.limit, 200);
+    assert.equal(plan.until, now + 30 * 86400e3);
+    for (let i = 0; i < 200; i++) assert.equal((await worker.fetch(chat(good), e)).status, 200);
+    assert.equal((await worker.fetch(chat(good), e)).status, 429);
+  });
+  await at(now + 31 * 86400e3, async () => {
+    const plan = await (await worker.fetch(get("/v1/plan"), e)).json();
+    assert.equal(plan.plan, "free");
+    assert.equal(plan.limit, 40);
+  });
+});
+
+test("a wrong code is refused and changes nothing", async () => {
+  const e = await metered();
+  const res = await worker.fetch(post("/v1/redeem", { code: "STARK-AAAA-BBBB-CCCC" }), e);
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error.code, "unknown");
+  const plan = await (await worker.fetch(get("/v1/plan"), e)).json();
+  assert.equal(plan.plan, "free");
+});
+
+test("a code follows its owner to a new phone, and the old phone loses it", async () => {
+  const e = await metered();
+  const [code] = await makeCodes(e);
+  await worker.fetch(post("/v1/redeem", { code }), e);
+  const moved = await worker.fetch(post("/v1/redeem", { code }, { "X-Stark-Device": PHONE_B }), e);
+  assert.equal(moved.status, 200);
+  assert.equal((await moved.json()).plan, "pro");
+  const old = await (await worker.fetch(get("/v1/plan", DEVICE), e)).json();
+  assert.equal(old.plan, "free");
+  // using it again on the same phone is harmless
+  const again = await worker.fetch(post("/v1/redeem", { code }, { "X-Stark-Device": PHONE_B }), e);
+  assert.equal((await again.json()).plan, "pro");
+});
+
+test("a code cannot be passed around forever", async () => {
+  const e = await metered();
+  const [code] = await makeCodes(e);
+  const phones = [DEVICE, PHONE_B, "3f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c33", "4f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c44",
+    "5f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c55"];
+  const statuses = [];
+  for (const p of phones) statuses.push((await worker.fetch(post("/v1/redeem", { code }, { "X-Stark-Device": p }), e)).status);
+  assert.deepEqual(statuses, [200, 200, 200, 200, 400]);
+});
+
+test("a second code adds 30 more days to what is left", async () => {
+  const e = await metered();
+  const [one, two] = await makeCodes(e, 2);
+  const now = Date.parse("2026-12-19T10:00:00Z");
+  await at(now, () => worker.fetch(post("/v1/redeem", { code: one }), e));
+  const later = now + 10 * 86400e3;
+  const plan = await at(later, async () => (await worker.fetch(post("/v1/redeem", { code: two }), e)).json());
+  assert.equal(plan.until, now + 60 * 86400e3);
+});
+
+test("the plan says how to subscribe", async () => {
+  const e = await metered({ PRICE: "$5 / month", CONTACT: "https://t.me/example" });
+  const plan = await (await worker.fetch(get("/v1/plan"), e)).json();
+  assert.equal(plan.free, 40);
+  assert.equal(plan.pro, 200);
+  assert.equal(plan.price, "$5 / month");
+  assert.equal(plan.contact, "https://t.me/example");
+});
+
+test("voice has its own daily allowance", async () => {
+  upstream([]);
+  const e = await metered({ VOICE_FREE_DAILY: "1" });
+  const speak = () => worker.fetch(post("/v1/audio/speech", { model: "canopylabs/orpheus-arabic-saudi", voice: "abdullah", input: "هلا" }), e);
+  assert.equal((await speak()).status, 200);
+  assert.equal((await speak()).status, 429);
+  assert.equal((await worker.fetch(chat(good), e)).status, 200);
+});
