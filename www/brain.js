@@ -55,7 +55,9 @@
     "Arabic for fusha, English for English.\n" +
     "You are the speaker: use أنا/عندي for yourself and إنت/عندك for the user (right: «إذا عندك أي سؤال», wrong: " +
     "«إذا عندي أي استفسار»). Spell words correctly.\n" +
-    "If the user only greets you, greet back briefly. Keep answers clear and short; put code in fenced blocks.";
+    "If the user only greets you, greet back briefly (for example «هلا بيك، شلون أكدر أساعدك؟» or to «شلونك» answer " +
+    "«الحمد لله، إنت شلونك؟»). Answer what was asked; never just repeat the user's words. Keep answers clear and short; " +
+    "put code in fenced blocks.";
 
   const pad = (n) => String(n).padStart(2, "0");
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

@@ -4,7 +4,9 @@
    Linking: the phone opens Stark's server (/google/start) in the system browser with a one-time challenge (PKCE);
    Google sends the person back to the app (app.stark.assistant://google?code=…), and the server swaps the code for
    tokens with the client secret it keeps. The refresh token stays on this phone only; the server keeps nothing.
-   Then the phone talks to Google's own APIs directly. */
+   Then the phone talks to Google's own APIs directly.
+   iPhone: Stark's iOS client at Google needs no secret, so the phone does the whole exchange with Google itself:
+   Google's page opens in a sheet inside the app and sends the person back through the client's own app link. */
 const Google = (() => {
   const CAL = "https://www.googleapis.com/calendar/v3";
   const TASKS = "https://tasks.googleapis.com/tasks/v1";
@@ -14,6 +16,12 @@ const Google = (() => {
   const PENDING = "stark.google.pending";
   const MAX_TEXT = 6000;
   const USERINFO = "https://www.googleapis.com/oauth2/v3/userinfo";
+  const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+  const TOKEN = "https://oauth2.googleapis.com/token";
+  const REVOKE = "https://oauth2.googleapis.com/revoke";
+  // Stark's iOS client (an iOS client ID is public by design; it has no secret)
+  const IOS_CLIENT = "427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n.apps.googleusercontent.com";
+  const IOS_SCHEME = "com.googleusercontent.apps.427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n";
   const SCOPES = [
     "email",
     "https://www.googleapis.com/auth/calendar.readonly",
@@ -45,6 +53,28 @@ const Google = (() => {
       const cap = typeof window !== "undefined" && window.Capacitor;
       if (!cap || !cap.getPlatform || cap.getPlatform() !== "android" || !cap.isPluginAvailable("StarkGoogle")) return null;
       return cap.Plugins.StarkGoogle;
+    },
+    // iPhone: talk to Google directly with Stark's iOS client
+    direct: () => {
+      const cap = typeof window !== "undefined" && window.Capacitor;
+      if (!cap || !cap.getPlatform || cap.getPlatform() !== "ios") return null;
+      return { clientId: IOS_CLIENT, redirect: IOS_SCHEME + ":/oauth2redirect" };
+    },
+    // a form POST to Google's sign-in servers; in the app it goes through native HTTP (no browser CORS rules)
+    post: async (url, form) => {
+      const cap = typeof window !== "undefined" && window.Capacitor;
+      const http = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.CapacitorHttp;
+      const body = new URLSearchParams(form).toString();
+      if (http) {
+        const r = await http.request({ url, method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, data: body });
+        let data = r.data;
+        if (typeof data === "string") { try { data = JSON.parse(data); } catch (_) { data = {}; } }
+        return { status: r.status, data: data || {} };
+      }
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+      let data = {};
+      try { data = await r.json(); } catch (_) { /* empty */ }
+      return { status: r.status, data };
     },
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
@@ -94,6 +124,15 @@ const Google = (() => {
       return { done: true, email };
     }
     const state = random(24), verifier = random(48);
+    const d = deps.direct();
+    if (d) {
+      deps.store.set(PENDING, { state, verifier, at: deps.now(), mode: "direct" });
+      const url = AUTH + "?" + new URLSearchParams({ client_id: d.clientId, redirect_uri: d.redirect, response_type: "code",
+        scope: SCOPES.join(" "), state, code_challenge: await challengeFor(verifier), code_challenge_method: "S256",
+        access_type: "offline", prompt: "consent", include_granted_scopes: "true" });
+      await deps.open(url);
+      return { done: false, url };
+    }
     deps.store.set(PENDING, { state, verifier, at: deps.now() });
     const url = serverRoot() + "/google/start?" + new URLSearchParams({ state, challenge: await challengeFor(verifier) });
     await deps.open(url);
@@ -102,13 +141,14 @@ const Google = (() => {
 
   /** Called with the app link Google sent the person back with. Returns the email that was linked. */
   async function finish(appUrl) {
-    const q = new URL(appUrl.replace(/^app\.stark\.assistant:\/\//, "https://app/")).searchParams;
+    const q = new URL(appUrl.replace(/^[a-z0-9.+-]+:\/{0,2}/i, "https://app/")).searchParams;
     const pending = deps.store.get(PENDING);
     deps.store.del(PENDING);
     if (!pending || pending.state !== q.get("state") || deps.now() - pending.at > 15 * 60e3) {
       throw new GoogleError("api", "stale");
     }
     if (q.get("error") || !q.get("code")) throw new GoogleError("denied", q.get("error") || "no_code");
+    if (pending.mode === "direct") return finishDirect(q.get("code"), pending.verifier);
     let r;
     try {
       r = await deps.fetch(deps.server() + "/google/token", { method: "POST", headers: headers(),
@@ -122,10 +162,28 @@ const Google = (() => {
     return d.email || "";
   }
 
+  async function postGoogle(url, form) {
+    try { return await deps.post(url, form); } catch (_) { throw new GoogleError("network"); }
+  }
+
+  async function finishDirect(code, verifier) {
+    const d = deps.direct();
+    if (!d) throw new GoogleError("api", "not on iPhone");
+    const r = await postGoogle(TOKEN, { client_id: d.clientId, code, code_verifier: verifier,
+      grant_type: "authorization_code", redirect_uri: d.redirect });
+    if (r.status !== 200 || !r.data.refresh_token) throw new GoogleError("api", "token " + r.status + " " + (r.data.error || ""));
+    let email = "";
+    try { email = await whoAmI(r.data.access_token); } catch (_) { /* the account still works without its name */ }
+    deps.store.set(KEY, { mode: "direct", refresh: r.data.refresh_token, access: r.data.access_token,
+      exp: deps.now() + (r.data.expires_in || 3000) * 1000, email, scope: r.data.scope || "" });
+    return email;
+  }
+
   async function unlink() {
     const s = saved();
     deps.store.del(KEY);
     const token = s && (s.refresh || (s.mode === "native" && s.access));
+    if (token && s.mode === "direct") { await postGoogle(REVOKE, { token }).catch(() => null); return; }
     if (token) {
       await deps.fetch(deps.server() + "/google/revoke", { method: "POST", headers: headers(),
         body: JSON.stringify({ token }) }).catch(() => null);
@@ -145,6 +203,15 @@ const Google = (() => {
       }
       deps.store.set(KEY, { ...s, access: r.accessToken, exp: deps.now() + NATIVE_LIFE });
       return r.accessToken;
+    }
+    if (s.mode === "direct") {
+      const d = deps.direct();
+      if (!d) throw new GoogleError("relink");
+      const r = await postGoogle(TOKEN, { client_id: d.clientId, grant_type: "refresh_token", refresh_token: s.refresh });
+      if (r.status === 400 || r.status === 401) { deps.store.del(KEY); throw new GoogleError("relink"); }
+      if (r.status !== 200 || !r.data.access_token) throw new GoogleError("network");
+      deps.store.set(KEY, { ...s, access: r.data.access_token, exp: deps.now() + (r.data.expires_in || 3000) * 1000 });
+      return r.data.access_token;
     }
     let r;
     try {
@@ -323,7 +390,9 @@ const Google = (() => {
       note: text === null ? "This kind of file cannot be read as text here." : undefined };
   }
 
-  return { setup, link, finish, unlink, linked, email, accessToken, events, addEvent, tasks, addTask, mailSearch, mailRead,
+  const isLinkBack = (u) => typeof u === "string" && (u.startsWith("app.stark.assistant://google") || u.startsWith(IOS_SCHEME + ":"));
+
+  return { setup, link, finish, unlink, isLinkBack, linked, email, accessToken, events, addEvent, tasks, addTask, mailSearch, mailRead,
     driveSearch, driveRead, withZone, GoogleError, _challengeFor: challengeFor };
 })();
 if (typeof window !== "undefined") window.Google = Google;

@@ -1235,6 +1235,31 @@ async function watchNetwork() {
 let appVersion = VERSION;
 const platformName = () => (window.Capacitor && Capacitor.getPlatform ? Capacitor.getPlatform() : "web");
 
+/* iPhone: iOS 27's keyboard floats over the page instead of making it smaller, so the app makes itself fit the space
+   above the keyboard. The height comes from the Keyboard plugin, or from the visible part of the page. */
+function coveredBelow(layoutHeight, visibleHeight, visibleTop) {
+  return Math.max(0, Math.round(layoutHeight - visibleHeight - visibleTop));
+}
+function keyboardInset(px) {
+  const h = Math.max(0, Math.round(px || 0));
+  const wasAtBottom = nearBottom();
+  document.documentElement.style.setProperty("--kb", h + "px");
+  document.body.classList.toggle("kb-open", h > 0);
+  if (h > 0) window.scrollTo(0, 0);   // the page itself never moves; only the chat inside it scrolls
+  if (wasAtBottom) setTimeout(() => scrollDown(true), 260);   // after the resize settles
+}
+function watchKeyboard() {
+  if (platformName() !== "ios") return;
+  const kb = plugin("Keyboard");
+  let told = false;   // the plugin gave a height, so the visible-area fallback stays quiet
+  if (kb) {
+    kb.addListener("keyboardWillShow", (i) => { told = true; keyboardInset(i && i.keyboardHeight); }).catch(() => {});
+    kb.addListener("keyboardWillHide", () => { told = false; keyboardInset(0); }).catch(() => {});
+  }
+  const vv = window.visualViewport;
+  if (vv) vv.addEventListener("resize", () => { if (!told) keyboardInset(coveredBelow(window.innerHeight, vv.height, vv.offsetTop)); });
+}
+
 async function readVersion() {
   const app = plugin("App");
   if (app && app.getInfo) { try { const i = await app.getInfo(); if (i && i.version) appVersion = i.version; } catch (_) {} }
@@ -1402,6 +1427,7 @@ function warmLocal() {
 
 /* ---------- wiring ---------- */
 function wire() {
+  watchKeyboard();
   $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast(t("updateCheckFailed"))); });
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });
   els.scrim.addEventListener("click", closeSide);
@@ -1613,7 +1639,7 @@ function boot() {
   let leftAt = 0;
   if (app) {
     // Google sends the person back to the app with app.stark.assistant://google?…
-    const isGoogle = (u) => typeof u === "string" && u.startsWith("app.stark.assistant://google");
+    const isGoogle = (u) => Google.isLinkBack(u);
     app.addListener("appUrlOpen", (e) => { if (e && isGoogle(e.url)) googleCameBack(e.url); });
     if (app.getLaunchUrl) app.getLaunchUrl().then((r) => { if (r && isGoogle(r.url)) googleCameBack(r.url); }).catch(() => {});
     app.addListener("pause", () => { leftAt = Date.now(); });

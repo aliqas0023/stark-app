@@ -1,0 +1,72 @@
+"""iPhone keyboard: the typing bar and Send stay just above the keyboard, and come back down when it closes.
+iOS 27's keyboard floats over the page, so the app sizes itself from the keyboard's height."""
+import asyncio
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+HERE = Path(__file__).resolve().parent.parent
+PORT = 8795
+failures = []
+
+
+def check(cond, what):
+    print(("PASS " if cond else "FAIL ") + what)
+    if not cond:
+        failures.append(what)
+
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=3,
+                                  user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15",
+                                  locale="ar-IQ")
+        page = await ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        await page.goto(f"http://127.0.0.1:{PORT}/www/")
+        await page.wait_for_selector("#input")
+        bar = page.locator(".composer")
+        before = await bar.bounding_box()
+        check(before["y"] + before["height"] <= 844 + 1, "[closed] the typing bar sits at the bottom")
+
+        # the keyboard opens: 336 px tall (iPhone 12 Pro Max, iOS 27)
+        await page.evaluate("keyboardInset(336)")
+        await page.wait_for_timeout(250)
+        box = await bar.bounding_box()
+        send = await page.locator("#send").bounding_box()
+        check(box["y"] + box["height"] <= 844 - 336 + 1, f"[open] the typing bar is above the keyboard ({box['y'] + box['height']:.0f})")
+        check(box["y"] + box["height"] >= 844 - 336 - 40, "[open] and right on top of it, not floating in the middle")
+        check(send["y"] + send["height"] <= 844 - 336 + 1, "[open] Send is visible too")
+        check(await page.evaluate("document.body.classList.contains('kb-open')"), "[open] the page knows the keyboard is up")
+        await page.screenshot(path=str(HERE / "tests" / "keyboard-open.png"))
+
+        # what the keyboard covers is worked out from the visible part of the page when no height is given
+        check(await page.evaluate("coveredBelow(844, 508, 0)") == 336, "[viewport] covered height from the visible area")
+        check(await page.evaluate("coveredBelow(844, 844, 0)") == 0, "[viewport] nothing covered")
+        check(await page.evaluate("coveredBelow(844, 900, 0)") == 0, "[viewport] never negative")
+
+        # it closes
+        await page.evaluate("keyboardInset(0)")
+        await page.wait_for_timeout(250)
+        box = await bar.bounding_box()
+        check(abs((box["y"] + box["height"]) - (before["y"] + before["height"])) <= 1, "[closed again] the bar goes back down")
+        check(not await page.evaluate("document.body.classList.contains('kb-open')"), "[closed again] keyboard state cleared")
+        check(not errors, f"[page] no errors {errors}")
+        await b.close()
+
+
+if __name__ == "__main__":
+    server = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=HERE,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    try:
+        asyncio.run(main())
+    finally:
+        server.terminate()
+    print("FAILED: " + (", ".join(failures) if failures else "none"))
+    sys.exit(1 if failures else 0)

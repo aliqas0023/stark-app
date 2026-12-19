@@ -42,6 +42,14 @@
 				<string>app.stark.assistant</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.stark.assistant.google-ios</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n</string>
+			</array>
+		</dict>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

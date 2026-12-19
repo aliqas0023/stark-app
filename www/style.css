@@ -39,7 +39,8 @@ body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-user-s
 button { font: inherit; color: inherit; cursor: pointer; }
 svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-.app { position: relative; height: 100dvh; overflow: hidden; }
+.app { position: relative; height: calc(100dvh - var(--kb, 0px)); overflow: hidden; transition: height .22s cubic-bezier(.2, .8, .2, 1); }
+.kb-open .composer { padding-bottom: .55rem; }   /* the keyboard covers the home bar, so no room is kept for it */
 .icon-btn { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border: 0; border-radius: .9rem; background: none; color: var(--text-2); }
 .icon-btn:active { background: var(--raise); }
 .icon-btn.ghost { visibility: hidden; }

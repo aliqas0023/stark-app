@@ -213,3 +213,81 @@ test("unlinking on Android asks Google to forget the access", async () => {
   assert.equal(Google.linked(), false);
   assert.equal(JSON.parse(calls[0].o.body).token, "ya29.live");
 });
+
+/* iPhone: Google's iOS client, no secret anywhere; the phone talks to Google directly. */
+const IOS = { clientId: "123-abc.apps.googleusercontent.com", redirect: "com.googleusercontent.apps.123-abc:/oauth2redirect" };
+function iphone(posts, reply) {
+  Google.setup({ direct: () => IOS, post: async (url, form) => { posts.push({ url, form }); return reply(url, form); } });
+}
+
+test("on iPhone, linking opens Google's own page with Stark's iPhone client and a one-time challenge, without the server", async () => {
+  const { store, opened } = setup();
+  iphone([], () => ({ status: 200, data: {} }));
+  const r = await Google.link();
+  assert.equal(r.done, false);
+  const u = new URL(opened[0]);
+  assert.equal(u.origin + u.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+  assert.equal(u.searchParams.get("client_id"), IOS.clientId);
+  assert.equal(u.searchParams.get("redirect_uri"), IOS.redirect);
+  assert.equal(u.searchParams.get("code_challenge_method"), "S256");
+  assert.match(u.searchParams.get("scope"), /calendar\.events/);
+  const pending = store.get("stark.google.pending");
+  assert.equal(u.searchParams.get("code_challenge"), crypto.createHash("sha256").update(pending.verifier).digest("base64url"));
+  assert.ok(!opened[0].includes(pending.verifier));
+  Google.setup({ direct: () => null });
+});
+
+test("back on iPhone, the code is swapped with Google directly, with no secret, and the account is remembered", async () => {
+  const { store, calls } = setup({ replies: (u) => (u.includes("userinfo") ? { email: "ali@example.com" } : {}) });
+  const posts = [];
+  iphone(posts, () => ({ status: 200, data: { access_token: "ya29.i", refresh_token: "1//ri", expires_in: 3599 } }));
+  await Google.link();
+  const { state, verifier } = store.get("stark.google.pending");
+  const email = await Google.finish(`${IOS.redirect}?state=${state}&code=4%2F0Xyz&scope=email`);
+  assert.equal(email, "ali@example.com");
+  assert.equal(posts[0].url, "https://oauth2.googleapis.com/token");
+  assert.deepEqual(posts[0].form, { client_id: IOS.clientId, code: "4/0Xyz", code_verifier: verifier,
+    grant_type: "authorization_code", redirect_uri: IOS.redirect });
+  assert.ok(!calls.some((c) => c.u.startsWith(SERVER)));
+  assert.equal(store.get("stark.google").mode, "direct");
+  assert.equal(Google.linked(), true);
+  Google.setup({ direct: () => null });
+});
+
+test("on iPhone an old token is renewed with Google directly; a revoked one asks to link again", async () => {
+  const { store, clock } = setup();
+  const posts = [];
+  let dead = false;
+  iphone(posts, () => (dead ? { status: 400, data: { error: "invalid_grant" } } : { status: 200, data: { access_token: "ya29.n", expires_in: 3599 } }));
+  store.set("stark.google", { mode: "direct", refresh: "1//ri", access: "", exp: 0, email: "a@b" });
+  assert.equal(await Google.accessToken(), "ya29.n");
+  assert.deepEqual(posts[0].form, { client_id: IOS.clientId, grant_type: "refresh_token", refresh_token: "1//ri" });
+  clock.now += 2 * 3600e3;
+  dead = true;
+  await assert.rejects(Google.accessToken(), (e) => e.kind === "relink");
+  assert.equal(Google.linked(), false);
+  Google.setup({ direct: () => null });
+});
+
+test("unlinking on iPhone asks Google itself to forget the token", async () => {
+  const { store } = setup();
+  const posts = [];
+  iphone(posts, () => ({ status: 200, data: {} }));
+  store.set("stark.google", { mode: "direct", refresh: "1//ri", access: "ya29.i", exp: 1_900_000_000_000, email: "a@b" });
+  await Google.unlink();
+  assert.equal(Google.linked(), false);
+  assert.deepEqual(posts[0], { url: "https://oauth2.googleapis.com/revoke", form: { token: "1//ri" } });
+  Google.setup({ direct: () => null });
+});
+
+test("both ways back from Google's page are recognised, and nothing else", () => {
+  assert.equal(Google.isLinkBack("app.stark.assistant://google?code=1"), true);
+  assert.equal(Google.isLinkBack("com.googleusercontent.apps.427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n:/oauth2redirect?code=1"), true);
+  assert.equal(Google.isLinkBack("com.googleusercontent.apps.999-evil:/oauth2redirect?code=1"), false);
+  assert.equal(Google.isLinkBack("https://example.com"), false);
+});
+
+test("the iPhone app answers to its Google client's link back", () => {
+  const plist = require("node:fs").readFileSync(require("node:path").join(__dirname, "../ios/App/App/Info.plist"), "utf8");
+  assert.match(plist, /<string>com\.googleusercontent\.apps\.427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n<\/string>/);
+});
