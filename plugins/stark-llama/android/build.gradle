@@ -37,7 +37,8 @@ android {
                           "-DGGML_NATIVE=OFF",
                           "-DGGML_BACKEND_DL=ON",
                           "-DGGML_CPU_ALL_VARIANTS=ON",
-                          "-DGGML_LLAMAFILE=OFF"
+                          "-DGGML_LLAMAFILE=OFF",
+                          "-DGGML_OPENMP=OFF"
                 cppFlags "-O3"
             }
         }

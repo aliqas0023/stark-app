@@ -11,8 +11,9 @@ set(LLAMA_TAG b13501)
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(GGML_SYSTEM_ARCH "ARM")
-    set(GGML_OPENMP ON CACHE BOOL "" FORCE)
 endif()
+# ggml's own thread pool: no extra libomp.so to ship
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 
 if(EXISTS "${LLAMA_SRC}/CMakeLists.txt")
     add_subdirectory("${LLAMA_SRC}" llama-build)
