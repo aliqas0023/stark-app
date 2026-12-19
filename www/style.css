@@ -31,6 +31,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+button, a, input, textarea, .row { touch-action: manipulation; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--body); overflow: hidden; }
 body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none; }
@@ -47,7 +48,7 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .sidebar { position: absolute; z-index: 30; top: 0; bottom: 0; inset-inline-start: 0; width: var(--side-w); display: flex; flex-direction: column;
   background: var(--deep); border-inline-end: 1px solid rgba(30, 74, 99, .6);
   padding: calc(var(--top) + .6rem) .7rem calc(var(--bottom) + .6rem);
-  transform: translateX(100%); transition: transform .26s cubic-bezier(.2, .8, .2, 1); }
+  transform: translateX(100%); transition: transform .26s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
 .app.side-open .sidebar { transform: none; }
 .scrim { position: absolute; inset: 0; z-index: 25; background: rgba(1, 7, 14, .55); }
 .side-head { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem .8rem; font-family: var(--display); font-size: 1.35rem; }
@@ -75,7 +76,7 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .chev { color: var(--muted); width: 1.1rem; height: 1.1rem; }
 
 /* ---------- chat ---------- */
-.chat { position: absolute; inset: 0; display: flex; flex-direction: column; transition: transform .26s cubic-bezier(.2, .8, .2, 1); }
+.chat { position: absolute; inset: 0; display: flex; flex-direction: column; transition: transform .26s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
 .app.side-open .chat { transform: translateX(-28%); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: .3rem; padding: calc(var(--top) + .3rem) .5rem .35rem; }
 .title-btn { display: flex; flex-direction: column; align-items: center; gap: .05rem; border: 0; background: none; padding: .2rem .8rem; border-radius: .9rem; }
@@ -199,7 +200,7 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .danger-btn { width: 100%; margin-top: 1rem; padding: .8rem; border-radius: 1rem; border: 1px solid rgba(255, 122, 110, .5); background: none; color: var(--danger); font-size: .98rem; }
 .local-status { margin-top: 1rem; }
 .bar-track { height: .5rem; border-radius: 1rem; background: var(--raise); overflow: hidden; }
-.bar-fill { height: 100%; width: 0; background: var(--brass); border-radius: 1rem; transition: width .2s; }
+.bar-fill { height: 100%; width: 0; background: var(--brass); border-radius: 1rem; transition: width .2s linear; }
 .about { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 1.5rem 0 .5rem; }
 .about b { font-family: var(--display); font-size: 1.4rem; }
 .about small { color: var(--muted); }
@@ -219,13 +220,19 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 /* ---------- voice conversation, QR scanner ---------- */
 .voice, .scanner { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem;
   background: radial-gradient(circle at 50% 40%, #0F3550, var(--deep) 70%); padding: calc(var(--top) + 1rem) 1rem calc(var(--bottom) + 1.5rem); }
-.orb { width: 9rem; height: 9rem; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #F2FEFF 0 18%, #8FF3FA 30%, var(--brass) 48%, #0E6E9A 72%, #06304A);
-  box-shadow: 0 0 60px rgba(79, 227, 240, .45); transition: transform .3s; }
+.orb { position: relative; width: 9rem; height: 9rem; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #F2FEFF 0 18%, #8FF3FA 30%, var(--brass) 48%, #0E6E9A 72%, #06304A);
+  transition: transform .3s; will-change: transform; }
+/* the glow is its own layer: it only fades and grows, so the phone never repaints it */
+.orb::after { content: ""; position: absolute; inset: -2.5rem; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(79, 227, 240, .5), rgba(79, 227, 240, 0) 65%); opacity: .7; will-change: transform, opacity; }
 .voice[data-state="listening"] .orb { animation: breathe 1.6s infinite ease-in-out; }
-.voice[data-state="thinking"] .orb { animation: glow 1.4s infinite linear; transform: scale(.85); }
+.voice[data-state="listening"] .orb::after { animation: halo 1.6s infinite ease-in-out; }
+.voice[data-state="thinking"] .orb { transform: scale(.85); }
+.voice[data-state="thinking"] .orb::after { animation: glow 1.4s infinite linear; }
 .voice[data-state="speaking"] .orb { animation: talk .5s infinite alternate ease-in-out; }
-@keyframes breathe { 50% { transform: scale(1.08); box-shadow: 0 0 90px rgba(79, 227, 240, .6); } }
-@keyframes glow { 50% { box-shadow: 0 0 30px rgba(79, 227, 240, .25); } }
+@keyframes breathe { 50% { transform: scale(1.08); } }
+@keyframes halo { 50% { transform: scale(1.15); opacity: 1; } }
+@keyframes glow { 50% { opacity: .3; } }
 @keyframes talk { to { transform: scale(1.12); } }
 .voice-state { font-size: 1.15rem; color: var(--text-2); margin: 0; }
 .voice-end { border: 1px solid var(--line); background: var(--raise); color: var(--text); border-radius: 2rem; padding: .7rem 2.2rem; font-size: 1rem; }

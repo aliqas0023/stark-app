@@ -735,13 +735,20 @@ function applySettings() {
 /* ---------- connection ---------- */
 async function watchNetwork() {
   const net = plugin("Network");
-  const set = (on) => { state.online = on; showBrain(); };
+  const set = (on) => { state.online = on; showBrain(); if (!on) warmLocal(); };
   if (net) {
     try { set((await net.getStatus()).connected); } catch (_) {}
     net.addListener("networkStatusChange", (s) => set(s.connected));
   }
   addEventListener("online", () => set(true));
   addEventListener("offline", () => set(false));
+}
+
+/** Gets the offline brain ready in the background when it is about to be needed, so the first answer starts at once. */
+function warmLocal() {
+  if (!Local.ready() || !Local.native) return;
+  if (!(settings.mode === "local" || (settings.mode === "auto" && !state.online))) return;
+  setTimeout(() => { Local.ensureLoaded().catch(() => {}); }, 900);
 }
 
 /* ---------- wiring ---------- */
@@ -857,6 +864,7 @@ function boot() {
   if (last && chats.some((c) => c.id === last)) openChat(last); else renderChat();
   updateSend();
   nativeLook();
+  warmLocal();
 }
 
 boot();
