@@ -39,7 +39,11 @@ function saveChats() {
     messages: c.messages.map((m) => (m.images ? { role: m.role, content: m.content, hadImage: true, via: m.via } : m)),
   }));
   if (!Store.set("chats", slim)) toast("الذاكرة مليانة: امسح محادثات قديمة.");
+  if (wide.matches) renderSide();
 }
+
+/* On a tablet the list of chats stays open beside the conversation, like Claude's tablet app. */
+const wide = matchMedia("(min-width: 840px)");
 
 function saveSettings(patch) {
   settings = Object.assign({}, settings, patch);
@@ -283,6 +287,7 @@ function openChat(id) {
   state.chat = chats.find((c) => c.id === id) || null;
   Store.set("last", id);
   renderChat();
+  if (wide.matches) renderSide();
 }
 
 function newChat() {
@@ -290,6 +295,7 @@ function newChat() {
   state.chat = null;
   Store.set("last", null);
   renderChat();
+  if (wide.matches) renderSide();
 }
 
 /* ---------- bottom sheet ---------- */
@@ -865,6 +871,8 @@ function boot() {
   updateSend();
   nativeLook();
   warmLocal();
+  if (wide.matches) renderSide();
+  wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
 }
 
 boot();
