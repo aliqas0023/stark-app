@@ -724,7 +724,7 @@ function applySettings() {
   els.title.textContent = name;
   $("#side-name").textContent = name;
   document.title = name;
-  els.input.placeholder = `اكتب لـ ${name}`;
+  els.input.placeholder = "اكتب رسالتك";
   $("#profile-name").textContent = settings.userName || "إنت";
   $("#avatar").textContent = initial(settings.userName);
   els.setupCard.hidden = hasKey() || Local.ready();

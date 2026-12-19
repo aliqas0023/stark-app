@@ -2,20 +2,20 @@
   "appId": "app.stark.assistant",
   "appName": "Stark",
   "webDir": "www",
-  "backgroundColor": "#3B0D19",
+  "backgroundColor": "#071A2B",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#3B0D19",
+    "backgroundColor": "#071A2B",
     "scrollEnabled": false
   },
   "android": {
-    "backgroundColor": "#3B0D19",
+    "backgroundColor": "#071A2B",
     "allowMixedContent": false
   },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 600,
-      "backgroundColor": "#3B0D19",
+      "backgroundColor": "#071A2B",
       "showSpinner": false
     },
     "Keyboard": {
@@ -24,7 +24,7 @@
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#2C0912",
+      "backgroundColor": "#04111E",
       "overlaysWebView": true
     }
   }
