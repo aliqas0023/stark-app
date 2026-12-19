@@ -1,0 +1,123 @@
+name: Build Stark
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION_CODE: ${{ github.run_number }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the Android app
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          set -o pipefail
+          mkdir -p ci
+          (
+            set -e
+            npm ci
+            npm test
+            npx cap sync android
+            cd android
+            chmod +x gradlew
+            if [ -n "$KEYSTORE_B64" ]; then
+              echo "$KEYSTORE_B64" | base64 -d > app/stark.p12
+              ./gradlew --no-daemon --stacktrace assembleRelease
+              cp app/build/outputs/apk/release/app-release.apk ../Stark-android.apk
+            else
+              echo "WARNING: no ANDROID_KEYSTORE_B64 secret, building a debug-signed app"
+              ./gradlew --no-daemon --stacktrace assembleDebug
+              cp app/build/outputs/apk/debug/app-debug.apk ../Stark-android.apk
+            fi
+          ) 2>&1 | tee ci/android.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Stark-android.apk
+      - name: Share the log
+        if: always()
+        uses: ./.github/actions/share-log
+        with:
+          name: android
+          status: ${{ job.status }}
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build the iPhone app (unsigned, for AltStore)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci
+          (
+            set -e
+            sw_vers
+            xcodebuild -version
+            npm ci
+            npx cap sync ios
+            cd ios/App
+            xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              MARKETING_VERSION="1.0.$VERSION_CODE" CURRENT_PROJECT_VERSION="$VERSION_CODE" build
+            rm -rf Payload && mkdir Payload
+            cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+            zip -qry ../../Stark-iphone.ipa Payload
+          ) 2>&1 | tee ci/ios.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: Stark-iphone.ipa
+      - name: Share the log
+        if: always()
+        uses: ./.github/actions/share-log
+        with:
+          name: ios
+          status: ${{ job.status }}
+
+  release:
+    needs: [android, ios]
+    if: ${{ !cancelled() && (needs.android.result == 'success' || needs.ios.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Stark 1.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            Stark-android.apk: للأندرويد (افتحه من التلفون ونصّبه).
+            Stark-iphone.ipa: للآيفون (افتحه بـ AltStore).
+          files: out/*

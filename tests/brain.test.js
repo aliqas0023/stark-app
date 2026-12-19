@@ -1,0 +1,131 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Brain = require("../www/brain.js");
+
+function sse(pieces, finish = "stop") {
+  const lines = pieces.map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`);
+  lines.push(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`, "data: [DONE]\n\n");
+  const body = lines.join("");
+  // split in odd places, like a real network does
+  const parts = [body.slice(0, 7), body.slice(7, 40), body.slice(40)];
+  return new Response(new ReadableStream({
+    start(c) { parts.forEach((p) => c.enqueue(new TextEncoder().encode(p))); c.close(); },
+  }), { status: 200 });
+}
+
+async function collect(gen) {
+  const out = [];
+  for await (const ev of gen) out.push(ev);
+  return out;
+}
+
+const keys = { groqKey: "gsk_x", geminiKey: "AIza_y" };
+
+test("system prompt has the name, Iraqi default and today's date", () => {
+  const p = Brain.systemPrompt({ name: "Stark" }, new Date(2026, 11, 18, 21, 5));
+  assert.match(p, /Your name is Stark/);
+  assert.match(p, /Iraqi Arabic dialect/);
+  assert.match(p, /2026-12-18 \(Friday\); the time is 21:05/);
+  assert.match(p, /phone/);
+});
+
+test("streams Groq's answer and names the source", async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => { calls.push({ url, body: JSON.parse(opts.body), auth: opts.headers.Authorization }); return sse(["هلا", " بيك"]); };
+  const events = await collect(Brain.answer({ settings: keys, messages: [{ role: "user", content: "هلو" }], fetchFn }));
+  assert.equal(events[0].type, "source");
+  assert.equal(events[0].model, "qwen/qwen3.8-27b");
+  assert.equal(events.filter((e) => e.type === "text").map((e) => e.text).join(""), "هلا بيك");
+  assert.equal(events.at(-1).type, "done");
+  assert.equal(calls[0].url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(calls[0].auth, "Bearer gsk_x");
+  assert.equal(calls[0].body.reasoning_effort, "none");
+  assert.equal(calls[0].body.stream, true);
+});
+
+test("busy or limited models hand over, all the way to Gemini", async () => {
+  const seen = [];
+  const fetchFn = async (url, opts) => {
+    const model = JSON.parse(opts.body).model;
+    seen.push(model);
+    if (url.includes("groq")) return new Response('{"error":{"message":"Rate limit reached"}}', { status: 429 });
+    return sse(["من Gemini"]);
+  };
+  const events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn }));
+  assert.deepEqual(seen, [...Brain.GROQ_MODELS, "gemini-flash-latest"]);
+  assert.equal(events.find((e) => e.type === "source").provider, "gemini");
+});
+
+test("a wrong Groq key skips the other Groq models", async () => {
+  const seen = [];
+  const fetchFn = async (url, opts) => {
+    seen.push(JSON.parse(opts.body).model);
+    if (url.includes("groq")) return new Response('{"error":{"message":"Invalid API Key"}}', { status: 401 });
+    return sse(["ok"]);
+  };
+  await collect(Brain.answer({ settings: keys, messages: [], fetchFn }));
+  assert.deepEqual(seen, ["qwen/qwen3.8-27b", "gemini-flash-latest"]);
+});
+
+test("Gemini refusing the thinking setting is retried without it", async () => {
+  const bodies = [];
+  const fetchFn = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    if (body.reasoning_effort) return new Response('{"error":{"message":"Thinking level is not supported"}}', { status: 400 });
+    return sse(["ok"]);
+  };
+  const events = await collect(Brain.answer({ settings: { geminiKey: "k" }, messages: [], fetchFn }));
+  assert.equal(bodies[0].reasoning_effort, "low");
+  assert.equal(bodies[1].reasoning_effort, undefined);
+  assert.equal(events.at(-1).type, "done");
+});
+
+test("pictures go to Gemini first", () => {
+  assert.equal(Brain.plan(keys, true)[0].provider, "gemini");
+  assert.ok(Brain.plan(keys, true).every((t) => t.provider === "gemini" || t.model.startsWith("qwen/")));
+});
+
+test("no keys, no internet, and everything busy each get a plain answer", async () => {
+  let events = await collect(Brain.answer({ settings: {}, messages: [] }));
+  assert.equal(events[0].type, "error");
+  assert.match(events[0].message, /مفاتيح/);
+  events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async () => { throw new TypeError("Load failed"); } }));
+  assert.match(events.at(-1).message, /نت/);
+  events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async () => new Response("{}", { status: 503 }) }));
+  assert.match(events.at(-1).message, /مشغولة/);
+});
+
+test("a cut-off answer is flagged so the app can carry on", async () => {
+  const events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn: async () => sse(["نص"], "length") }));
+  assert.ok(events.some((e) => e.type === "truncated"));
+});
+
+test("history keeps the newest messages within the budget and pictures only on the last one", () => {
+  const history = [];
+  for (let i = 0; i < 40; i++) history.push({ role: i % 2 ? "assistant" : "user", content: "x".repeat(600) });
+  history.push({ role: "user", content: "هاي الصورة", images: ["AAAA"] });
+  const api = Brain.toApi({}, history, new Date());
+  assert.equal(api[0].role, "system");
+  const total = api.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 1500), 0);
+  assert.ok(total <= 12000 + 600);
+  assert.ok(api.length < history.length);
+  const last = api.at(-1);
+  assert.equal(last.content[1].image_url.url, "data:image/jpeg;base64,AAAA");
+});
+
+test("speech skips code and splits by language", () => {
+  const chunks = Brain.speechChunks("هذا الحل:\n```python\nprint(1)\n```\nThen run it.");
+  assert.deepEqual(chunks.map((c) => c.lang), ["ar", "en"]);
+  assert.match(chunks[0].text, /الكود موجود بالشاشة/);
+  assert.ok(!chunks.some((c) => c.text.includes("print")));
+});
+
+test("laptop link round-trips keys and rejects anything else", () => {
+  const code = Brain.encodeLink({ v: 1, groq: "gsk_1", gemini: "AIza_2", name: "ستارك", voice_ar: "fahad" });
+  const back = Brain.decodeLink("https://stark.example/#stark=" + code);
+  assert.deepEqual(back, { groqKey: "gsk_1", geminiKey: "AIza_2", name: "ستارك", voiceAr: "fahad" });
+  assert.equal(Brain.decodeLink("https://evil.example/#other=abc"), null);
+  assert.equal(Brain.decodeLink("stark=" + Brain.encodeLink({ v: 2, groq: "x" })), null);
+  assert.equal(Brain.decodeLink("stark=%%%"), null);
+});

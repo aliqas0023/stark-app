@@ -1,0 +1,132 @@
+"""The app in headless Chrome, as a phone: linking, chatting, sidebar, settings pages, the offline brain."""
+import asyncio
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+HERE = Path(__file__).resolve().parent.parent
+TINY = Path(sys.argv[1]) if len(sys.argv) > 1 else None   # a tiny GGUF stands in for the real model
+PORT = 8792
+failures = []
+
+
+def check(cond, what):
+    print(("PASS " if cond else "FAIL ") + what)
+    if not cond:
+        failures.append(what)
+
+
+def sse(text):
+    chunks = [text[i:i + 6] for i in range(0, len(text), 6)]
+    body = "".join(f"data: {json.dumps({'choices': [{'delta': {'content': c}}]})}\n\n" for c in chunks)
+    return body + 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+
+
+async def run(p, name, viewport, ua):
+    seen = []
+    b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    ctx = await b.new_context(viewport=viewport, user_agent=ua, is_mobile=True, has_touch=True, device_scale_factor=3)
+
+    async def groq(route):
+        seen.append(json.loads(route.request.post_data or "{}"))
+        await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*"},
+                            body=sse("هلا بيك. شلون أكدر أساعدك؟"))
+    await ctx.route("https://api.groq.com/**", groq)
+    if TINY:
+        data = TINY.read_bytes()
+
+        async def hf(route):
+            await route.fulfill(status=200, body=data, headers={"Content-Type": "application/octet-stream",
+                                                                "Content-Length": str(len(data)), "Access-Control-Allow-Origin": "*"})
+        await ctx.route("https://huggingface.co/**", hf)
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+    base = f"http://127.0.0.1:{PORT}/"
+    await page.goto(base)
+    await page.wait_for_timeout(500)
+    check(await page.locator("#setup-card").is_visible(), f"[{name}] asks to link first")
+    code = await page.evaluate("Brain.encodeLink({v:1, groq:'gsk_t', gemini:'AIza_t', name:'Stark'})")
+    await page.goto(base + "#stark=" + code)
+    await page.wait_for_timeout(400)
+    check(not await page.locator("#setup-card").is_visible(), f"[{name}] linked")
+
+    await page.fill("#input", "هلو")
+    await page.click("#send")
+    await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 3", timeout=6000)
+    check("هلا بيك" in await page.locator(".msg.bot .body").inner_text(), f"[{name}] online answer")
+    check(seen and seen[0]["model"] == "qwen/qwen3.8-27b", f"[{name}] Groq used")
+    await page.screenshot(path=str(HERE / "tests" / f"{name}-chat.png"))
+
+    await page.click("#open-side")
+    await page.wait_for_timeout(350)
+    check(await page.locator(".side-group").first.inner_text() == "اليوم", f"[{name}] sidebar groups by day")
+    check(await page.locator(".side-item").count() == 1, f"[{name}] sidebar lists the chat")
+    await page.screenshot(path=str(HERE / "tests" / f"{name}-side.png"))
+    await page.click("#open-settings")
+    await page.wait_for_timeout(300)
+    check(await page.locator("#settings").is_visible(), f"[{name}] settings open from the profile row")
+    await page.click('[data-go="profile"]')
+    await page.fill("#user-name", "علي")
+    await page.click("#profile-save")
+    await page.keyboard.press("Escape")
+    check(await page.locator("#page-title").inner_text() == "الإعدادات", f"[{name}] back goes up one page")
+    await page.screenshot(path=str(HERE / "tests" / f"{name}-settings.png"))
+    await page.keyboard.press("Escape")
+    check(await page.locator("#settings").is_hidden(), f"[{name}] back closes settings")
+
+    await page.click("#new-chat")
+    check("يا علي" in await page.locator("#greeting").inner_text(), f"[{name}] greets by name")
+
+    await page.click("#brain-btn")
+    check(await page.locator("#sheet .choice").count() == 3, f"[{name}] brain sheet has 3 choices")
+    await page.locator("#sheet .choice").nth(2).click()
+    await page.wait_for_timeout(300)
+    check(await page.locator('.page[data-page="local"]').is_visible(), f"[{name}] choosing the phone brain first asks to download it")
+
+    if TINY:
+        await page.locator("#model-list .choice").first.click()
+        await page.wait_for_function("document.querySelector('#local-text').textContent.includes('جاهز')", timeout=60000)
+        check(True, f"[{name}] offline brain downloaded and loaded")
+        await page.keyboard.press("Escape")
+        await page.keyboard.press("Escape")
+        await ctx.set_offline(True)
+        await page.wait_for_timeout(300)
+        label = await page.locator("#brain-label").inner_text()
+        check("على التلفون" in label, f"[{name}] no internet: switches to the phone brain ({label})")
+        await page.fill("#input", "hello")
+        await page.click("#send")
+        await page.wait_for_function("document.querySelectorAll('.msg.bot').length >= 1 && !document.querySelector('.thinking') && document.querySelector('.send').getAttribute('aria-label') !== 'وكّف'", timeout=60000)
+        bot = page.locator(".msg.bot").last
+        check(await bot.locator(".badge").count() >= 1, f"[{name}] the answer says it came from the phone")
+        text = await bot.locator(".body").inner_text()
+        notes = await bot.locator(".note").all_inner_texts()
+        check(len(text) > 0 and not notes, f"[{name}] the phone brain wrote something ({len(text)} chars) {notes}")
+        await page.screenshot(path=str(HERE / "tests" / f"{name}-offline.png"))
+        await ctx.set_offline(False)
+    check(not errors, f"[{name}] no page errors {errors}")
+    await b.close()
+
+
+async def main():
+    server = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"],
+                              cwd=HERE / "www", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    try:
+        async with async_playwright() as p:
+            await run(p, "iphone", {"width": 428, "height": 926},
+                      "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148")
+            await run(p, "android", {"width": 412, "height": 915},
+                      "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36")
+    finally:
+        server.terminate()
+    print("FAILED:", failures if failures else "none")
+    sys.exit(1 if failures else 0)
+
+
+asyncio.run(main())

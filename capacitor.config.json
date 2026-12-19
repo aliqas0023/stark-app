@@ -1,0 +1,31 @@
+{
+  "appId": "app.stark.assistant",
+  "appName": "Stark",
+  "webDir": "www",
+  "backgroundColor": "#3B0D19",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#3B0D19",
+    "scrollEnabled": false
+  },
+  "android": {
+    "backgroundColor": "#3B0D19",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#3B0D19",
+      "showSpinner": false
+    },
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#2C0912",
+      "overlaysWebView": true
+    }
+  }
+}
