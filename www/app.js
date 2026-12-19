@@ -721,7 +721,7 @@ function fillPages() {
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
   $("#data-count").textContent = `عندك ${chats.length} محادثة محفوظة على هذا التلفون.`;
-  $("#about-version").textContent = `الإصدار ${VERSION}` + (native ? "" : " (متصفح)");
+  $("#about-version").textContent = `الإصدار ${appVersion}` + (native ? "" : " (متصفح)");
   renderModels();
 }
 
@@ -750,6 +750,44 @@ async function watchNetwork() {
   addEventListener("offline", () => set(false));
 }
 
+/* ---------- updates ---------- */
+let appVersion = VERSION;
+const platformName = () => (window.Capacitor && Capacitor.getPlatform ? Capacitor.getPlatform() : "web");
+
+async function readVersion() {
+  const app = plugin("App");
+  if (app && app.getInfo) { try { const i = await app.getInfo(); if (i && i.version) appVersion = i.version; } catch (_) {} }
+  return appVersion;
+}
+
+/** iPhone: AltStore installs straight from the link. Android: the browser downloads the APK to install. */
+function installUpdate(found) {
+  const url = platformName() === "ios" ? "altstore://install?url=" + encodeURIComponent(found.url) : found.url;
+  window.open(url, "_blank");
+}
+
+function showUpdateNote(found) {
+  const note = $("#update-note");
+  if (!note) return;
+  note.hidden = !found;
+  if (found) note.textContent = `في نسخة جديدة: ${found.version}. اضغط الزر حتى تنزّلها.`;
+  $("#check-update").textContent = found ? "نزّل النسخة الجديدة" : "تحقق من التحديثات";
+  $("#check-update").dataset.version = found ? found.version : "";
+}
+
+async function checkUpdate(byHand) {
+  if (platformName() === "web") { if (byHand) toast("التحديثات تشتغل بالتطبيق اللي على التلفون."); return; }
+  await readVersion();
+  const found = await Update.check({ current: appVersion, platform: platformName(), force: byHand });
+  showUpdateNote(found);
+  if (!found) { if (byHand) toast(`عندك آخر نسخة (${appVersion}).`); return; }
+  if (!byHand && !Update.shouldPrompt(found.version)) return;
+  openSheet(`نسخة جديدة من Stark: ${found.version}`, [
+    { icon: "download", label: platformName() === "ios" ? "نزّلها بـ AltStore" : "نزّلها ونصّبها", run: () => installUpdate(found) },
+    { icon: "close", label: "بعدين", run: () => Update.later(found.version) },
+  ]);
+}
+
 /** Gets the offline brain ready in the background when it is about to be needed, so the first answer starts at once. */
 function warmLocal() {
   if (!Local.ready() || !Local.native) return;
@@ -759,6 +797,7 @@ function warmLocal() {
 
 /* ---------- wiring ---------- */
 function wire() {
+  $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast("ما كدرت أتحقق هسه. جرّب بعدين.")); });
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });
   els.scrim.addEventListener("click", closeSide);
   $("#side-new").addEventListener("click", () => { newChat(); closeSide(); els.input.focus(); });
@@ -873,6 +912,10 @@ function boot() {
   warmLocal();
   if (wide.matches) renderSide();
   wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
+  readVersion();
+  setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
+  const app = plugin("App");
+  if (app) app.addListener("resume", () => { checkUpdate(false).catch(() => {}); });
 }
 
 boot();
