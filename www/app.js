@@ -438,15 +438,25 @@ function closeSheet() {
   if (sheetClosed) { const was = sheetClosed; sheetClosed = null; was(); }
 }
 
-/** Stark asks before reading someone's Google data, like a phone asks for the camera. */
+/** Stark asks once before reading someone's Google data, like a phone asks for the camera. */
 function askPermission({ detail }) {
   return new Promise((resolve) => {
     openSheet(t("permTitle"), [
-      { icon: "check", label: t("allowAlways"), run: () => resolve("always") },
-      { icon: "check", label: t("allowOnce"), run: () => resolve("once") },
+      { icon: "check", label: t("allow"), run: () => resolve("always") },
       { icon: "close", label: t("dontAllow"), danger: true, run: () => resolve("no") },
     ], { note: [detail, t("permNote")], onClose: () => resolve("no") });
   });
+}
+
+/** The one question for all of Google; skipped when everything is already allowed. Allowing keeps it allowed. */
+async function askGoogleAccess() {
+  const perms = settings.perms || {};
+  if (Object.keys(PERM_NAMES).every((g) => perms[g] === "always")) return true;
+  if ((await askPermission({ detail: t("permGoogle") })) !== "always") return false;
+  const all = Object.assign({}, perms);
+  Object.keys(PERM_NAMES).forEach((g) => { all[g] = "always"; });
+  saveSettings({ perms: all });
+  return true;
 }
 
 /** Anything Stark would add to someone's account is shown to them first, every time. */
@@ -938,14 +948,14 @@ function renderGoogle() {
     row.className = "row";
     row.innerHTML = `${icon(always ? "check" : "info")}<span></span><em></em>`;
     row.querySelector("span").textContent = t(PERM_NAMES[group]);
-    row.querySelector("em").textContent = always ? t("permAlways") : t("permAsk");
-    row.addEventListener("click", () => {
-      if (!always) return;
+    row.querySelector("em").textContent = always ? t("permAlways") : t("permOff");
+    row.addEventListener("click", () => {             // a tap turns that kind off, or back on
       tap();
       const next = Object.assign({}, perms);
-      delete next[group];
+      if (always) delete next[group]; else next[group] = "always";
       saveSettings({ perms: next });
       renderGoogle();
+      refreshToday(true);
     });
     list.appendChild(row);
   });
@@ -957,6 +967,7 @@ async function linkGoogle() {
     const r = await Google.link();
     if (r && r.done) {                       // Android: Google's window inside the app already finished
       toast(t("googleDone", { email: r.email || "Google" }));
+      await askGoogleAccess();             // the one question, right away, so Stark never has to stop and ask later
       renderGoogle();
       fillPages();
       refreshToday(true);
@@ -972,6 +983,7 @@ async function googleCameBack(url) {
   try {
     const email = await Google.finish(url);
     toast(t("googleDone", { email: email || "Google" }));
+    await askGoogleAccess();
   } catch (e) {
     toast(t(e && e.kind === "denied" ? "googleDenied" : "googleFailed"));
   }
@@ -981,7 +993,6 @@ async function googleCameBack(url) {
 }
 
 /* ---------- the Today summary on the welcome screen ---------- */
-let todayOnce = false;          // "allow once" for the summary: show Google parts this time only
 
 function todaySection(box, title) {
   const sec = document.createElement("section");
@@ -1049,12 +1060,7 @@ async function refreshToday(force) {
 }
 
 async function showGoogleOnToday() {
-  const answer = await askPermission({ detail: t("permToday") });
-  if (answer === "no") return;
-  if (answer === "always") saveSettings({ perms: Object.assign({}, settings.perms, { calendar: "always", tasks: "always", gmail: "always" }) });
-  todayOnce = answer === "once";
-  await refreshToday(true);
-  todayOnce = false;
+  if (await askGoogleAccess()) await refreshToday(true);
 }
 
 function gpsPosition() {
@@ -1084,7 +1090,7 @@ function setupHelpers() {
   });
   Today.setup({
     settings: () => settings, lang: () => I18n.lang, server, get: (u) => Web.get(u), gps: gpsPosition, google: Google,
-    allowed: (group) => todayOnce || (settings.perms || {})[group] === "always",
+    allowed: (group) => (settings.perms || {})[group] === "always",
   });
   $("#file-doc").setAttribute("accept", Files.ACCEPT);
 }

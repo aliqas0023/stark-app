@@ -1,10 +1,11 @@
 "use strict";
 
 /* The tools Stark's brain can use on the phone, and the permission each one needs.
-   Reading someone's Google data asks first (Allow always / Allow once / Don't allow), like a phone asks for the camera.
+   Reading someone's Google data asks once, the first time (Allow / Don't allow), like a phone asks for the camera;
+   once allowed it stays allowed until they turn it off in Settings > Google account.
    Anything that adds to their Google account is shown to them and added only if they say so, every time. */
 const Tools = (() => {
-  const GROUPS = { calendar: "permCalendar", tasks: "permTasks", gmail: "permGmail", drive: "permDrive" };
+  const GROUPS = { calendar: "permNameCalendar", tasks: "permNameTasks", gmail: "permNameGmail", drive: "permNameDrive" };
   const obj = (props, required = []) => ({ type: "object", properties: props, required });
   const S = { type: "string" };
 
@@ -54,12 +55,16 @@ const Tools = (() => {
     return names.map((name) => ({ type: "function", function: { name, description: SPECS[name][0], parameters: SPECS[name][1] } }));
   }
 
+  /** One question for all of Google; "Allow" is kept for every kind until the person turns one off in Settings. */
   async function allowed(group) {
     const perms = deps.settings().perms || {};
     if (perms[group] === "always") return true;
-    const answer = await deps.ui.ask({ group, title: deps.t("permTitle"), detail: deps.t(GROUPS[group]) });
-    if (answer === "always") deps.save({ perms: { ...perms, [group]: "always" } });
-    return answer === "always" || answer === "once";
+    const answer = await deps.ui.ask({ group: "google", title: deps.t("permTitle"), detail: deps.t("permGoogle") });
+    if (answer !== "always") return false;
+    const all = { ...perms };
+    for (const g of Object.keys(GROUPS)) all[g] = "always";
+    deps.save({ perms: all });
+    return true;
   }
   const refused = (what) => ({ error: `The user did not allow access to their ${what}. Do not try again unless they ask.` });
 

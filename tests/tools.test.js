@@ -43,32 +43,40 @@ test("searching the web needs no permission", async () => {
   assert.deepEqual(asked, []);
 });
 
-test("reading the calendar asks first; 'allow once' asks again next time", async () => {
-  const { asked, google } = setup({ answers: ["once", "once"] });
+test("the first time Google is needed, Stark asks once for all of it, and it stays allowed", async () => {
+  const { asked, settings, google } = setup({ answers: ["always"] });
   const r = await Tools.run("calendar_events", {});
   assert.deepEqual(r.events, [{ title: "Meeting" }]);
   assert.equal(r.from, "2026-12-20");
+  assert.deepEqual(settings().perms, { calendar: "always", tasks: "always", gmail: "always", drive: "always" });
   await Tools.run("calendar_events", { from_date: "2026-12-22", days: 3 });
-  assert.deepEqual(asked, ["calendar", "calendar"]);
+  await Tools.run("gmail_search", { query: "is:unread" });
+  await Tools.run("drive_search", { query: "x" });
+  await Tools.run("tasks_list", {});
+  assert.deepEqual(asked, ["google"]);
   const [, from, to] = google.calls[1];
   assert.equal(to - from, 3 * 86400e3);
 });
 
-test("'allow always' is remembered for that kind of data only", async () => {
-  const { asked, settings } = setup({ answers: ["always"] });
-  await Tools.run("gmail_search", { query: "is:unread" });
-  await Tools.run("gmail_read", { id: "m1" });
-  assert.deepEqual(asked, ["gmail"]);
-  assert.deepEqual(settings().perms, { gmail: "always" });
-  await Tools.run("drive_search", { query: "x" });
-  assert.deepEqual(asked, ["gmail", "drive"]);
+test("once allowed, nothing is asked again", async () => {
+  const { asked } = setup({ perms: { calendar: "always", tasks: "always", gmail: "always", drive: "always" } });
+  for (let i = 0; i < 3; i++) await Tools.run("gmail_read", { id: "m" + i });
+  assert.deepEqual(asked, []);
 });
 
-test("saying no means Google is not touched, and the brain is told", async () => {
-  const { google } = setup({ answers: ["no"] });
+test("one kind turned off in Settings asks again, and allowing turns it back on without touching the rest", async () => {
+  const { asked, settings } = setup({ answers: ["always"], perms: { calendar: "always", tasks: "always", gmail: "always" } });
+  await Tools.run("drive_search", { query: "x" });
+  assert.deepEqual(asked, ["google"]);
+  assert.deepEqual(settings().perms, { calendar: "always", tasks: "always", gmail: "always", drive: "always" });
+});
+
+test("saying no means Google is not touched, the brain is told, and nothing is remembered", async () => {
+  const { google, settings } = setup({ answers: ["no"] });
   const r = await Tools.run("gmail_search", { query: "x" });
   assert.match(r.error, /did not allow/);
   assert.equal(google.calls.length, 0);
+  assert.deepEqual(settings().perms, {});
 });
 
 test("adding an event is always shown to the person first, even with calendar allowed", async () => {

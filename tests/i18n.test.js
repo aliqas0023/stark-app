@@ -54,7 +54,7 @@ test("words picked at run time exist too: permissions, tool statuses, weather", 
   const Tools = require("../www/tools.js");
   const Today = require("../www/today.js");
   const keys = new Set(Object.keys(I18n.DICT.ar));
-  const needed = Object.values(Tools.GROUPS)
+  const needed = Object.values(Tools.GROUPS).concat(["permGoogle", "permTitle", "permAlways", "permOff", "allow", "dontAllow"])
     .concat(["web_search", "open_page", "make_image", "today_brief", ...Tools.GOOGLE_TOOLS, "nope"].map(Tools.statusKey))
     .concat([0, 1, 2, 3, 45, 51, 61, 71, 80, 85, 95].map((c) => "sky_" + Today.sky(c)));
   assert.deepEqual(needed.filter((k) => !keys.has(k)), []);
