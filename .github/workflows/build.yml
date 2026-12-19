@@ -146,6 +146,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GROQ_KEY: ${{ secrets.STARK_SERVER_GROQ_KEY }}
           OWNER_KEY: ${{ secrets.STARK_OWNER_KEY }}
+          GOOGLE_ID: ${{ secrets.STARK_GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.STARK_GOOGLE_CLIENT_SECRET }}
           WRANGLER_SEND_METRICS: "false"
           WRANGLER_HIDE_BANNER: "true"
         run: |
@@ -163,10 +165,24 @@ jobs:
               sub=stark-ali
             fi
             cd server
-            npx -y wrangler@4 deploy
+            # if the token may not use Workers AI, deploy without pictures rather than not at all
+            if ! npx -y wrangler@4 deploy; then
+              echo "deploy failed; trying again without the Workers AI (pictures) binding"
+              python3 - <<'PY'
+            import re
+            p = "wrangler.toml"
+            s = open(p).read()
+            open(p, "w").write(re.sub(r'\n# pictures are drawn[^\n]*\n\[ai\]\nbinding = "AI"\n', "\n", s))
+            PY
+              npx -y wrangler@4 deploy
+              echo "NOTE: pictures are off: give the Cloudflare token the Workers AI permission"
+            fi
             if [ -n "$GROQ_KEY" ]; then printf '%s' "$GROQ_KEY" | npx -y wrangler@4 secret put GROQ_API_KEY; else echo "no Groq key secret yet"; fi
             # the owner key lets only the owner's own phone make subscription codes
             if [ -n "$OWNER_KEY" ]; then printf '%s' "$OWNER_KEY" | npx -y wrangler@4 secret put OWNER_KEY; else echo "no owner key secret yet"; fi
+            # each person links their own Google account; the client secret stays on the server
+            if [ -n "$GOOGLE_ID" ]; then printf '%s' "$GOOGLE_ID" | npx -y wrangler@4 secret put GOOGLE_CLIENT_ID; else echo "no Google client id yet"; fi
+            if [ -n "$GOOGLE_SECRET" ]; then printf '%s' "$GOOGLE_SECRET" | npx -y wrangler@4 secret put GOOGLE_CLIENT_SECRET; else echo "no Google client secret yet"; fi
             echo "SERVER_URL=https://stark.$sub.workers.dev"
             sleep 5
             echo "health: $(curl -s https://stark.$sub.workers.dev/health)"

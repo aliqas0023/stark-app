@@ -81,9 +81,10 @@ test("answers are kept to a sane length", async () => {
 test("only the fields Stark uses are passed on", async () => {
   const calls = [];
   upstream(calls);
-  await worker.fetch(chat({ ...good, tools: [{ type: "function" }], n: 9, user: "someone", reasoning_effort: "none" }), env());
+  const tools = [{ type: "function", function: { name: "web_search", parameters: { type: "object", properties: {} } } }];
+  await worker.fetch(chat({ ...good, tools, n: 9, user: "someone", reasoning_effort: "none" }), env());
   const sent = JSON.parse(calls[0].init.body);
-  assert.equal(sent.tools, undefined);
+  assert.deepEqual(sent.tools, tools);
   assert.equal(sent.n, undefined);
   assert.equal(sent.user, undefined);
   assert.equal(sent.reasoning_effort, "none");
@@ -344,4 +345,136 @@ test("voice has its own daily allowance", async () => {
   assert.equal((await speak()).status, 200);
   assert.equal((await speak()).status, 429);
   assert.equal((await worker.fetch(chat(good), e)).status, 200);
+});
+
+/* ---------- tools, pictures, Google linking, location ---------- */
+
+test("a request with too many or too large tools is refused", async () => {
+  const calls = [];
+  upstream(calls);
+  const many = Array.from({ length: 30 }, (_, i) => ({ type: "function", function: { name: "t" + i } }));
+  assert.equal((await worker.fetch(chat({ ...good, tools: many }), env())).status, 400);
+  const huge = [{ type: "function", function: { name: "t", description: "x".repeat(50000) } }];
+  assert.equal((await worker.fetch(chat({ ...good, tools: huge }), env())).status, 400);
+  assert.equal(calls.length, 0);
+});
+
+function ai(calls, out = { image: "QUJD" }) {
+  return { run: async (model, input) => { calls.push({ model, input }); return out; } };
+}
+
+test("a picture is drawn on the owner's Cloudflare account", async () => {
+  const calls = [];
+  const e = await metered({ AI: ai(calls) });
+  const res = await worker.fetch(post("/v1/image", { prompt: "a calm desert at sunset" }), e);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.image, "QUJD");
+  assert.equal(calls[0].model, "@cf/black-forest-labs/flux-1-schnell");
+  assert.equal(calls[0].input.prompt, "a calm desert at sunset");
+  assert.equal(res.headers.get("X-Stark-Left"), "4");
+});
+
+test("a free phone gets 5 pictures a day", async () => {
+  const e = await metered({ AI: ai([]) });
+  const codes = [];
+  for (let i = 0; i < 6; i++) codes.push((await worker.fetch(post("/v1/image", { prompt: "a red apple " + i }), e)).status);
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 429]);
+  // pictures do not use up messages
+  upstream([]);
+  assert.equal((await worker.fetch(chat(good), e)).status, 200);
+});
+
+test("pictures that must not be drawn are refused before reaching the model", async () => {
+  const calls = [];
+  const e = await metered({ AI: ai(calls) });
+  const res = await worker.fetch(post("/v1/image", { prompt: "a nude person" }), e);
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error.code, "refused");
+  assert.equal(calls.length, 0);
+  const plan = await (await worker.fetch(get("/v1/plan"), e)).json();
+  assert.equal(plan.used, 0);
+});
+
+test("without a Workers AI binding pictures say so and use nothing up", async () => {
+  const e = await metered();
+  const res = await worker.fetch(post("/v1/image", { prompt: "a cat" }), e);
+  assert.equal(res.status, 503);
+});
+
+const google = { GOOGLE_CLIENT_ID: "cid.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "gsecret" };
+const STATE = "abcdefghijklmnop1234";
+const CHALLENGE = "a".repeat(43);
+
+test("linking Google starts at Google's own page with this server as the way back", async () => {
+  const res = await worker.fetch(new Request(`https://stark.example.workers.dev/google/start?state=${STATE}&challenge=${CHALLENGE}`), env(google));
+  assert.equal(res.status, 302);
+  const to = new URL(res.headers.get("Location"));
+  assert.equal(to.origin + to.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+  assert.equal(to.searchParams.get("client_id"), google.GOOGLE_CLIENT_ID);
+  assert.equal(to.searchParams.get("redirect_uri"), "https://stark.example.workers.dev/oauth/google");
+  assert.equal(to.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(to.searchParams.get("state"), STATE);
+  assert.equal(to.searchParams.get("access_type"), "offline");
+  assert.match(to.searchParams.get("scope"), /gmail\.readonly/);
+  assert.ok(!res.headers.get("Location").includes("gsecret"));
+});
+
+test("a bad start request or a server without Google set up is refused", async () => {
+  assert.equal((await worker.fetch(new Request(`https://x/google/start?state=short&challenge=${CHALLENGE}`), env(google))).status, 400);
+  assert.equal((await worker.fetch(new Request(`https://x/google/start?state=${STATE}&challenge=${CHALLENGE}`), env())).status, 503);
+});
+
+test("Google's answer is handed back to the app, and only the expected parts of it", async () => {
+  const res = await worker.fetch(new Request(`https://x/oauth/google?code=4/0AbC-dEf_123456&state=${STATE}&scope=x`), env(google));
+  const html = await res.text();
+  assert.equal(res.status, 200);
+  assert.match(html, /app\.stark\.assistant:\/\/google\?state=abcdefghijklmnop1234&code=4%2F0AbC-dEf_123456/);
+  const denied = await (await worker.fetch(new Request(`https://x/oauth/google?error=access_denied&state=${STATE}`), env(google))).text();
+  assert.match(denied, /error=access_denied/);
+  const evil = await (await worker.fetch(new Request(`https://x/oauth/google?code=<script>&state=${STATE}`), env(google))).text();
+  assert.ok(!evil.includes("<script>&"));
+  assert.match(evil, /error=no_code/);
+});
+
+test("the one-time code is swapped for tokens with the secret, which never leaves the server", async () => {
+  const calls = [];
+  const idToken = "x." + Buffer.from(JSON.stringify({ email: "ali@example.com" })).toString("base64url") + ".y";
+  upstream(calls, () => new Response(JSON.stringify({ access_token: "ya29.a", expires_in: 3599, refresh_token: "1//r", id_token: idToken,
+    scope: "s" }), { status: 200 }));
+  const res = await worker.fetch(post("/v1/google/token", { code: "4/0AbC-dEf_123456", verifier: "v".repeat(50) }), env(google));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body, { access_token: "ya29.a", expires_in: 3599, refresh_token: "1//r", scope: "s", email: "ali@example.com" });
+  assert.equal(calls[0].url, "https://oauth2.googleapis.com/token");
+  const form = new URLSearchParams(calls[0].init.body);
+  assert.equal(form.get("client_secret"), "gsecret");
+  assert.equal(form.get("code_verifier"), "v".repeat(50));
+  assert.equal(form.get("redirect_uri"), "https://x/oauth/google");
+  assert.ok(!JSON.stringify(body).includes("gsecret"));
+});
+
+test("an expired Google link asks the phone to link again", async () => {
+  upstream([], () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }));
+  const res = await worker.fetch(post("/v1/google/refresh", { refresh_token: "1//old-token" }), env(google));
+  assert.equal(res.status, 401);
+  assert.equal((await res.json()).error.code, "relink");
+  upstream([], () => new Response(JSON.stringify({ access_token: "ya29.b", expires_in: 3599 }), { status: 200 }));
+  const ok = await (await worker.fetch(post("/v1/google/refresh", { refresh_token: "1//good-token" }), env(google))).json();
+  assert.equal(ok.access_token, "ya29.b");
+});
+
+test("unlinking tells Google to forget the token", async () => {
+  const calls = [];
+  upstream(calls, () => new Response("", { status: 200 }));
+  const res = await worker.fetch(post("/v1/google/revoke", { token: "1//good-token" }), env(google));
+  assert.equal(res.status, 200);
+  assert.equal(calls[0].url, "https://oauth2.googleapis.com/revoke");
+});
+
+test("the phone can learn roughly where it is, for weather and news", async () => {
+  const req = new Request("https://x/v1/where", { headers: { Origin: ORIGIN } });
+  Object.defineProperty(req, "cf", { value: { country: "TR", city: "Ankara", latitude: "39.93", longitude: "32.86", timezone: "Europe/Istanbul" } });
+  const res = await worker.fetch(req, env());
+  assert.deepEqual(await res.json(), { country: "TR", city: "Ankara", region: "", lat: 39.93, lon: 32.86, tz: "Europe/Istanbul" });
 });

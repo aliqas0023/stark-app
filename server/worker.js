@@ -10,7 +10,10 @@ const GROQ = "https://api.groq.com/openai/v1";
 const CHAT_MODELS = new Set(["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
 const STT_MODELS = new Set(["whisper-large-v3-turbo", "whisper-large-v3"]);
 const TTS_MODELS = new Set(["canopylabs/orpheus-arabic-saudi", "canopylabs/orpheus-v1-english"]);
-const CHAT_FIELDS = ["model", "messages", "stream", "temperature", "top_p", "reasoning_effort", "max_completion_tokens", "stop"];
+const CHAT_FIELDS = ["model", "messages", "stream", "temperature", "top_p", "reasoning_effort", "max_completion_tokens", "stop",
+  "tools", "tool_choice", "parallel_tool_calls"];
+const MAX_TOOLS = 24;
+const MAX_TOOLS_JSON = 40000;
 const MAX_ANSWER = 4096;
 const MAX_BODY = 12 * 1024 * 1024;
 
@@ -18,6 +21,9 @@ const FREE_DAILY = 40;
 const PRO_DAILY = 200;
 const VOICE_FREE_DAILY = 60;     // voice to text and back, so voice chat cannot run up the bill unseen
 const VOICE_PRO_DAILY = 400;
+const IMAGE_FREE_DAILY = 5;      // pictures are drawn on the owner's Cloudflare account; its free share is small
+const IMAGE_PRO_DAILY = 20;
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const DAY = 86400e3;
 const IRAQ = 3 * 3600e3;         // the day turns over at midnight in Baghdad
 
@@ -56,7 +62,15 @@ function limits(env) {
   return {
     free: num(env.FREE_DAILY, FREE_DAILY), pro: num(env.PRO_DAILY, PRO_DAILY),
     voiceFree: num(env.VOICE_FREE_DAILY, VOICE_FREE_DAILY), voicePro: num(env.VOICE_PRO_DAILY, VOICE_PRO_DAILY),
+    imageFree: num(env.IMAGE_FREE_DAILY, IMAGE_FREE_DAILY), imagePro: num(env.IMAGE_PRO_DAILY, IMAGE_PRO_DAILY),
   };
+}
+
+const KINDS = ["chat", "voice", "image"];
+function capFor(kind, pro, lim) {
+  if (kind === "voice") return pro ? lim.voicePro : lim.voiceFree;
+  if (kind === "image") return pro ? lim.imagePro : lim.imageFree;
+  return pro ? lim.pro : lim.free;
 }
 
 async function sha256(text) {
@@ -70,8 +84,9 @@ export class Meter {
   constructor(state) { this.storage = state.storage; }
 
   async load(day) {
-    const s = (await this.storage.get("s")) || { day, chat: 0, voice: 0, until: 0, code: "" };
-    if (s.day !== day) { s.day = day; s.chat = 0; s.voice = 0; }
+    const s = (await this.storage.get("s")) || { day, until: 0, code: "" };
+    if (s.day !== day) { s.day = day; for (const k of KINDS) s[k] = 0; }
+    for (const k of KINDS) s[k] = s[k] || 0;
     return s;
   }
 
@@ -85,12 +100,12 @@ export class Meter {
     const q = await request.json();
     const s = await this.load(q.day);
     if (pathname === "/reserve") {
-      const pro = s.until > q.now;
-      const cap = q.kind === "voice" ? (pro ? q.lim.voicePro : q.lim.voiceFree) : (pro ? q.lim.pro : q.lim.free);
-      if (s[q.kind] >= cap) return Response.json({ ok: false, ...this.view(s, q.now, q.lim) });
+      if (!KINDS.includes(q.kind)) return Response.json({ ok: false }, { status: 400 });
+      const cap = capFor(q.kind, s.until > q.now, q.lim);
+      if (s[q.kind] >= cap) return Response.json({ ok: false, kindLimit: cap, ...this.view(s, q.now, q.lim) });
       s[q.kind] += 1;
       await this.storage.put("s", s);
-      return Response.json({ ok: true, ...this.view(s, q.now, q.lim) });
+      return Response.json({ ok: true, kindUsed: s[q.kind], kindLimit: cap, ...this.view(s, q.now, q.lim) });
     }
     if (pathname === "/refund") {
       if (s[q.kind] > 0) { s[q.kind] -= 1; await this.storage.put("s", s); }
@@ -187,6 +202,8 @@ async function chat(request, env, origin) {
   let body;
   try { body = await request.json(); } catch (_) { return reply(400, "bad request", origin); }
   if (!body || !CHAT_MODELS.has(body.model) || !Array.isArray(body.messages)) return reply(400, "bad request", origin);
+  if (body.tools !== undefined && (!Array.isArray(body.tools) || body.tools.length > MAX_TOOLS
+    || JSON.stringify(body.tools).length > MAX_TOOLS_JSON)) return reply(400, "bad request", origin);
   const clean = {};
   for (const k of CHAT_FIELDS) if (body[k] !== undefined) clean[k] = body[k];
   const asked = Number(body.max_completion_tokens || body.max_tokens || MAX_ANSWER);
@@ -221,6 +238,137 @@ async function speech(request, env, origin) {
     body: JSON.stringify({ model: body.model, voice: body.voice, input: body.input, response_format: "wav" }),
   });
   return relay(upstream, origin);
+}
+
+/* ---------- pictures, drawn on the owner's Cloudflare account (Workers AI) ---------- */
+
+// a plain first line of defence; the brain's own rules come first, and Cloudflare's model has its own limits
+const NOT_DRAWN = /\b(nude|naked|nsfw|porn|sex|sexual|erotic|gore|beheading|child\s*abuse|cp)\b/i;
+
+async function image(request, env, origin) {
+  if (!env.AI) return reply(503, "pictures are not set up yet", origin);
+  let body;
+  try { body = await request.json(); } catch (_) { return reply(400, "bad request", origin); }
+  const prompt = String((body && body.prompt) || "").trim();
+  if (prompt.length < 3 || prompt.length > 1500) return reply(400, "bad request", origin);
+  if (NOT_DRAWN.test(prompt)) return reply(400, "not drawn", origin, {}, { code: "refused" });
+  const out = await env.AI.run(IMAGE_MODEL, { prompt, steps: 4 });
+  if (!out || !out.image) return reply(502, "no picture came back", origin);
+  return json({ image: out.image, type: "image/jpeg" }, origin);
+}
+
+/* ---------- linking a Google account from the phone ----------
+   The phone opens /google/start in the system browser; Google sends the person back to /oauth/google, which hands
+   the one-time code to the app (app.stark.assistant://google). The app swaps it for tokens through /v1/google/token,
+   because that swap needs the client secret, which lives only here. Tokens pass through and are never kept. */
+
+const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
+const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
+const GOOGLE_SCOPES = [
+  "openid", "email",
+  "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/tasks",
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/drive.readonly",
+];
+const APP_LINK = "app.stark.assistant://google";
+const TOKENISH = /^[A-Za-z0-9._~\-]{16,128}$/;
+
+const back = (request) => new URL(request.url).origin + "/oauth/google";
+
+function page(title, body, status = 200) {
+  const safe = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  return new Response(`<!doctype html><html lang="ar" dir="auto"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(title)}</title>
+<body style="font-family:system-ui,sans-serif;background:#071723;color:#e8f4fa;display:grid;place-items:center;min-height:90vh;text-align:center;padding:1.5rem">
+<div>${body}</div></body></html>`, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" } });
+}
+
+function googleStart(request, env) {
+  const q = new URL(request.url).searchParams;
+  const state = q.get("state") || "", challenge = q.get("challenge") || "";
+  if (!env.GOOGLE_CLIENT_ID) return page("Stark", "<p>ربط Google غير جاهز بعد. / Google linking isn't set up yet.</p>", 503);
+  if (!TOKENISH.test(state) || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return page("Stark", "<p>Bad request</p>", 400);
+  const url = new URL(GOOGLE_AUTH);
+  url.search = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: back(request), response_type: "code", scope: GOOGLE_SCOPES.join(" "),
+    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
+    code_challenge: challenge, code_challenge_method: "S256",
+  }).toString();
+  return Response.redirect(url.toString(), 302);
+}
+
+function googleBack(request) {
+  const q = new URL(request.url).searchParams;
+  const params = new URLSearchParams();
+  const code = q.get("code") || "", state = q.get("state") || "", error = q.get("error") || "";
+  if (TOKENISH.test(state)) params.set("state", state);
+  if (code && /^[A-Za-z0-9/_.\-]{10,1024}$/.test(code)) params.set("code", code);
+  else params.set("error", /^[a-z_]{1,40}$/.test(error) ? error : "no_code");
+  const link = APP_LINK + "?" + params.toString();
+  return page("Stark", `<p style="font-size:1.1rem">ارجع إلى Stark… / Back to Stark…</p>
+<p><a href="${link}" style="color:#4fe3f0;font-size:1.1rem">افتح Stark / Open Stark</a></p>
+<script>location.replace(${JSON.stringify(link)})</script>`);
+}
+
+function emailFrom(idToken) {
+  try {
+    const part = String(idToken || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4))).email || "";
+  } catch (_) { return ""; }
+}
+
+async function googleForm(url, fields) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString() });
+}
+
+async function googleToken(request, env, origin) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return reply(503, "google linking not set up yet", origin);
+  let body;
+  try { body = await request.json(); } catch (_) { return reply(400, "bad request", origin); }
+  const code = String((body && body.code) || ""), verifier = String((body && body.verifier) || "");
+  if (!/^[A-Za-z0-9/_.\-]{10,1024}$/.test(code) || !/^[A-Za-z0-9._~\-]{43,128}$/.test(verifier)) return reply(400, "bad request", origin);
+  const r = await googleForm(GOOGLE_TOKEN, { code, code_verifier: verifier, client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: back(request), grant_type: "authorization_code" });
+  if (!r.ok) return reply(400, "google refused", origin, {}, { code: "google_refused" });
+  const d = await r.json();
+  return json({ access_token: d.access_token, expires_in: d.expires_in, refresh_token: d.refresh_token || "",
+    scope: d.scope || "", email: emailFrom(d.id_token) }, origin);
+}
+
+async function googleRefresh(request, env, origin) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return reply(503, "google linking not set up yet", origin);
+  let body;
+  try { body = await request.json(); } catch (_) { return reply(400, "bad request", origin); }
+  const token = String((body && body.refresh_token) || "");
+  if (token.length < 10 || token.length > 2048) return reply(400, "bad request", origin);
+  const r = await googleForm(GOOGLE_TOKEN, { refresh_token: token, client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET, grant_type: "refresh_token" });
+  if (r.status === 400 || r.status === 401) return reply(401, "link again", origin, {}, { code: "relink" });
+  if (!r.ok) return reply(502, "google is not answering", origin);
+  const d = await r.json();
+  return json({ access_token: d.access_token, expires_in: d.expires_in, scope: d.scope || "" }, origin);
+}
+
+async function googleRevoke(request, env, origin) {
+  let body;
+  try { body = await request.json(); } catch (_) { return reply(400, "bad request", origin); }
+  const token = String((body && body.token) || "");
+  if (token.length < 10 || token.length > 2048) return reply(400, "bad request", origin);
+  await googleForm(GOOGLE_REVOKE, { token }).catch(() => null);
+  return json({ ok: true }, origin);
+}
+
+/** Roughly where the phone is, from its network (Cloudflare knows this for every request): for weather and news. */
+function where(request, origin) {
+  const cf = request.cf || {};
+  const n = (v) => (v === undefined || v === null || v === "" || isNaN(Number(v)) ? null : Number(v));
+  return json({ country: cf.country || "", city: cf.city || "", region: cf.region || "",
+    lat: n(cf.latitude), lon: n(cf.longitude), tz: cf.timezone || "" }, origin);
 }
 
 const ROUTES = { "/v1/chat/completions": chat, "/v1/audio/transcriptions": transcribe, "/v1/audio/speech": speech };
@@ -261,6 +409,14 @@ async function makeCodes(request, env, origin, now) {
   return json(await call(env.CODES, "codes", "/make", { count, days, now }), origin);
 }
 
+// addresses opened in the phone's browser while linking Google (no app origin, no phone id)
+const BROWSER_PAGES = { "/google/start": googleStart, "/oauth/google": googleBack };
+// what the app asks for; METERED ones count against the phone's day
+const APP_GET = new Set(["/v1/plan", "/v1/where"]);
+const APP_POST = new Set(["/v1/chat/completions", "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/image", "/v1/redeem",
+  "/v1/owner/codes", "/v1/google/token", "/v1/google/refresh", "/v1/google/revoke"]);
+const METERED = { "/v1/chat/completions": "chat", "/v1/audio/transcriptions": "voice", "/v1/audio/speech": "voice", "/v1/image": "image" };
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
@@ -268,11 +424,14 @@ export default {
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (pathname === "/health") return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
+    if (BROWSER_PAGES[pathname]) {
+      if (request.method !== "GET") return reply(405, "method not allowed", origin);
+      return BROWSER_PAGES[pathname](request, env);
+    }
 
-    const known = ROUTES[pathname] || pathname === "/v1/plan" || pathname === "/v1/redeem" || pathname === "/v1/owner/codes";
-    if (!known) return reply(404, "not found", origin);
-    const wantGet = pathname === "/v1/plan";
-    if (request.method !== (wantGet ? "GET" : "POST")) return reply(405, "method not allowed", origin);
+    const isGet = APP_GET.has(pathname), isPost = APP_POST.has(pathname);
+    if (!isGet && !isPost) return reply(404, "not found", origin);
+    if (request.method !== (isGet ? "GET" : "POST")) return reply(405, "method not allowed", origin);
     // browsers always send Origin on these requests; a page from another site is turned away
     if (origin && !ORIGINS.has(origin)) return reply(403, "not allowed", origin);
     const now = Date.now();
@@ -280,6 +439,7 @@ export default {
     if (pathname === "/v1/owner/codes") {
       try { return await makeCodes(request, env, origin, now); } catch (_) { return reply(502, "try again", origin); }
     }
+    if (pathname === "/v1/where") return where(request, origin);
 
     const device = request.headers.get("X-Stark-Device") || "";
     if (!DEVICE.test(device)) return reply(401, "missing phone id", origin);
@@ -288,41 +448,44 @@ export default {
     if (pathname === "/v1/plan") {
       try { return json(await planFor(env, device, now), origin); } catch (_) { return reply(502, "try again", origin); }
     }
-    if (pathname === "/v1/redeem") {
-      if (!(await allowed(env, device, ip, true))) return reply(429, "slow down", origin, { "Retry-After": "20" });
-      try { return await redeem(request, env, origin, device, now); } catch (_) { return reply(502, "try again", origin); }
-    }
-
-    if (!env.GROQ_API_KEY) return reply(503, "the server has no key yet", origin);
     if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY) return reply(413, "too big", origin);
 
-    const voice = pathname !== "/v1/chat/completions";
-    if (!(await allowed(env, device, ip, voice))) {
+    const kind = METERED[pathname];
+    if (!(await allowed(env, device, ip, kind !== "chat"))) {
       return reply(429, "slow down", origin, { "Retry-After": "20" });
     }
+    if (!kind) {
+      const handlers = { "/v1/redeem": () => redeem(request, env, origin, device, now),
+        "/v1/google/token": () => googleToken(request, env, origin), "/v1/google/refresh": () => googleRefresh(request, env, origin),
+        "/v1/google/revoke": () => googleRevoke(request, env, origin) };
+      try { return await handlers[pathname](); } catch (_) { return reply(502, "try again", origin); }
+    }
 
-    // the day's allowance: taken before asking Groq, given back if Groq does not answer
-    const kind = voice ? "voice" : "chat";
+    if (kind !== "image" && !env.GROQ_API_KEY) return reply(503, "the server has no key yet", origin);
+
+    // the day's allowance: taken before the work, given back if it does not come through
     const lim = limits(env);
     let meter = null;
     if (env.METER) {
       meter = await call(env.METER, device, "/reserve", { kind, day: today(now), now, lim });
       if (!meter.ok) {
         return reply(429, "daily limit reached", origin, { "X-Stark-Plan": meter.plan, "X-Stark-Left": "0" },
-          { code: "daily_limit", plan: meter.plan, limit: meter.limit });
+          { code: "daily_limit", kind, plan: meter.plan, limit: kind === "chat" ? meter.limit : meter.kindLimit });
       }
     }
     let res;
     try {
-      res = await ROUTES[pathname](request, env, origin);
+      res = kind === "image" ? await image(request, env, origin) : await ROUTES[pathname](request, env, origin);
     } catch (_) {
       res = reply(502, "the brain is not answering right now", origin);
     }
     if (meter) {
       if (!res.ok) await call(env.METER, device, "/refund", { kind, day: today(now), now, lim }).catch(() => {});
-      else if (!voice) {
+      else if (kind === "chat") {
         res.headers.set("X-Stark-Plan", meter.plan);
         res.headers.set("X-Stark-Left", String(Math.max(0, meter.limit - meter.used)));
+      } else if (kind === "image") {
+        res.headers.set("X-Stark-Left", String(Math.max(0, meter.kindLimit - meter.kindUsed)));
       }
     }
     return res;
