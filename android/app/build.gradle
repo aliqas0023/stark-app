@@ -32,6 +32,12 @@ android {
             storeType "pkcs12"
         }
     }
+    // the offline brain picks its fastest CPU code at start-up from the unpacked native libraries
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     buildTypes {
         release {
             signingConfig signingConfigs.stark

@@ -1,7 +1,9 @@
 "use strict";
 
-/* The brain that lives on the phone: a small open model run by llama.cpp (wllama, MIT) inside the app.
-   In the app the model file is downloaded once into the app's own storage; in a browser it is cached by wllama. */
+/* The brain that lives on the phone: a small open model run by llama.cpp.
+   In the app it runs natively (StarkLlama plugin: the GPU on iPhone, every fast core on Android) and the model file is
+   downloaded once into the app's own storage. If the native brain cannot start, llama.cpp runs inside the page
+   instead (wllama, MIT); in a browser that is the only way and wllama keeps its own copy of the model. */
 const Local = (() => {
   const MODELS = [
     {
@@ -20,24 +22,33 @@ const Local = (() => {
   const KEY = "stark.local";
   const N_CTX = 4096;
   const MAX_CHARS = 6000;
+  const MAX_TOKENS = 900;
+  const ENGINE_VERSION = 1;   // a new native engine gets another chance after earlier failures
+  const SAMPLING = { temp: 0.7, topP: 0.8, topK: 20, repeat: 1.1 };
 
   const cap = window.Capacitor;
   const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const FS = native ? cap.Plugins.Filesystem : null;
+  const NB = native && cap.isPluginAvailable && cap.isPluginAvailable("StarkLlama") ? cap.Plugins.StarkLlama : null;
 
   let engine = null;      // Wllama instance
+  let engineFactory = null;
+  let kind = null;        // "native" or "web" once a model is loaded
+  let nativeOff = false;  // the native brain failed in this run
   let loadedId = null;
   let loading = null;     // promise while a model is loading
   let downloading = null; // {id, abort}
 
   const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const save = (v) => localStorage.setItem(KEY, JSON.stringify(v));
+  const patch = (v) => save(Object.assign(saved(), v));
   const model = (id) => MODELS.find((m) => m.id === id) || null;
   const installedId = () => saved().installed || null;
   const ready = () => !!installedId();
 
   async function makeEngine() {
     if (engine) return engine;
+    if (engineFactory) { engine = await engineFactory(); return engine; }
     const { Wllama } = await import("./vendor/wllama/index.js");
     engine = new Wllama({ default: new URL("vendor/wllama/wllama.wasm", location.href).href }, { allowOffline: true });
     return engine;
@@ -45,7 +56,32 @@ const Local = (() => {
 
   async function unload() {
     if (engine && loadedId) { try { await engine.exit(); } catch (_) {} engine = null; }
+    if (NB && kind === "native") { try { await NB.unload(); } catch (_) {} }
     loadedId = null;
+    kind = null;
+  }
+
+  /** The native brain is tried unless it already failed in this run, or twice on this phone. */
+  function nativeAllowed() {
+    if (!NB || nativeOff) return false;
+    const s = saved();
+    return !(s.engine === ENGINE_VERSION && (s.nativeFails || 0) >= 2);
+  }
+
+  async function loadNative(m) {
+    const { uri } = await FS.getUri({ path: "models/" + m.file, directory: "DATA" });
+    const path = decodeURIComponent(uri.replace(/^file:\/\//, ""));
+    try {
+      const info = await NB.load({ path, nCtx: N_CTX });
+      patch({ nativeFails: 0, engine: ENGINE_VERSION, backend: (info && info.backend) || "" });
+      return true;
+    } catch (e) {
+      nativeOff = true;
+      const s = saved();
+      const fails = s.engine === ENGINE_VERSION ? (s.nativeFails || 0) + 1 : 1;
+      patch({ nativeFails: fails, engine: ENGINE_VERSION, nativeError: String((e && e.message) || e).slice(0, 200) });
+      return false;
+    }
   }
 
   /** Downloads a model once. onProgress(0..1). */
@@ -104,6 +140,11 @@ const Local = (() => {
     loading = (async () => {
       await unload();
       const m = model(id);
+      if (nativeAllowed() && await loadNative(m)) {
+        kind = "native";
+        loadedId = id;
+        return;
+      }
       const e = await makeEngine();
       const progressCallback = ({ loaded, total }) => onProgress && total && onProgress(loaded / total);
       if (native) {
@@ -112,6 +153,7 @@ const Local = (() => {
       } else {
         await e.loadModelFromUrl(m.url, { n_ctx: N_CTX, progressCallback });
       }
+      kind = "web";
       loadedId = id;
     })();
     try { await loading; } finally { loading = null; }
@@ -169,6 +211,74 @@ const Local = (() => {
     };
   }
 
+  /** Qwen's chat form, ending with an empty think block so the model answers straight away. */
+  function chatml(messages) {
+    let s = "";
+    for (const m of messages) s += "<|im_start|>" + m.role + "\n" + m.content + "<|im_end|>\n";
+    return s + "<|im_start|>assistant\n<think>\n\n</think>\n\n";
+  }
+
+  /** Drops the oldest half of the conversation (the system message and the newest message stay). */
+  function shorter(messages) {
+    const head = messages[0] && messages[0].role === "system" ? [messages[0]] : [];
+    const rest = messages.slice(head.length);
+    if (rest.length <= 1) return null;
+    return head.concat(rest.slice(Math.ceil(rest.length / 2)));
+  }
+
+  /** Runs one native answer, yielding text pieces as they arrive; returns the plugin's result. */
+  async function* nativeRun(prompt, signal) {
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const queue = [];
+    let wake = null, finished = null;
+    const poke = () => { if (wake) { const w = wake; wake = null; w(); } };
+    const handle = await NB.addListener("text", (d) => { if (d && d.id === id) { queue.push(d.text); poke(); } });
+    const onAbort = () => { NB.stop().catch(() => {}); };
+    if (signal) signal.addEventListener("abort", onAbort);
+    NB.generate({ id, prompt, maxTokens: MAX_TOKENS, ...SAMPLING })
+      .then((r) => { finished = { r: r || {} }; poke(); }, (e) => { finished = { e }; poke(); });
+    try {
+      for (;;) {
+        if (queue.length) { yield queue.shift(); continue; }
+        if (finished) break;
+        await new Promise((res) => { wake = res; });
+      }
+    } finally {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      try { await handle.remove(); } catch (_) {}
+    }
+    if (finished.e) throw finished.e;
+    return finished.r;
+  }
+
+  async function* answerNative(messages, signal) {
+    let msgs = fit(messages);
+    const clean = thinkFilter();
+    for (let tries = 0; ; tries++) {
+      const run = nativeRun(chatml(msgs), signal);
+      let step, r;
+      try {
+        while (!(step = await run.next()).done) {
+          const piece = clean(step.value);
+          if (piece) yield { type: "text", text: piece };
+        }
+        r = step.value;
+      } catch (e) {
+        yield { type: "error", message: "العقل اللي على التلفون وكف: " + ((e && e.message) || e) };
+        return;
+      }
+      if (r.code === -2 && tries < 4 && (msgs = shorter(msgs))) continue;
+      if (r.code) {
+        yield { type: "error", message: "العقل اللي على التلفون ما كدر يجاوب (" + r.code + ")." };
+        return;
+      }
+      const rest = clean("", true);
+      if (rest) yield { type: "text", text: rest };
+      if (r.tokens >= MAX_TOKENS) yield { type: "truncated" };
+      return;
+    }
+  }
+
   /** Same events as Brain.answer: source, text, truncated, done or error. */
   async function* answer({ messages, signal, onLoad }) {
     if (!ready()) {
@@ -182,6 +292,15 @@ const Local = (() => {
       return;
     }
     yield { type: "source", provider: "local", model: loadedId };
+    if (kind === "native") {
+      let failed = false;
+      for await (const ev of answerNative(messages, signal)) {
+        if (ev.type === "error") failed = true;
+        yield ev;
+      }
+      if (!failed) yield { type: "done", provider: "local", model: loadedId };
+      return;
+    }
     const clean = thinkFilter();
     let stream;
     try {
@@ -205,7 +324,10 @@ const Local = (() => {
     yield { type: "done", provider: "local", model: loadedId };
   }
 
-  return { MODELS, model, native, installedId, ready, download, remove, answer, ensureLoaded, fit, thinkFilter,
-    isDownloading: () => !!downloading };
+  return { MODELS, model, native, installedId, ready, download, remove, answer, ensureLoaded, fit, thinkFilter, chatml,
+    isDownloading: () => !!downloading,
+    engineKind: () => kind,
+    backend: () => (kind === "native" ? saved().backend || "" : kind === "web" ? "web" : ""),
+    _useEngineFactory: (fn) => { engineFactory = fn; engine = null; } };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Local;

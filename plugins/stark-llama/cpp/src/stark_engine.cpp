@@ -2,8 +2,13 @@
 #include "stark_engine.h"
 #include "stark_utf8.h"
 
+#if __has_include(<llama/llama.h>)      // iPhone: llama.xcframework
+#include <llama/llama.h>
+#include <llama/ggml-backend.h>
+#else                                    // Android and desktop tests: llama.cpp sources
 #include "llama.h"
 #include "ggml-backend.h"
+#endif
 
 #include <algorithm>
 #include <atomic>

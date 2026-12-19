@@ -1,0 +1,5 @@
+# built or fetched in CI
+ios/llama.xcframework/
+vendor/
+android/.cxx/
+android/build/

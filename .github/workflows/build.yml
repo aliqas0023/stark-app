@@ -2,7 +2,7 @@ name: Build Stark
 
 on:
   push:
-    branches: [main]
+    branches: [main, "work/**"]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,7 @@ concurrency:
 
 env:
   VERSION_CODE: ${{ github.run_number }}
+  LLAMA_TAG: b13501   # llama.cpp release used by the offline brain on both systems
 
 jobs:
   android:
@@ -28,6 +29,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Get llama.cpp
+        run: git clone --quiet --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp plugins/stark-llama/vendor/llama.cpp
       - name: Build the Android app
         shell: bash
         env:
@@ -64,13 +67,34 @@ jobs:
           status: ${{ job.status }}
 
   ios:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - name: Reuse llama.cpp for iPhone
+        id: xcfw
+        uses: actions/cache@v4
+        with:
+          path: plugins/stark-llama/ios/llama.xcframework
+          key: llama-xcframework-${{ env.LLAMA_TAG }}-xcode27-v1
+      - name: Build llama.cpp for iPhone (Metal)
+        if: steps.xcfw.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci
+          (
+            set -e
+            git clone --quiet --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
+            cd /tmp/llama.cpp
+            ./build-xcframework.sh ios-device
+            rm -rf "$GITHUB_WORKSPACE/plugins/stark-llama/ios/llama.xcframework"
+            cp -R build-apple/llama.xcframework "$GITHUB_WORKSPACE/plugins/stark-llama/ios/"
+            ls "$GITHUB_WORKSPACE/plugins/stark-llama/ios/llama.xcframework"
+          ) 2>&1 | tee ci/ios-llama.log | tail -60
       - name: Build the iPhone app (unsigned, for AltStore)
         shell: bash
         run: |
@@ -89,6 +113,7 @@ jobs:
               MARKETING_VERSION="1.0.$VERSION_CODE" CURRENT_PROJECT_VERSION="$VERSION_CODE" build
             rm -rf Payload && mkdir Payload
             cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+            ls Payload/App.app/Frameworks || true
             zip -qry ../../Stark-iphone.ipa Payload
           ) 2>&1 | tee ci/ios.log
       - uses: actions/upload-artifact@v4
@@ -104,7 +129,7 @@ jobs:
 
   release:
     needs: [android, ios]
-    if: ${{ !cancelled() && (needs.android.result == 'success' || needs.ios.result == 'success') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.android.result == 'success' || needs.ios.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

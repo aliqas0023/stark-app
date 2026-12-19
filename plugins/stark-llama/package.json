@@ -1,0 +1,15 @@
+{
+  "name": "stark-llama",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stark's offline brain: llama.cpp running natively (Metal on iPhone, all CPU cores on Android).",
+  "license": "MIT",
+  "files": ["Package.swift", "cpp/include", "cpp/src", "ios/Sources", "android/src/main", "android/build.gradle"],
+  "capacitor": {
+    "ios": { "src": "ios" },
+    "android": { "src": "android" }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=9.0.0"
+  }
+}

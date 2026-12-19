@@ -12,7 +12,7 @@ runs:
       run: |
         set +e
         dir=$(mktemp -d)
-        cp ci/${{ inputs.name }}.log "$dir/build.log" 2>/dev/null || echo "(no log)" > "$dir/build.log"
+        cat ci/${{ inputs.name }}*.log > "$dir/build.log" 2>/dev/null || echo "(no log)" > "$dir/build.log"
         printf 'status: %s\nrun: %s\ncommit: %s\n' "${{ inputs.status }}" "${{ github.run_number }}" "${{ github.sha }}" > "$dir/status.txt"
         cd "$dir"
         git init -q -b logs
