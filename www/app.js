@@ -157,13 +157,40 @@ function addBot(text, via) {
   els.log.appendChild(row);
   let current = text || "";
   let frame = 0;
+  // smooth writing: the answer appears word by word at an even pace, new words fading in (see reveal.js)
+  const pace = { shown: current.length, carry: 0, cps: 0 };
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let marks = [], lastT = 0, finishing = null;
+  const draw = (t) => {
+    renderMarkdown(body, Reveal.closeOpen(current.slice(0, pace.shown)));
+    if (!calm) {
+      const len = body.textContent.length;
+      if (!marks.length || marks[marks.length - 1].len !== len) marks.push({ len, t });
+      marks = marks.filter((m, i) => i === marks.length - 1 || t - m.t < Reveal.FADE_MS * 2);
+      Reveal.fadeTail(body, marks, t);
+    }
+    scrollDown();
+  };
+  const tick = (t) => {
+    frame = 0;
+    const dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 1 / 60;
+    lastT = t;
+    const before = pace.shown;
+    Reveal.advance(pace, current, dt, !!finishing);
+    const fading = !calm && marks.length && t - marks[marks.length - 1].t < Reveal.FADE_MS;
+    if (pace.shown !== before || fading) draw(t);
+    if (pace.shown < current.length || fading) { frame = requestAnimationFrame(tick); return; }
+    lastT = 0;
+    if (finishing) { const done = finishing; finishing = null; done(); }
+  };
+  const wake = () => { if (!frame) frame = requestAnimationFrame(tick); };
   const view = {
     get text() { return current; },
     thinking() { body.innerHTML = '<span class="thinking"><i></i><i></i><i></i></span>'; },
     set(t) {
       current = t;
-      if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; if (current) renderMarkdown(body, current); scrollDown(); });
+      if (pace.shown > current.length) pace.shown = current.length;
+      wake();
     },
     badge(textLabel) {
       const b = document.createElement("span");
@@ -178,7 +205,10 @@ function addBot(text, via) {
       notes.appendChild(p);
     },
     finish(isLast) {
+      if (pace.shown < current.length && !calm) { finishing = () => view.finish(isLast); wake(); return; }
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      pace.shown = current.length;
+      marks = [];
       if (current) renderMarkdown(body, current); else body.innerHTML = "";
       acts.innerHTML = "";
       if (!current.trim()) return;

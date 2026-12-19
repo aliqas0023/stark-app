@@ -56,10 +56,27 @@ async def run(p, name, viewport, ua):
     await page.wait_for_timeout(400)
     check(not await page.locator("#setup-card").is_visible(), f"[{name}] linked")
 
+    # watch how the answer is drawn: it should grow over several frames with new words fading in
+    await page.evaluate("""() => {
+      window.__seen = { lengths: [], fresh: false };
+      new MutationObserver(() => {
+        const b = document.querySelector('.msg.bot .body');
+        if (!b) return;
+        if (b.querySelector('.fresh')) window.__seen.fresh = true;
+        const n = b.textContent.length;
+        if (window.__seen.lengths.at(-1) !== n) window.__seen.lengths.push(n);
+      }).observe(document.getElementById('log'), { subtree: true, childList: true, characterData: true });
+    }""")
     await page.fill("#input", "هلو")
     await page.click("#send")
     await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 3", timeout=6000)
-    check("هلا بيك" in await page.locator(".msg.bot .body").inner_text(), f"[{name}] online answer")
+    answer = await page.locator(".msg.bot .body").inner_text()
+    check(answer.strip() == "هلا بيك. شلون أكدر أساعدك؟", f"[{name}] online answer, complete")
+    seen_draw = await page.evaluate("window.__seen")
+    steps = [n for n in seen_draw["lengths"] if 0 < n < len("هلا بيك. شلون أكدر أساعدك؟")]
+    check(len(steps) >= 2, f"[{name}] the answer is written smoothly, word by word {seen_draw['lengths']}")
+    check(seen_draw["fresh"], f"[{name}] new words fade in")
+    check(await page.locator(".msg.bot .body .fresh").count() == 0, f"[{name}] nothing is left half-faded")
     check(seen and seen[0]["model"] == "qwen/qwen3.8-27b", f"[{name}] Groq used")
     await page.screenshot(path=str(HERE / "tests" / f"{name}-chat.png"))
 
