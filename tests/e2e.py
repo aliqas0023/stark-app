@@ -40,6 +40,9 @@ async def run(p, name, viewport, ua):
     server_seen = []
 
     async def server(route):
+        if not route.request.url.endswith("/v1/chat/completions"):
+            await route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}, body="{}")
+            return
         server_seen.append({"device": route.request.headers.get("x-stark-device"), "auth": route.request.headers.get("authorization")})
         await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*"},
                             body=sse("أهلين من السيرفر."))

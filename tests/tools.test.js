@@ -1,0 +1,112 @@
+// The tools the brain may use, and the permission each needs.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Tools = require("../www/tools.js");
+
+function fakeGoogle(linked = true) {
+  const calls = [];
+  const g = { calls, linked: () => linked };
+  for (const n of ["events", "addEvent", "tasks", "addTask", "mailSearch", "mailRead", "driveSearch", "driveRead"]) {
+    g[n] = async (...a) => { calls.push([n, ...a]); return n === "events" ? [{ title: "Meeting" }] : { ok: n }; };
+  }
+  return g;
+}
+function setup({ answers = [], confirm = true, perms = {}, google = fakeGoogle(), device = "dev-1234567890abcdef", fetch } = {}) {
+  let settings = { perms };
+  const asked = [], confirmed = [], shown = [];
+  Tools.setup({
+    settings: () => settings, save: (p) => { settings = { ...settings, ...p }; },
+    server: () => "https://s/v1", device: () => device, google,
+    web: { search: async (q) => ({ results: [{ title: q }] }), openPage: async (u) => ({ url: u }) },
+    today: { brief: async () => ({ weather: "sunny" }) },
+    fetch: fetch || (async () => new Response("{}", { status: 500 })),
+    ui: { ask: async (q) => { asked.push(q.group); return answers.shift() || "no"; },
+      confirm: async (q) => { confirmed.push(q); return confirm; }, showImage: (b64) => shown.push(b64) },
+    t: (k) => k, now: () => new Date(2026, 11, 20, 9, 0),
+  });
+  return { asked, confirmed, shown, settings: () => settings, google };
+}
+const names = () => Tools.specs().map((s) => s.function.name);
+
+test("Google tools are offered only when Google is linked; pictures only with Stark's server", () => {
+  setup({ google: fakeGoogle(false) });
+  assert.deepEqual(names(), ["web_search", "open_page", "today_brief", "make_image"]);
+  setup();
+  assert.ok(names().includes("gmail_search") && names().includes("calendar_add_event"));
+  setup({ device: "" });
+  assert.ok(!names().includes("make_image"));
+});
+
+test("searching the web needs no permission", async () => {
+  const { asked } = setup();
+  assert.deepEqual(await Tools.run("web_search", { query: "gold" }), { results: [{ title: "gold" }] });
+  assert.deepEqual(asked, []);
+});
+
+test("reading the calendar asks first; 'allow once' asks again next time", async () => {
+  const { asked, google } = setup({ answers: ["once", "once"] });
+  const r = await Tools.run("calendar_events", {});
+  assert.deepEqual(r.events, [{ title: "Meeting" }]);
+  assert.equal(r.from, "2026-12-20");
+  await Tools.run("calendar_events", { from_date: "2026-12-22", days: 3 });
+  assert.deepEqual(asked, ["calendar", "calendar"]);
+  const [, from, to] = google.calls[1];
+  assert.equal(to - from, 3 * 86400e3);
+});
+
+test("'allow always' is remembered for that kind of data only", async () => {
+  const { asked, settings } = setup({ answers: ["always"] });
+  await Tools.run("gmail_search", { query: "is:unread" });
+  await Tools.run("gmail_read", { id: "m1" });
+  assert.deepEqual(asked, ["gmail"]);
+  assert.deepEqual(settings().perms, { gmail: "always" });
+  await Tools.run("drive_search", { query: "x" });
+  assert.deepEqual(asked, ["gmail", "drive"]);
+});
+
+test("saying no means Google is not touched, and the brain is told", async () => {
+  const { google } = setup({ answers: ["no"] });
+  const r = await Tools.run("gmail_search", { query: "x" });
+  assert.match(r.error, /did not allow/);
+  assert.equal(google.calls.length, 0);
+});
+
+test("adding an event is always shown to the person first, even with calendar allowed", async () => {
+  const { confirmed, google } = setup({ perms: { calendar: "always" }, confirm: false });
+  const r = await Tools.run("calendar_add_event", { title: "Dentist", start: "2026-12-22T15:00" });
+  assert.match(r.error, /chose not to add/);
+  assert.equal(google.calls.length, 0);
+  assert.deepEqual(confirmed[0].lines, ["Dentist", "2026-12-22 15:00"]);
+  setup({ perms: { calendar: "always" }, confirm: true });
+  const ok = await Tools.run("calendar_add_event", { title: "Dentist", start: "2026-12-22T15:00" });
+  assert.ok(ok.added);
+});
+
+test("adding a task is shown first too", async () => {
+  const { confirmed, google } = setup({ perms: { tasks: "always" }, confirm: true });
+  await Tools.run("tasks_add", { title: "Buy bread", due: "2026-12-21" });
+  assert.deepEqual(confirmed[0].lines, ["Buy bread", "2026-12-21"]);
+  assert.equal(google.calls[0][0], "addTask");
+});
+
+test("an expired Google link becomes a plain instruction for the brain", async () => {
+  const google = fakeGoogle();
+  google.tasks = async () => { const e = new Error("relink"); e.kind = "relink"; throw e; };
+  setup({ google, perms: { tasks: "always" } });
+  assert.match((await Tools.run("tasks_list", {})).error, /link Google again/);
+});
+
+test("a picture is drawn by Stark's server and shown in the chat", async () => {
+  const sent = [];
+  const { shown } = setup({ fetch: async (u, o) => { sent.push({ u, o }); return new Response(JSON.stringify({ image: "QUJD" }), { status: 200 }); } });
+  const r = await Tools.run("make_image", { prompt: "a red apple on a table" });
+  assert.equal(r.ok, true);
+  assert.deepEqual(shown, ["QUJD"]);
+  assert.equal(sent[0].u, "https://s/v1/image");
+  assert.equal(sent[0].o.headers["X-Stark-Device"], "dev-1234567890abcdef");
+});
+
+test("when today's pictures are used up, the brain is told to say so", async () => {
+  setup({ fetch: async () => new Response(JSON.stringify({ error: { code: "daily_limit", limit: 5 } }), { status: 429 }) });
+  assert.match((await Tools.run("make_image", { prompt: "x y z" })).error, /\(5\) are used up/);
+});

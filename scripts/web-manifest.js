@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const WWW = path.join(__dirname, "..", "www");
 const OUT = "release.json";
 // Bump when a web update needs native code that older installs do not have.
-const NATIVE_API = 1;
+const NATIVE_API = 2;   // 2: Google linking needs the browser plugin and the app link back
 
 function walk(dir, base = "") {
   const out = [];

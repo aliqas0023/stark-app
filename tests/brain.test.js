@@ -117,7 +117,7 @@ test("history keeps the newest messages within the budget and pictures only on t
   const api = Brain.toApi({}, history, new Date());
   assert.equal(api[0].role, "system");
   const total = api.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 1500), 0);
-  assert.ok(total <= 12000 + 600);
+  assert.ok(total <= 16000 + 600);   // room for an attached file and a few follow-ups
   assert.ok(api.length < history.length);
   const last = api.at(-1);
   assert.equal(last.content[1].image_url.url, "data:image/jpeg;base64,AAAA");
@@ -270,4 +270,25 @@ test("the phone can ask the server for its plan", async () => {
   });
   assert.equal(p.used, 5);
   assert.equal(await Brain.getPlan({ ...viaServer, deviceId: "" }, async () => { throw new Error("should not ask"); }), null);
+});
+
+/* ---------- files and tools in what the brain receives ---------- */
+
+test("an attached file rides along with the message it came with", () => {
+  const history = [{ role: "user", content: "لخّصه", files: [{ name: "r.pdf", block: "[Attached file: r.pdf (PDF, 2 pages)]\n<<<\nنص\n>>>" }] }];
+  const api = Brain.toApi(Brain.DEFAULTS, history, new Date(2026, 11, 19, 9, 0));
+  assert.equal(api.at(-1).content, "لخّصه\n\n[Attached file: r.pdf (PDF, 2 pages)]\n<<<\nنص\n>>>");
+});
+
+test("a file sent without any words still reaches the brain", () => {
+  const api = Brain.toApi(Brain.DEFAULTS, [{ role: "user", content: "", files: [{ name: "a.txt", block: "BLOCK" }] }], new Date());
+  assert.equal(api.at(-1).content, "BLOCK");
+});
+
+test("the brain is told how to use tools only when it has them", () => {
+  const without = Brain.toApi(Brain.DEFAULTS, [{ role: "user", content: "هلو" }], new Date());
+  const withTools = Brain.toApi(Brain.DEFAULTS, [{ role: "user", content: "هلو" }], new Date(), { tools: true });
+  assert.doesNotMatch(without[0].content, /web_search/);
+  assert.match(withTools[0].content, /web_search/);
+  assert.match(withTools[0].content, /never invent/i);
 });

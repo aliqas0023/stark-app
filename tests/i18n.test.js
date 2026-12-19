@@ -32,7 +32,7 @@ test("every word the page and the code ask for is in the dictionary", () => {
   const html = read("index.html");
   const used = new Set();
   for (const m of html.matchAll(/data-i18n(?:-ph|-aria|-title)?="([^"]+)"/g)) used.add(m[1]);
-  for (const f of ["app.js", "brain.js", "voice.js", "local.js"]) {
+  for (const f of ["app.js", "brain.js", "voice.js", "local.js", "tools.js"]) {
     for (const m of read(f).matchAll(/\bt\("([A-Za-z0-9]+)"/g)) used.add(m[1]);
   }
   const missing = [...used].filter((k) => !keys.has(k));
@@ -48,4 +48,14 @@ test("no Arabic words are left written straight into the page or the app's messa
     .replace(/<b>العربية<\/b>/g, "");               // a language is always shown by its own name
   const leftovers = [...html.matchAll(/>([^<>]*[\u0600-\u06FF][^<>]*)</g)].map((m) => m[1].trim());
   assert.deepEqual(leftovers, []);
+});
+
+test("words picked at run time exist too: permissions, tool statuses, weather", () => {
+  const Tools = require("../www/tools.js");
+  const Today = require("../www/today.js");
+  const keys = new Set(Object.keys(I18n.DICT.ar));
+  const needed = Object.values(Tools.GROUPS)
+    .concat(["web_search", "open_page", "make_image", "today_brief", ...Tools.GOOGLE_TOOLS, "nope"].map(Tools.statusKey))
+    .concat([0, 1, 2, 3, 45, 51, 61, 71, 80, 85, 95].map((c) => "sky_" + Today.sky(c)));
+  assert.deepEqual(needed.filter((k) => !keys.has(k)), []);
 });

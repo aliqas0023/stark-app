@@ -9,7 +9,7 @@
   const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
   const GROQ_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"];
   const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
-  const MAX_CHARS = 12000;
+  const MAX_CHARS = 16000;
 
   const DEFAULTS = {
     name: "Stark",
@@ -32,10 +32,17 @@
     "on a phone screen. When you write code, write complete working code in fenced code blocks with the language " +
     "name; the app has a Copy button under each block.";
 
+  const TOOL_RULES =
+    "You have tools. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
+    "are not sure about, and list the links you used at the end. Use the Google tools only when the user asks about " +
+    "their own calendar, tasks, email or Drive files. Use make_image when the user asks you to draw or make a picture. " +
+    "Never invent search results, events, emails or files: if a tool fails or finds nothing, say so. " +
+    "Files the user attached appear inside <<< >>> in their message.";
+
   const pad = (n) => String(n).padStart(2, "0");
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-  function systemPrompt(settings, now) {
+  function systemPrompt(settings, now, opts = {}) {
     const s = Object.assign({}, DEFAULTS, settings || {});
     const d = now || new Date();
     const off = -d.getTimezoneOffset();
@@ -43,7 +50,7 @@
     const zone = `UTC${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
     const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     return (
-      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${PHONE_RULES}\n` +
+      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${PHONE_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
       `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.`
     );
   }
@@ -70,15 +77,22 @@
   }
 
   /** Chat history (stored form) -> API messages. Images ride only on the latest user message. */
-  function toApi(settings, history, now) {
-    const out = [{ role: "system", content: systemPrompt(settings, now) }];
+  /** What the brain reads of one stored message: the words, then any attached files. */
+  function messageText(m) {
+    if (m.role !== "user" || !m.files || !m.files.length) return m.content || "";
+    return [m.content || ""].concat(m.files.map((f) => f.block || "")).filter(Boolean).join("\n\n");
+  }
+
+  function toApi(settings, history, now, opts = {}) {
+    const out = [{ role: "system", content: systemPrompt(settings, now, opts) }];
     history.forEach((m, i) => {
       const last = i === history.length - 1;
+      const text = messageText(m);
       if (m.role === "user" && last && m.images && m.images.length) {
-        out.push({ role: "user", content: [{ type: "text", text: m.content || "شوف الصورة" }].concat(
+        out.push({ role: "user", content: [{ type: "text", text: text || "شوف الصورة" }].concat(
           m.images.map((b64) => ({ type: "image_url", image_url: { url: "data:image/jpeg;base64," + b64 } }))) });
-      } else if (m.content) {
-        out.push({ role: m.role, content: m.content });
+      } else if (text) {
+        out.push({ role: m.role, content: text });
       }
     });
     return trim(out);
@@ -135,6 +149,8 @@
         const choice = (json.choices || [])[0] || {};
         const piece = (choice.delta || {}).content;
         if (piece) yield { text: piece };
+        const calls = (choice.delta || {}).tool_calls;
+        if (calls && calls.length) yield { tools: calls };
         if (choice.finish_reason) finish = choice.finish_reason;
       }
     }
@@ -151,25 +167,57 @@
     get all() { return t("nAll"); },
   };
 
+  const MAX_ROUNDS = 5;        // tool rounds before the brain must answer with what it has
+  const MAX_TOOL_TEXT = 6000;  // characters of one tool's result handed to the brain
+
+  /** Tool calls arrive in pieces while streaming; this puts each one back together. */
+  function mergeCalls(acc, pieces) {
+    for (const d of pieces) {
+      const i = Number.isInteger(d.index) ? d.index : acc.length;
+      const cur = acc[i] || (acc[i] = { id: "", type: "function", function: { name: "", arguments: "" } });
+      if (d.id) cur.id = d.id;
+      if (d.type) cur.type = d.type;
+      if (d.function) {
+        const { name, arguments: args } = d.function;
+        if (name && cur.function.name !== name) cur.function.name += name;
+        if (args) cur.function.arguments += args;
+      }
+      // anything else the provider attaches (Gemini's thought signature) must travel back unchanged
+      for (const [k, v] of Object.entries(d)) if (!["index", "id", "type", "function"].includes(k)) cur[k] = v;
+    }
+    return acc;
+  }
+
   /**
    * One answer. Yields {type:"source"}, {type:"text"}, {type:"reset"} (drop what was shown), {type:"truncated"},
+   * {type:"tool", name, args} and {type:"tool_done", name} while tools run,
    * and ends with {type:"done"} or {type:"error", message}.
+   * tools (optional): { specs: [OpenAI tool definitions], run: async (name, args, {signal}) => result }.
    */
-  async function* answer({ settings, messages, hasImages = false, fetchFn, signal }) {
+  async function* answer({ settings, messages, hasImages = false, fetchFn, signal, tools }) {
     const go = fetchFn || ((u, o) => fetch(u, o));
     const tries = plan(settings, hasImages);
     if (!tries.length) { yield { type: "error", message: NOTICES.nokey }; return; }
+    const offered = tools && tools.specs && tools.specs.length ? tools : null;
+    const convo = messages.slice();      // grows with tool rounds, and carries over if one brain gives up
+    let rounds = 0;
     const badProvider = new Set();
     const noThinking = new Set();
     let limited = null;
     for (const t of tries) {
       if (badProvider.has(t.provider)) continue;
       const gemini = t.provider === "gemini";
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const body = { model: t.model, messages, stream: true };
+      let attempt = 0;
+      while (attempt < 2) {
+        const body = { model: t.model, messages: convo, stream: true };
         if (!gemini && t.model.startsWith("qwen/")) body.reasoning_effort = "none";
         if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
         if (gemini && !noThinking.has(t.model)) body.reasoning_effort = "low";
+        const toolsOn = offered && rounds < MAX_ROUNDS;
+        if (offered) {
+          body.tools = offered.specs;
+          if (!toolsOn) body.tool_choice = "none";      // enough searching: answer now
+        }
         let resp;
         try {
           const access = gemini
@@ -191,7 +239,7 @@
           const limit = dailyLimit(resp.status, text);
           if (limit) { limited = limit; badProvider.add(t.provider); break; }   // the server is done for today
           const kind = kindFor(resp.status, text);
-          if (kind === "thinking" && !noThinking.has(t.model)) { noThinking.add(t.model); continue; }
+          if (kind === "thinking" && !noThinking.has(t.model)) { noThinking.add(t.model); attempt += 1; continue; }
           if (kind === "key") badProvider.add(t.provider);
           break; // next model
         }
@@ -200,16 +248,44 @@
         if (left !== null && left !== undefined && left !== "") {
           yield { type: "left", left: Number(left), plan: resp.headers.get("X-Stark-Plan") || "free" };
         }
-        let got = false;
+        let got = false, said = "";
+        const calls = [];
         try {
           for await (const ev of readStream(resp)) {
-            if (ev.text) { got = true; yield { type: "text", text: ev.text }; }
+            if (ev.text) { got = true; said += ev.text; yield { type: "text", text: ev.text }; }
+            if (ev.tools) mergeCalls(calls, ev.tools);
             if (ev.finish === "length") yield { type: "truncated" };
           }
         } catch (e) {
           if (signal && signal.aborted) throw e;
           if (got) yield { type: "reset" };
           break;
+        }
+        const wanted = calls.filter((c) => c && c.function && c.function.name);
+        if (toolsOn && wanted.length) {
+          rounds += 1;
+          if (got) yield { type: "reset" };    // "let me look…" is replaced by the real answer
+          wanted.forEach((c, i) => { if (!c.id) c.id = `call_${rounds}_${i}`; });
+          const asked = { role: "assistant", tool_calls: wanted };
+          if (said.trim()) asked.content = said;
+          convo.push(asked);
+          for (const c of wanted) {
+            let args = null;
+            try { args = JSON.parse(c.function.arguments || "{}"); } catch (_) { args = null; }
+            yield { type: "tool", name: c.function.name, args: args || {} };
+            let result;
+            if (!args || typeof args !== "object") result = { error: "the arguments were not valid JSON" };
+            else {
+              try { result = await offered.run(c.function.name, args, { signal }); } catch (e) {
+                if (signal && signal.aborted) throw e;
+                result = { error: String((e && e.message) || e) };
+              }
+            }
+            const out = typeof result === "string" ? result : JSON.stringify(result);
+            convo.push({ role: "tool", tool_call_id: c.id, content: String(out).slice(0, MAX_TOOL_TEXT) });
+            yield { type: "tool_done", name: c.function.name };
+          }
+          continue;   // same brain, next round
         }
         yield { type: "done", provider: t.provider, model: t.model };
         return;

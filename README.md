@@ -34,3 +34,22 @@ The cloud build deploys it on every push to `main` when these repository secrets
 - `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template.
 - `STARK_SERVER_GROQ_KEY`: a Groq key just for the server (turn on Zero Data Retention in Groq's Data Controls).
 - `STARK_OWNER_KEY`: the owner key from the app's owner page, so only the owner's phone can make subscription codes.
+
+## Google, web search, files, pictures and the Today summary
+
+- **Google (each person's own account):** Settings → Google account opens Google's page through Stark's server
+  (`/google/start`, PKCE). Google sends the person back to `app.stark.assistant://google`; the server swaps the
+  one-time code for tokens with the client secret it keeps (`STARK_GOOGLE_CLIENT_ID` / `STARK_GOOGLE_CLIENT_SECRET`)
+  and stores nothing. The refresh token stays on the phone. Stark asks before reading each kind of data
+  (Allow always / Allow this time / Don't allow) and shows every event or task before adding it.
+  Google limits unverified apps to 100 users; Gmail and Drive scopes need Google's yearly security assessment beyond that.
+- **Web search:** from the phone itself (DuckDuckGo's plain page, Wikipedia as a fallback); no key, nothing kept.
+- **Files:** PDF (pdf.js, Apache-2.0), Word (mammoth, BSD-2) and text files are read on the phone; up to 8,000
+  characters of each go to the brain with the message.
+- **Pictures:** drawn on the owner's Cloudflare account with Workers AI (flux-1-schnell); 5 a day per phone free,
+  20 for subscribers. If the Cloudflare token may not use Workers AI, the server deploys without pictures.
+- **Today:** weather (open-meteo) for where the phone is (a typed city, the phone's location if allowed, the network,
+  or the time zone), news for that country (Google News), and today's events, tasks and important mail once allowed.
+
+Google Cloud setup for the owner: in the same project, create an OAuth client of type *Web application* with the
+redirect URI `https://<your worker>/oauth/google`, then add its ID and secret as the two repository secrets above.

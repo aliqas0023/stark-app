@@ -60,6 +60,9 @@
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
       <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></symbol>
       <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+      <symbol id="i-google" viewBox="0 0 24 24"><path d="M20.5 12.2c0-.6-.1-1.2-.2-1.7H12v3.3h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.6-3.9 2.6-6.5z"/><path d="M12 21c2.4 0 4.4-.8 5.9-2.2l-2.9-2.2c-.8.5-1.8.9-3 .9-2.3 0-4.3-1.6-5-3.7H4v2.3A9 9 0 0 0 12 21z"/><path d="M7 13.8a5.4 5.4 0 0 1 0-3.5V8H4a9 9 0 0 0 0 8.1z"/><path d="M12 6.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 4 8l3 2.3c.7-2.1 2.7-3.7 5-3.7z"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
@@ -110,6 +113,7 @@
         <section id="welcome" class="welcome">
           <svg class="welcome-mark" aria-hidden="true"><use href="#s-logo"/></svg>
           <h1 id="greeting">مرحباً، كيف يمكنني مساعدتك؟</h1>
+          <div id="today" class="today" hidden></div>
           <div id="setup-card" class="setup-card" hidden>
             <p data-i18n="setupText">ليعمل Stark، اربطه باللابتوب مرة واحدة.</p>
             <button class="primary" id="setup-scan"><svg><use href="#i-scan"/></svg><span data-i18n="setupScan">صوّر رمز اللابتوب</span></button>
@@ -131,6 +135,7 @@
         </div>
         <input id="file-photo" type="file" accept="image/*" hidden>
         <input id="file-camera" type="file" accept="image/*" capture="environment" hidden>
+        <input id="file-doc" type="file" hidden>
       </footer>
     </section>
 
@@ -157,6 +162,11 @@
           <div class="list">
             <button class="row" data-go="profile"><svg><use href="#i-user"/></svg><span data-i18n="rowProfile">الاسم والشخصية</span><svg class="chev"><use href="#i-chev"/></svg></button>
             <button class="row" data-go="voice"><svg><use href="#i-speak"/></svg><span data-i18n="rowVoice">الصوت</span><em id="row-voice"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+          </div>
+          <h4 class="group-title" data-i18n="groupYou">أنت</h4>
+          <div class="list">
+            <button class="row" data-go="google"><svg><use href="#i-google"/></svg><span data-i18n="rowGoogle">حساب Google</span><em id="row-google"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+            <button class="row" data-go="today"><svg><use href="#i-pin"/></svg><span data-i18n="rowToday">ملخص اليوم</span><em id="row-today"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           </div>
           <h4 class="group-title" data-i18n="groupGeneral">عام</h4>
           <div class="list">
@@ -206,6 +216,27 @@
           <label class="field"><span data-i18n="voiceAr">الصوت العربي</span><select id="voice-ar"></select></label>
           <label class="field"><span data-i18n="voiceEn">الصوت الإنجليزي</span><select id="voice-en"></select></label>
           <p class="hint" data-i18n="voiceHint">.</p>
+        </div>
+
+        <div class="page" data-page="google" data-title="حساب Google" data-i18n-title="rowGoogle" hidden>
+          <p class="hint" data-i18n="googleHint">.</p>
+          <div class="plan-card" id="google-card">
+            <b id="google-email"></b>
+            <small id="google-state"></small>
+          </div>
+          <button class="primary wide" id="google-link" type="button"><svg><use href="#i-google"/></svg><span data-i18n="googleLink">اربط حساب Google</span></button>
+          <h4 class="group-title" id="perm-title" data-i18n="permsTitle">ما سمحت به</h4>
+          <div class="list" id="perm-list"></div>
+          <p class="hint" data-i18n="googlePrivacy">.</p>
+          <button class="danger-btn" id="google-unlink" type="button" hidden data-i18n="googleUnlink">افصل حساب Google</button>
+        </div>
+
+        <div class="page" data-page="today" data-title="ملخص اليوم" data-i18n-title="rowToday" hidden>
+          <p class="hint" data-i18n="todayHint">.</p>
+          <p class="hint" id="today-where"></p>
+          <label class="field"><span data-i18n="todayCity">مدينتك</span><input id="today-city" autocomplete="off" dir="auto" data-i18n-ph="todayCityPh" placeholder="."></label>
+          <button class="primary wide" id="today-save" type="button" data-i18n="save">احفظ</button>
+          <button class="primary wide quiet" id="today-gps" type="button"><svg><use href="#i-pin"/></svg><span id="today-gps-label"></span></button>
         </div>
 
         <div class="page" data-page="sub" data-title="الاشتراك" data-i18n-title="rowSub" hidden>
@@ -302,6 +333,11 @@
   <script src="vendor/highlight.min.js"></script>
   <script src="vendor/jsQR.js"></script>
   <script src="brain.js"></script>
+  <script src="google.js"></script>
+  <script src="web.js"></script>
+  <script src="files.js"></script>
+  <script src="tools.js"></script>
+  <script src="today.js"></script>
   <script src="voice.js"></script>
   <script src="local.js"></script>
   <script src="update.js"></script>

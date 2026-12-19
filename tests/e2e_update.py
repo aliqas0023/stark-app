@@ -32,7 +32,7 @@ window.Capacitor = {
   Plugins: {
     App: { getInfo: async () => ({ version: '1.0.7', build: '7' }), addListener: () => ({ remove() {} }) },
     StarkWeb: {
-      info: async () => ({ nativeApi: 1, path: '' }),
+      info: async () => ({ nativeApi: 2, path: '' }),
       useBundle: async (o) => { __calls.useBundle.push(o); },
       useBuiltIn: async () => {},
     },

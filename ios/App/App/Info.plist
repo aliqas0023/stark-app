@@ -25,11 +25,24 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Stark يصوّر رمز اللابتوب، والصور اللي ترسلها إله.</string>
+	<string>يستخدم Stark الكاميرا لتصوير رمز اللابتوب والصور التي ترسلها. / Stark uses the camera to scan the laptop code and photos you send.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Stark يسمعك لما تحجي وياه.</string>
+	<string>يستخدم Stark الميكروفون ليسمعك عندما تتحدث إليه. / Stark uses the microphone to hear you when you talk to it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>حتى ترسل صور لـ Stark.</string>
+	<string>لترسل صوراً إلى Stark. / So you can send photos to Stark.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يستخدم Stark موقعك لطقس مدينتك فقط، عندما تطلب ذلك. / Stark uses your location only for your city's weather, when you ask.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.stark.assistant.google</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>app.stark.assistant</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

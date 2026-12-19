@@ -37,7 +37,7 @@ if (!settings.deviceId) {
   Store.set("settings", settings);
 }
 let chats = Store.get("chats", []);
-const state = { chat: null, busy: false, abort: null, images: [], voiceMode: false, listening: null, dictation: null,
+const state = { chat: null, busy: false, abort: null, images: [], files: [], voiceMode: false, listening: null, dictation: null,
   online: navigator.onLine, pages: [] };
 
 const t = (key, vars) => I18n.t(key, vars);
@@ -75,6 +75,8 @@ function relabel() {
     if (page) els.pageTitle.textContent = els.pages.querySelector(`.page[data-page="${page}"]`).dataset.title;
     if (page === "sub") renderPlan();
     if (page === "owner") renderOwner();
+    if (page === "google") renderGoogle();
+    if (page === "today") renderTodayPage();
   }
   renderSide();
   if (!state.busy) renderChat();
@@ -148,10 +150,27 @@ function renderMarkdown(target, text) {
 
 function showWelcome(on) {
   els.welcome.hidden = !on;
-  if (on) els.greeting.textContent = greeting();
+  if (on) { els.greeting.textContent = greeting(); refreshToday(false); }
 }
 
-function addUser(text, images) {
+function fileChip(f, onRemove) {
+  const chip = document.createElement("span");
+  chip.className = "file-chip";
+  chip.innerHTML = `${icon("doc")}<b></b><small></small>`;
+  chip.querySelector("b").textContent = f.name;
+  chip.querySelector("small").textContent = f.pages ? t("filePages", { n: f.pages }) : f.kind.toUpperCase();
+  if (onRemove) {
+    const x = document.createElement("button");
+    x.type = "button";
+    x.setAttribute("aria-label", t("remove"));
+    x.innerHTML = icon("close");
+    x.addEventListener("click", onRemove);
+    chip.appendChild(x);
+  }
+  return chip;
+}
+
+function addUser(text, images, files) {
   showWelcome(false);
   const row = document.createElement("div");
   row.className = "msg user";
@@ -164,6 +183,7 @@ function addUser(text, images) {
     img.alt = t("image");
     bubble.appendChild(img);
   });
+  (files || []).forEach((f) => bubble.appendChild(fileChip(f)));
   if (text) bubble.appendChild(document.createTextNode(text));
   row.appendChild(bubble);
   let press = null;
@@ -173,16 +193,29 @@ function addUser(text, images) {
   return row;
 }
 
-function addBot(text, via) {
+function addBot(text, via, pictures) {
   showWelcome(false);
   const row = document.createElement("div");
   row.className = "msg bot";
   const notes = document.createElement("div");
+  const gallery = document.createElement("div");
+  gallery.className = "made";
+  const status = document.createElement("p");
+  status.className = "tool-status";
+  status.hidden = true;
   const body = document.createElement("div");
   body.className = "body";
   const acts = document.createElement("div");
   acts.className = "acts";
-  row.append(notes, body, acts);
+  row.append(notes, gallery, status, body, acts);
+  const picture = (b64) => {
+    const img = document.createElement("img");
+    img.src = "data:image/jpeg;base64," + b64;
+    img.alt = t("image");
+    img.addEventListener("click", () => img.classList.toggle("big"));
+    gallery.appendChild(img);
+  };
+  (pictures || []).forEach(picture);
   els.log.appendChild(row);
   let current = text || "";
   let frame = 0;
@@ -221,6 +254,12 @@ function addBot(text, via) {
       if (pace.shown > current.length) pace.shown = current.length;
       wake();
     },
+    status(textLabel) {
+      status.hidden = !textLabel;
+      status.textContent = textLabel || "";
+      if (textLabel) scrollDown();
+    },
+    picture(b64) { picture(b64); scrollDown(); },
     badge(textLabel) {
       const b = document.createElement("span");
       b.className = "badge";
@@ -271,7 +310,7 @@ function addBot(text, via) {
     },
   };
   if (via === "local") view.badge(t("badgeLocal"));
-  if (text) view.finish(false);
+  if (text || (pictures && pictures.length)) view.finish(false);
   return view;
 }
 
@@ -280,8 +319,8 @@ function renderChat() {
   const msgs = state.chat ? state.chat.messages : [];
   showWelcome(!msgs.length);
   msgs.forEach((m, i) => {
-    if (m.role === "user") addUser(m.content + (m.hadImage ? t("imageSuffix") : ""), m.images);
-    else addBot(m.content, m.via).finish(i === msgs.length - 1);
+    if (m.role === "user") addUser(m.content + (m.hadImage ? t("imageSuffix") : ""), m.images, m.files);
+    else addBot(m.content, m.via, m.pictures).finish(i === msgs.length - 1);
   });
   scrollDown(true);
 }
@@ -367,9 +406,18 @@ function newChat() {
 }
 
 /* ---------- bottom sheet ---------- */
-function openSheet(title, rows) {
+let sheetClosed = null;   // what to do if the sheet is closed without choosing (a question answered "no")
+function openSheet(title, rows, { note, onClose } = {}) {
+  if (sheetClosed) { const was = sheetClosed; sheetClosed = null; was(); }
+  sheetClosed = onClose || null;
   els.sheetTitle.textContent = title;
   els.sheetBody.innerHTML = "";
+  if (note) {
+    const p = document.createElement("div");
+    p.className = "sheet-note";
+    [].concat(note).forEach((line) => { const l = document.createElement("p"); l.textContent = line; l.dir = "auto"; p.appendChild(l); });
+    els.sheetBody.appendChild(p);
+  }
   rows.forEach((r) => {
     const b = document.createElement("button");
     b.className = "row" + (r.danger ? " danger" : "") + (r.choice ? " choice" + (r.on ? " on" : "") : "");
@@ -378,13 +426,38 @@ function openSheet(title, rows) {
       : `${icon(r.icon)}<span></span>`;
     if (r.choice) { b.querySelector("b").textContent = r.label; b.querySelector("small").textContent = r.detail || ""; }
     else b.querySelector("span").textContent = r.label;
-    b.addEventListener("click", () => { closeSheet(); tap(); r.run(); });
+    b.addEventListener("click", () => { sheetClosed = null; closeSheet(); tap(); r.run(); });
     els.sheetBody.appendChild(b);
   });
   els.sheet.hidden = false;
   els.sheetScrim.hidden = false;
 }
-function closeSheet() { els.sheet.hidden = true; els.sheetScrim.hidden = true; }
+function closeSheet() {
+  els.sheet.hidden = true;
+  els.sheetScrim.hidden = true;
+  if (sheetClosed) { const was = sheetClosed; sheetClosed = null; was(); }
+}
+
+/** Stark asks before reading someone's Google data, like a phone asks for the camera. */
+function askPermission({ detail }) {
+  return new Promise((resolve) => {
+    openSheet(t("permTitle"), [
+      { icon: "check", label: t("allowAlways"), run: () => resolve("always") },
+      { icon: "check", label: t("allowOnce"), run: () => resolve("once") },
+      { icon: "close", label: t("dontAllow"), danger: true, run: () => resolve("no") },
+    ], { note: [detail, t("permNote")], onClose: () => resolve("no") });
+  });
+}
+
+/** Anything Stark would add to someone's account is shown to them first, every time. */
+function askConfirm({ title, lines, action }) {
+  return new Promise((resolve) => {
+    openSheet(title, [
+      { icon: "check", label: action, run: () => resolve(true) },
+      { icon: "close", label: t("cancel"), run: () => resolve(false) },
+    ], { note: lines, onClose: () => resolve(false) });
+  });
+}
 
 function brainSheet() {
   const localNote = Local.ready() ? Local.model(Local.installedId()).detail : t("notDownloaded");
@@ -403,6 +476,7 @@ function attachSheet() {
   openSheet(t("add"), [
     { icon: "camera", label: t("takePhoto"), run: () => $("#file-camera").click() },
     { icon: "image", label: t("fromAlbum"), run: () => $("#file-photo").click() },
+    { icon: "doc", label: t("attachFile"), run: () => $("#file-doc").click() },
   ]);
 }
 
@@ -412,7 +486,7 @@ const CONTINUE = "Your previous reply was cut off by the length limit. Continue 
 function setBusy(on) { state.busy = on; updateSend(); }
 
 function updateSend() {
-  const typed = els.input.value.trim() || state.images.length;
+  const typed = els.input.value.trim() || state.images.length || state.files.length;
   els.send.innerHTML = icon(state.busy ? "stop" : typed ? "send" : "wave");
   els.send.setAttribute("aria-label", state.busy ? t("stop") : typed ? t("send") : t("voiceChat"));
 }
@@ -426,7 +500,8 @@ async function* brainStream(messages, hasImages, signal, view) {
     return;
   }
   let netFailed = false, limited = false;
-  for await (const ev of Brain.answer({ settings, messages, hasImages, signal })) {
+  const tools = { specs: Tools.specs(), run: Tools.run };
+  for await (const ev of Brain.answer({ settings, messages, hasImages, signal, tools })) {
     if (ev.type === "error" && ev.message === Brain.NOTICES.net) { netFailed = true; break; }
     if (ev.type === "error" && ev.limit && settings.mode === "auto" && Local.ready() && !hasImages) { limited = true; break; }
     yield ev;
@@ -455,9 +530,11 @@ async function runAnswer(view) {
   const history = chat.messages.slice();
   const last = history[history.length - 1];
   const hasImages = !!(last && last.images && last.images.length);
-  let messages = Brain.toApi(settings, history, new Date());
+  let messages = Brain.toApi(settings, history, new Date(), { tools: brainNow() !== "local" });
   let full = "", via = "online", continues = 0, offerSubscribe = false;
   state.left = null;
+  const made = [];
+  state.showPicture = (b64) => { made.push(b64); view.picture(b64); };
   state.abort = new AbortController();
   view.thinking();
   try {
@@ -469,6 +546,8 @@ async function runAnswer(view) {
         else if (ev.type === "reset") { round = ""; view.set(full); }
         else if (ev.type === "truncated") truncated = true;
         else if (ev.type === "left") state.left = ev;
+        else if (ev.type === "tool") view.status(t(Tools.statusKey(ev.name)));
+        else if (ev.type === "tool_done") view.status(null);
         else if (ev.type === "limited") offerSubscribe = true;
         else if (ev.type === "error") { failed = ev.message; if (ev.limit) offerSubscribe = true; }
       }
@@ -489,8 +568,12 @@ async function runAnswer(view) {
     if (!(state.abort && state.abort.signal.aborted)) view.note(t("errorPrefix") + (e.message || e), true);
   }
   state.abort = null;
-  if (full.trim()) {
-    chat.messages.push(via === "local" ? { role: "assistant", content: full, via } : { role: "assistant", content: full });
+  state.showPicture = null;
+  view.status(null);
+  if (full.trim() || made.length) {
+    const msg = via === "local" ? { role: "assistant", content: full, via } : { role: "assistant", content: full };
+    if (made.length) msg.pictures = await Promise.all(made.map((b64) => smaller(b64, 768).catch(() => b64)));
+    chat.messages.push(msg);
     chat.updated = Date.now();
     saveChats();
   }
@@ -503,22 +586,28 @@ async function send(textArg) {
   if (state.busy) return "";
   const text = (textArg === undefined ? els.input.value : textArg).trim();
   const images = state.images.slice();
-  if (!text && !images.length) return "";
+  const files = state.files.slice();
+  if (!text && !images.length && !files.length) return "";
   if (!hasKey() && !Local.ready()) { toast(Brain.NOTICES.nokey); return ""; }
   if (!state.chat) {
-    state.chat = { id: newId(), title: (text || t("image")).slice(0, 48), created: Date.now(), updated: Date.now(), messages: [] };
+    state.chat = { id: newId(), title: (text || (files[0] && files[0].name) || t("image")).slice(0, 48), created: Date.now(),
+      updated: Date.now(), messages: [] };
     chats.unshift(state.chat);
     Store.set("last", state.chat.id);
   } else {
     chats = [state.chat].concat(chats.filter((c) => c.id !== state.chat.id));
   }
   state.chat.messages.forEach((m) => { if (m.images) { delete m.images; m.hadImage = true; } });
-  state.chat.messages.push(images.length ? { role: "user", content: text, images } : { role: "user", content: text });
+  const message = { role: "user", content: text };
+  if (images.length) message.images = images;
+  if (files.length) message.files = files;
+  state.chat.messages.push(message);
   saveChats();
   els.log.querySelectorAll(".acts button[data-act='again']").forEach((b) => b.remove());
-  addUser(text, images);
+  addUser(text, images, files);
   if (textArg === undefined) { els.input.value = ""; autosize(); }
   state.images = [];
+  state.files = [];
   renderPreviews();
   scrollDown(true);
   setBusy(true);
@@ -565,14 +654,51 @@ function shrink(file) {
 
 function renderPreviews() {
   els.previews.innerHTML = "";
-  els.previews.hidden = !state.images.length;
+  els.previews.hidden = !state.images.length && !state.files.length;
   state.images.forEach((b64, i) => {
-    const t = document.createElement("div");
-    t.className = "thumb";
-    t.innerHTML = `<img alt="" src="data:image/jpeg;base64,${b64}"><button type="button" aria-label="${t("remove")}">${icon("close")}</button>`;
-    t.querySelector("button").addEventListener("click", () => { state.images.splice(i, 1); renderPreviews(); updateSend(); });
-    els.previews.appendChild(t);
+    const box = document.createElement("div");
+    box.className = "thumb";
+    box.innerHTML = `<img alt="" src="data:image/jpeg;base64,${b64}"><button type="button" aria-label="${t("remove")}">${icon("close")}</button>`;
+    box.querySelector("button").addEventListener("click", () => { state.images.splice(i, 1); renderPreviews(); updateSend(); });
+    els.previews.appendChild(box);
   });
+  state.files.forEach((f, i) => {
+    els.previews.appendChild(fileChip(f, () => { state.files.splice(i, 1); renderPreviews(); updateSend(); }));
+  });
+}
+
+/** A smaller copy of a picture, so stored chats stay light. */
+function smaller(b64, max) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", 0.82).split(",")[1]);
+    };
+    img.onerror = reject;
+    img.src = "data:image/jpeg;base64," + b64;
+  });
+}
+
+const FILE_PROBLEMS = { unsupported: "fileUnsupported", too_big: "fileTooBig", no_text: "fileNoText", empty: "fileEmpty" };
+async function addFile(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  toast(t("fileReading"));
+  try {
+    const f = await Files.read(file);
+    state.files.push({ name: f.name, kind: f.kind, pages: f.pages || 0, chars: f.chars, cut: f.cut, block: Files.forBrain(f) });
+    renderPreviews();
+    updateSend();
+    toast(f.cut ? t("fileCut", { n: f.text.length }) : t("fileReady"));
+  } catch (e) {
+    toast(t(FILE_PROBLEMS[e && e.message] || "fileFailed"));
+  }
 }
 
 async function addPicture(input) {
@@ -707,6 +833,8 @@ function showPage(name) {
   els.pages.scrollTop = 0;
   if (name === "sub") { renderPlan(); refreshPlan(); }
   if (name === "owner") renderOwner();
+  if (name === "google") renderGoogle();
+  if (name === "today") renderTodayPage();
 }
 
 /* ---------- subscription ---------- */
@@ -781,6 +909,174 @@ function renderOwner() {
 function newOwnerKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return "stark-owner-" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/* ---------- the person's own Google account ---------- */
+async function openOutside(url) {
+  const b = plugin("Browser");
+  if (b) { try { await b.open({ url }); return; } catch (_) { /* fall back */ } }
+  window.open(url, "_blank");
+}
+
+const PERM_NAMES = { calendar: "permNameCalendar", tasks: "permNameTasks", gmail: "permNameGmail", drive: "permNameDrive" };
+
+function renderGoogle() {
+  const on = Google.linked();
+  $("#google-email").textContent = on ? (Google.email() || t("googleLinked")) : t("googleNotLinked");
+  $("#google-state").textContent = on ? t("googleLinkedNote") : t("googleNotLinkedNote");
+  $("#google-link").hidden = on;
+  $("#google-unlink").hidden = !on;
+  $("#perm-title").hidden = !on;
+  const list = $("#perm-list");
+  list.hidden = !on;
+  list.innerHTML = "";
+  const perms = settings.perms || {};
+  Object.keys(PERM_NAMES).forEach((group) => {
+    const always = perms[group] === "always";
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "row";
+    row.innerHTML = `${icon(always ? "check" : "info")}<span></span><em></em>`;
+    row.querySelector("span").textContent = t(PERM_NAMES[group]);
+    row.querySelector("em").textContent = always ? t("permAlways") : t("permAsk");
+    row.addEventListener("click", () => {
+      if (!always) return;
+      tap();
+      const next = Object.assign({}, perms);
+      delete next[group];
+      saveSettings({ perms: next });
+      renderGoogle();
+    });
+    list.appendChild(row);
+  });
+}
+
+async function linkGoogle() {
+  if (!state.online) { toast(t("googleNeedsNet")); return; }
+  try { await Google.link(); } catch (_) { toast(t("googleFailed")); }
+}
+
+async function googleCameBack(url) {
+  const b = plugin("Browser");
+  if (b) b.close().catch(() => {});
+  try {
+    const email = await Google.finish(url);
+    toast(t("googleDone", { email: email || "Google" }));
+  } catch (e) {
+    toast(t(e && e.kind === "denied" ? "googleDenied" : "googleFailed"));
+  }
+  renderGoogle();
+  fillPages();
+  refreshToday(true);
+}
+
+/* ---------- the Today summary on the welcome screen ---------- */
+let todayOnce = false;          // "allow once" for the summary: show Google parts this time only
+
+function todaySection(box, title) {
+  const sec = document.createElement("section");
+  sec.className = "today-part";
+  if (title) { const h = document.createElement("h3"); h.textContent = title; sec.appendChild(h); }
+  box.appendChild(sec);
+  return sec;
+}
+function todayLine(sec, main, side, onClick) {
+  const el = document.createElement(onClick ? "button" : "div");
+  el.className = "today-line";
+  if (onClick) { el.type = "button"; el.addEventListener("click", () => { tap(); onClick(); }); }
+  const a = document.createElement("span"); a.textContent = main; a.dir = "auto";
+  el.appendChild(a);
+  if (side) { const b = document.createElement("small"); b.textContent = side; b.dir = "auto"; el.appendChild(b); }
+  sec.appendChild(el);
+  return el;
+}
+
+function renderToday(b) {
+  const box = $("#today");
+  box.innerHTML = "";
+  if (!b || (!b.weather && !b.news && !(b.google && b.google.linked))) { box.hidden = true; return; }
+  box.hidden = false;
+  if (b.weather) {
+    const w = document.createElement("div");
+    w.className = "today-weather";
+    w.innerHTML = "<b></b><span><span></span><small></small></span>";
+    w.querySelector("b").textContent = b.weather.temp + "°";
+    w.querySelector("span > span").textContent = t("sky_" + b.weather.sky);
+    w.querySelector("small").textContent = [b.place && b.place.city, `↑${b.weather.max}° ↓${b.weather.min}°`].filter(Boolean).join(" · ");
+    box.appendChild(w);
+  }
+  const g = b.google || {};
+  if (!g.linked) {
+    const sec = todaySection(box);
+    todayLine(sec, t("todayLinkGoogle"), "", () => openSettings("google")).classList.add("cta");
+  } else if (!g.asked) {
+    const sec = todaySection(box);
+    todayLine(sec, t("todayShowGoogle"), "", showGoogleOnToday).classList.add("cta");
+  } else {
+    if (g.events) {
+      const sec = todaySection(box, t("todayEvents"));
+      if (!g.events.length) todayLine(sec, t("todayNoEvents"));
+      g.events.slice(0, 4).forEach((e) => todayLine(sec, e.title, e.all_day ? t("allDay") : Today.clockOf(e.start)));
+    }
+    if (g.tasks && g.tasks.length) {
+      const sec = todaySection(box, t("todayTasks"));
+      g.tasks.slice(0, 3).forEach((x) => todayLine(sec, x.title, x.due || ""));
+    }
+    if (g.mail && g.mail.length) {
+      const sec = todaySection(box, t("todayMail", { n: g.mail.length }));
+      g.mail.slice(0, 2).forEach((m) => todayLine(sec, m.subject || "—", (m.from || "").replace(/<.*>/, "").trim()));
+    }
+  }
+  if (b.news && b.news.length) {
+    const sec = todaySection(box, t("newsOf", { country: b.country || "" }));
+    b.news.slice(0, 4).forEach((n) => todayLine(sec, n.title, n.source, () => openOutside(n.link)));
+  }
+}
+
+async function refreshToday(force) {
+  if (els.welcome.hidden) return;
+  try { renderToday(await Today.brief({ refresh: !!force })); } catch (_) { /* the summary is a bonus */ }
+}
+
+async function showGoogleOnToday() {
+  const answer = await askPermission({ detail: t("permToday") });
+  if (answer === "no") return;
+  if (answer === "always") saveSettings({ perms: Object.assign({}, settings.perms, { calendar: "always", tasks: "always", gmail: "always" }) });
+  todayOnce = answer === "once";
+  await refreshToday(true);
+  todayOnce = false;
+}
+
+function gpsPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error("no gps")); return; }
+    navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }), reject,
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 30 * 60e3 });
+  });
+}
+
+function renderTodayPage() {
+  $("#today-city").value = settings.city || "";
+  $("#today-gps-label").textContent = settings.gps ? t("todayGpsOff") : t("todayGpsOn");
+  $("#today-where").textContent = "";
+  Today.place().then((p) => {
+    if (p) $("#today-where").textContent = t("todayNow", { place: [p.city, Today.countryName(p.country, I18n.lang)].filter(Boolean).join("، ") });
+  }).catch(() => {});
+}
+
+function setupHelpers() {
+  const server = () => Brain.SERVER_URL || "";
+  Google.setup({ server, device: () => settings.deviceId || "", open: openOutside });
+  Tools.setup({
+    settings: () => settings, save: (patch) => saveSettings(patch), server, device: () => settings.deviceId || "",
+    google: Google, web: Web, today: Today, t, now: () => new Date(),
+    ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); } },
+  });
+  Today.setup({
+    settings: () => settings, lang: () => I18n.lang, server, get: (u) => Web.get(u), gps: gpsPosition, google: Google,
+    allowed: (group) => todayOnce || (settings.perms || {})[group] === "always",
+  });
+  $("#file-doc").setAttribute("accept", Files.ACCEPT);
 }
 
 function openSettings(page) {
@@ -870,6 +1166,8 @@ function fillPages() {
   document.querySelectorAll("#mode-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.mode === settings.mode));
   document.querySelectorAll("#lang-list .choice").forEach((c) => c.classList.toggle("on", c.dataset.lang === settings.uiLang));
   $("#row-sub").textContent = planRowText();
+  $("#row-google").textContent = Google.linked() ? (Google.email() || t("googleLinked")) : t("googleNotLinked");
+  $("#row-today").textContent = settings.city || (settings.gps ? t("todayGpsShort") : t("todayAuto"));
   $("#row-lang").textContent = settings.uiLang === "auto" ? t("langAuto") : settings.uiLang === "en" ? "English" : "العربية";
   const g = $("#groq-key"), m = $("#gemini-key");
   g.value = ""; m.value = "";
@@ -1122,6 +1420,31 @@ function wire() {
     toast(t("subActivated", { date: fmtDate(r.plan.until) }));
   });
   $("#owner-open").addEventListener("click", () => { tap(); goPage("owner"); });
+  $("#google-link").addEventListener("click", () => { tap(); linkGoogle(); });
+  $("#google-unlink").addEventListener("click", async () => {
+    if (!confirm(t("confirmUnlink"))) return;
+    await Google.unlink();
+    renderGoogle();
+    fillPages();
+    refreshToday(true);
+  });
+  $("#today-save").addEventListener("click", () => {
+    tap();
+    saveSettings({ city: $("#today-city").value.trim() });
+    toast(t("saved"));
+    renderTodayPage();
+    refreshToday(true);
+  });
+  $("#today-gps").addEventListener("click", async () => {
+    tap();
+    if (settings.gps) { saveSettings({ gps: false }); renderTodayPage(); refreshToday(true); return; }
+    try {
+      await gpsPosition();
+      saveSettings({ gps: true });
+      renderTodayPage();
+      refreshToday(true);
+    } catch (_) { toast(t("gpsDenied")); }
+  });
   $("#owner-new").addEventListener("click", () => {
     tap();
     saveSettings({ ownerKey: newOwnerKey() });
@@ -1191,6 +1514,7 @@ function wire() {
   $("#attach").addEventListener("click", () => { tap(); attachSheet(); });
   $("#file-photo").addEventListener("change", (e) => addPicture(e.target));
   $("#file-camera").addEventListener("change", (e) => addPicture(e.target));
+  $("#file-doc").addEventListener("change", (e) => addFile(e.target));
   els.mic.addEventListener("click", toggleDictation);
   els.send.addEventListener("click", () => {
     Voice.unlock();
@@ -1240,6 +1564,7 @@ async function nativeLook() {
 
 function boot() {
   Voice.setup({ settings: () => settings, onNote: toast });
+  setupHelpers();
   wire();
   applySettings();
   watchNetwork();
@@ -1260,6 +1585,10 @@ function boot() {
   const app = plugin("App");
   let leftAt = 0;
   if (app) {
+    // Google sends the person back to the app with app.stark.assistant://google?…
+    const isGoogle = (u) => typeof u === "string" && u.startsWith("app.stark.assistant://google");
+    app.addListener("appUrlOpen", (e) => { if (e && isGoogle(e.url)) googleCameBack(e.url); });
+    if (app.getLaunchUrl) app.getLaunchUrl().then((r) => { if (r && isGoogle(r.url)) googleCameBack(r.url); }).catch(() => {});
     app.addListener("pause", () => { leftAt = Date.now(); });
     app.addListener("resume", () => {
       // back after a long time away counts as opening the app again
