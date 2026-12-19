@@ -40,6 +40,7 @@ const Local = (() => {
   let loadedId = null;
   let loading = null;     // promise while a model is loading
   let downloading = null; // {id, abort}
+  let last = null;        // how the latest answer went: {engine, backend, speed}
 
   const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const save = (v) => localStorage.setItem(KEY, JSON.stringify(v));
@@ -253,14 +254,24 @@ const Local = (() => {
     return finished.r;
   }
 
+  /** Reads the fixed instructions into the native brain's memory ahead of time (writes nothing), so the first answer
+      only has to read the person's words. */
+  async function prime(system) {
+    if (kind !== "native" || !system) return;
+    try { await NB.generate({ id: "prime", prompt: "<|im_start|>system\n" + system + "<|im_end|>\n", maxTokens: 0, ...SAMPLING }); }
+    catch (_) { /* only a head start */ }
+  }
+
   async function* answerNative(messages, signal) {
     let msgs = fit(messages);
     const clean = thinkFilter();
+    let firstAt = 0;
     for (let tries = 0; ; tries++) {
       const run = nativeRun(chatml(msgs), signal);
       let step, r;
       try {
         while (!(step = await run.next()).done) {
+          if (!firstAt) firstAt = Date.now();
           const piece = clean(step.value);
           if (piece) yield { type: "text", text: piece };
         }
@@ -276,6 +287,9 @@ const Local = (() => {
       }
       const rest = clean("", true);
       if (rest) yield { type: "text", text: rest };
+      if (firstAt && r.tokens > 1) {
+        last = { engine: "native", backend: saved().backend || "", speed: Math.round((r.tokens * 10000) / Math.max(1, Date.now() - firstAt)) / 10 };
+      }
       if (r.tokens >= MAX_TOKENS) yield { type: "truncated" };
       return;
     }
@@ -304,7 +318,7 @@ const Local = (() => {
       return;
     }
     const clean = thinkFilter();
-    let stream;
+    let stream, firstAt = 0, pieces = 0;
     try {
       stream = await engine.createChatCompletion({
         messages: fit(messages), stream: true, abortSignal: signal, max_tokens: 900, temperature: 0.6,
@@ -313,6 +327,8 @@ const Local = (() => {
       for await (const chunk of stream) {
         const choice = (chunk.choices || [])[0] || {};
         const piece = clean((choice.delta || {}).content || "");
+        if (!firstAt) firstAt = Date.now();
+        pieces++;
         if (piece) yield { type: "text", text: piece };
         if (choice.finish_reason === "length") yield { type: "truncated" };
       }
@@ -323,10 +339,17 @@ const Local = (() => {
       yield { type: "error", message: t("lStopped") + (e.message || e) };
       return;
     }
+    if (firstAt && pieces > 1) last = { engine: "web", backend: "web", speed: Math.round((pieces * 10000) / Math.max(1, Date.now() - firstAt)) / 10 };
     yield { type: "done", provider: "local", model: loadedId };
   }
 
-  return { MODELS, model, native, installedId, ready, download, remove, answer, ensureLoaded, fit, thinkFilter, chatml,
+  /** Which engine answered last and how many pieces of text it wrote a second (for Settings). */
+  function stats() {
+    if (last) return last;
+    return kind ? { engine: kind, backend: kind === "native" ? saved().backend || "" : "web", speed: 0 } : null;
+  }
+
+  return { MODELS, prime, stats, model, native, installedId, ready, download, remove, answer, ensureLoaded, fit, thinkFilter, chatml,
     isDownloading: () => !!downloading,
     engineKind: () => kind,
     backend: () => (kind === "native" ? saved().backend || "" : kind === "web" ? "web" : ""),

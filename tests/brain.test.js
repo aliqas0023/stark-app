@@ -30,6 +30,20 @@ test("system prompt has the name, Iraqi default and today's date", () => {
   assert.match(p, /phone/);
 });
 
+test("the brain on the phone gets a short prompt that stays the same all day, so it never re-reads it", () => {
+  const morning = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 19, 9, 0), { local: true });
+  const night = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 19, 23, 59), { local: true });
+  const full = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 19, 9, 0));
+  assert.equal(morning, night);
+  assert.match(morning, /2026-12-19 \(Saturday\)/);
+  assert.match(morning, /Your name is Stark/);
+  assert.match(morning, /إذا عندك أي سؤال/);           // still told who is "I" and who is "you"
+  assert.match(morning, /Iraqi Arabic/);
+  assert.ok(morning.length < full.length * 0.7, `${morning.length} vs ${full.length}`);
+  const msgs = Brain.toApi(Brain.DEFAULTS, [{ role: "user", content: "هلا" }], new Date(2026, 11, 19, 9, 0), { local: true });
+  assert.equal(msgs[0].content, morning);
+});
+
 test("streams Groq's answer and names the source", async () => {
   const calls = [];
   const fetchFn = async (url, opts) => { calls.push({ url, body: JSON.parse(opts.body), auth: opts.headers.Authorization }); return sse(["هلا", " بيك"]); };

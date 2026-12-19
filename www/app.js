@@ -540,7 +540,7 @@ async function runAnswer(view) {
   const history = chat.messages.slice();
   const last = history[history.length - 1];
   const hasImages = !!(last && last.images && last.images.length);
-  let messages = Brain.toApi(settings, history, new Date(), { tools: brainNow() !== "local" });
+  let messages = Brain.toApi(settings, history, new Date(), { tools: brainNow() !== "local", local: brainNow() === "local" });
   let full = "", via = "online", continues = 0, offerSubscribe = false;
   state.left = null;
   const made = [];
@@ -1147,6 +1147,13 @@ function renderModels() {
     list.appendChild(b);
   });
   $("#local-remove").hidden = !installed;
+  const st = installed && Local.stats();
+  const info = $("#local-info");
+  info.hidden = !st;
+  if (st) {
+    const where = st.engine === "web" ? t("engineWeb") : /metal|gpu|vulkan|opencl/i.test(st.backend) ? t("engineGpu") : t("engineCpu");
+    info.textContent = t("localOn", { engine: where }) + (st.speed ? " · " + t("localSpeed", { n: st.speed }) : "");
+  }
 }
 
 async function downloadModel(m) {
@@ -1386,7 +1393,11 @@ async function checkUpdate(byHand) {
 function warmLocal() {
   if (!Local.ready() || !Local.native) return;
   if (!(settings.mode === "local" || (settings.mode === "auto" && !state.online))) return;
-  setTimeout(() => { Local.ensureLoaded().catch(() => {}); }, 900);
+  setTimeout(() => {
+    Local.ensureLoaded()
+      .then(() => Local.prime(Brain.systemPrompt(settings, new Date(), { local: true })))
+      .catch(() => {});
+  }, 900);
 }
 
 /* ---------- wiring ---------- */

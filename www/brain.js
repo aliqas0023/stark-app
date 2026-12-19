@@ -48,6 +48,15 @@
     "Never invent search results, events, emails or files: if a tool fails or finds nothing, say so. " +
     "Files the user attached appear inside <<< >>> in their message.";
 
+  /* The brain on the phone is small and reads every word on the processor, so it gets a short version that stays the
+     same all day (date, no clock): it reads it once and keeps it in memory instead of re-reading the whole chat. */
+  const LOCAL_RULES =
+    "Reply in the language of the user's latest message: Iraqi Arabic for Iraqi or other dialects, Modern Standard " +
+    "Arabic for fusha, English for English.\n" +
+    "You are the speaker: use أنا/عندي for yourself and إنت/عندك for the user (right: «إذا عندك أي سؤال», wrong: " +
+    "«إذا عندي أي استفسار»). Spell words correctly.\n" +
+    "If the user only greets you, greet back briefly. Keep answers clear and short; put code in fenced blocks.";
+
   const pad = (n) => String(n).padStart(2, "0");
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -58,6 +67,7 @@
     const sign = off >= 0 ? "+" : "-";
     const zone = `UTC${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
     const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (opts.local) return `Your name is ${s.name}.\n${s.personality}\n${LOCAL_RULES}\nToday's date is ${date} (${DAYS[d.getDay()]}).`;
     return (
       `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
       `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.`
