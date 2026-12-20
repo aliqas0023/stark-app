@@ -214,6 +214,16 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - name: Which phones this update is for
+        id: who
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          # "[ios]" or "[android]" in the commit message sends the update to that phone only; otherwise both get it
+          p="android, ios"
+          case "$MSG" in *"[ios]"*) p="ios" ;; *"[android]"*) p="android" ;; esac
+          echo "platforms=$p" >> "$GITHUB_OUTPUT"
+          echo "this update is for: $p"
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
@@ -222,5 +232,6 @@ jobs:
           make_latest: true
           body: |
             Stark-android.apk: للأندرويد (افتحه من التلفون ونصّبه).
-            Stark-iphone.ipa: للآيفون (افتحه بـ AltStore).
+            Stark-iphone.ipa: للآيفون (نصّبه بـ Sideloadly من اللابتوب).
+            Platforms: ${{ steps.who.outputs.platforms }}
           files: out/*

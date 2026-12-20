@@ -19,7 +19,8 @@ function memoryStore() {
 }
 
 function fakeFetch(body, calls) {
-  return async (url) => { calls.push(url); return { ok: true, json: async () => body }; };
+  const list = Array.isArray(body) ? body : [body];
+  return async (url) => { calls.push(url); return { ok: true, json: async () => list }; };
 }
 
 test("versions compare by number, not by text", () => {
@@ -43,7 +44,31 @@ test("a newer release is offered", async () => {
   assert.equal(found.version, "1.0.9");
   assert.match(found.url, /\.apk$/);
   assert.equal(calls.length, 1);
-  assert.match(calls[0], /api\.github\.com\/repos\/aliqas0023\/stark-app\/releases\/latest$/);
+  assert.match(calls[0], /api\.github\.com\/repos\/aliqas0023\/stark-app\/releases\?per_page=\d+$/);
+});
+
+const only = (tag, platforms) => ({ ...release, tag_name: tag, body: "Stark\nPlatforms: " + platforms });
+
+test("Android and iPhone each follow their own updates", async () => {
+  const list = [only("v1.0.12", "ios"), only("v1.0.11", "android"), only("v1.0.10", "android, ios"), release];
+  const a = await Update.check({ current: "1.0.9", platform: "android", fetchFn: fakeFetch(list, []), store: memoryStore(), now: 1 });
+  const i = await Update.check({ current: "1.0.9", platform: "ios", fetchFn: fakeFetch(list, []), store: memoryStore(), now: 1 });
+  assert.equal(a.version, "1.0.11");
+  assert.equal(i.version, "1.0.12");
+  assert.match(i.url, /\.ipa$/);
+});
+
+test("an update made only for iPhone is never offered to Android", async () => {
+  const list = [only("v1.0.12", "ios"), { ...release, tag_name: "v1.0.9" }];
+  assert.equal(await Update.check({ current: "1.0.9", platform: "android", fetchFn: fakeFetch(list, []), store: memoryStore(), now: 1 }), null);
+});
+
+test("a release that names no platform is for both, and drafts or test builds are skipped", async () => {
+  const list = [{ ...release, tag_name: "v1.0.14", draft: true }, { ...release, tag_name: "v1.0.13", prerelease: true }, release];
+  const a = await Update.check({ current: "1.0.7", platform: "android", fetchFn: fakeFetch(list, []), store: memoryStore(), now: 1 });
+  assert.equal(a.version, "1.0.9");
+  assert.deepEqual(Update.platformsOf({ body: "Platforms: Android , iOS" }), ["android", "ios"]);
+  assert.equal(Update.platformsOf({ body: "no line here" }), null);
 });
 
 test("nothing is offered when the app is up to date", async () => {

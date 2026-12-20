@@ -36,6 +36,24 @@ const Update = (() => {
     };
   }
 
+  /** Which phones a release is for, from its "Platforms: android, ios" line; null when it names none (= both). */
+  function platformsOf(release) {
+    const m = /^\s*platforms?\s*:\s*([a-z ,]+)$/im.exec((release && release.body) || "");
+    if (!m) return null;
+    const list = m[1].split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
+    return list.length ? list : null;
+  }
+
+  /** The newest finished release meant for this phone: Android and iPhone each follow their own updates. */
+  function newestFor(releases, platform) {
+    for (const r of Array.isArray(releases) ? releases : [releases]) {
+      if (!r || r.draft || r.prerelease) continue;
+      const ps = platformsOf(r);
+      if (!ps || ps.includes(platform)) return r;
+    }
+    return null;
+  }
+
   /** Returns {version, url, page} when GitHub has something newer than `current`, else null. */
   async function check({ current, platform, fetchFn, store, now = Date.now(), force = false }) {
     if (!current || !platform || platform === "web") return null;
@@ -45,10 +63,11 @@ const Update = (() => {
     let found = saved.found || null;
     if (force || !saved.at || now - saved.at >= EVERY) {
       try {
-        const r = await fetchFn(`https://api.github.com/repos/${REPO}/releases/latest`,
+        const r = await fetchFn(`https://api.github.com/repos/${REPO}/releases?per_page=20`,
           { headers: { Accept: "application/vnd.github+json" } });
         if (!r.ok) return null;
-        found = pick(await r.json(), platform);
+        const mine = newestFor(await r.json(), platform);
+        found = mine ? pick(mine, platform) : null;
         write(store, Object.assign(saved, { at: now, found }));
       } catch (_) {
         return null;
@@ -151,7 +170,7 @@ const Update = (() => {
     return x.startsWith("web-") && x === bundleName(b);
   }
 
-  return { check, newer, pick, parse, later, shouldPrompt, plan, webAllowed, prepareWeb, fetchManifest, sha256, SNAPSHOTS,
+  return { check, newer, pick, platformsOf, newestFor, parse, later, shouldPrompt, plan, webAllowed, prepareWeb, fetchManifest, sha256, SNAPSHOTS,
     bundleName, sameBundle };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Update;

@@ -61,7 +61,7 @@ async def main():
             b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
             ctx = await b.new_context(viewport={"width": 412, "height": 900})
             await ctx.route("https://api.github.com/**", lambda r: r.fulfill(
-                status=200, content_type="application/json", body=json.dumps(release), headers={"Access-Control-Allow-Origin": "*"}))
+                status=200, content_type="application/json", body=json.dumps([release]), headers={"Access-Control-Allow-Origin": "*"}))
             async def raw_route(route):
                 name = route.request.url[len(raw):]
                 downloaded.append(name)
