@@ -7,7 +7,12 @@
 
 const GROQ = "https://api.groq.com/openai/v1";
 
-const CHAT_MODELS = new Set(["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+const CHAT_MODELS = new Set(["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "stark/coder"]);
+/* Cloudflare's own brains on the same account (free each day): the strongest coder for code and designs, and an
+   automatic backup when Groq is busy. Tried in order; each one's daily allowance running out moves to the next. */
+const CF_CODER = ["@cf/moonshotai/kimi-k2.7-code", "@cf/openai/gpt-oss-120b"];
+const CF_BACKUP = ["@cf/openai/gpt-oss-120b"];
+const CF_MAX_ANSWER = 8192;
 const STT_MODELS = new Set(["whisper-large-v3-turbo", "whisper-large-v3"]);
 const TTS_MODELS = new Set(["canopylabs/orpheus-arabic-saudi", "canopylabs/orpheus-v1-english"]);
 const CHAT_FIELDS = ["model", "messages", "stream", "temperature", "top_p", "reasoning_effort", "max_completion_tokens", "stop",
@@ -198,6 +203,66 @@ async function relay(upstream, origin) {
   return reply(502, "the brain is not answering right now", origin);
 }
 
+/** Messages for a brain without tools: earlier tool calls and their results become plain text it can read. */
+function plainMessages(messages) {
+  const out = [];
+  for (const m of messages) {
+    if (!m || typeof m !== "object") continue;
+    const text = typeof m.content === "string" ? m.content
+      : Array.isArray(m.content) ? m.content.filter((p) => p && p.type === "text").map((p) => p.text).join("\n") : "";
+    if (m.role === "tool") out.push({ role: "user", content: "(result of a tool Stark used)\n" + text });
+    else if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+      const used = m.tool_calls.map((c) => (c.function && c.function.name) || "tool").join(", ");
+      out.push({ role: "assistant", content: (text ? text + "\n" : "") + "(used: " + used + ")" });
+    } else if (["system", "user", "assistant"].includes(m.role)) out.push({ role: m.role, content: text });
+  }
+  return out;
+}
+
+/** Cloudflare streams either OpenAI-style chunks or {"response": "..."}; the app always gets OpenAI-style chunks. */
+function asOpenAI(stream) {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  let buf = "";
+  const line = (raw, c) => {
+    const l = raw.trim();
+    if (!l.startsWith("data:")) return;
+    const data = l.slice(5).trim();
+    if (data === "[DONE]") { c.enqueue(enc.encode("data: [DONE]\n\n")); return; }
+    let j;
+    try { j = JSON.parse(data); } catch (_) { return; }
+    if (j && Array.isArray(j.choices)) { c.enqueue(enc.encode("data: " + JSON.stringify(j) + "\n\n")); return; }
+    if (j && typeof j.response === "string" && j.response) {
+      c.enqueue(enc.encode("data: " + JSON.stringify({ choices: [{ index: 0, delta: { content: j.response } }] }) + "\n\n"));
+    }
+  };
+  return stream.pipeThrough(new TransformStream({
+    transform(chunk, c) {
+      buf += dec.decode(chunk, { stream: true });
+      const parts = buf.split("\n");
+      buf = parts.pop();
+      for (const p of parts) line(p, c);
+    },
+    flush(c) { if (buf) line(buf, c); },
+  }));
+}
+
+/** Answers from Cloudflare's brains, trying each in turn; null when none of them can answer right now. */
+async function cloudflare(env, models, clean, origin, tag) {
+  if (!env.AI) return null;
+  const input = { messages: plainMessages(clean.messages), stream: true,
+    max_tokens: Math.min(CF_MAX_ANSWER, Number(clean.max_completion_tokens) || CF_MAX_ANSWER) };
+  if (typeof clean.temperature === "number") input.temperature = clean.temperature;
+  for (const model of models) {
+    try {
+      const out = await env.AI.run(model, input);
+      if (!out || typeof out.pipeThrough !== "function") continue;
+      return new Response(asOpenAI(out), { status: 200, headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store",
+        "X-Stark-Backup": tag, ...cors(origin) } });
+    } catch (_) { /* this one's allowance is used up or it is down: try the next */ }
+  }
+  return null;
+}
+
 async function chat(request, env, origin) {
   let body;
   try { body = await request.json(); } catch (_) { return reply(400, "bad request", origin); }
@@ -207,12 +272,25 @@ async function chat(request, env, origin) {
   const clean = {};
   for (const k of CHAT_FIELDS) if (body[k] !== undefined) clean[k] = body[k];
   const asked = Number(body.max_completion_tokens || body.max_tokens || MAX_ANSWER);
+  if (body.model === "stark/coder") {
+    clean.max_completion_tokens = Math.min(CF_MAX_ANSWER, asked > 0 ? asked : CF_MAX_ANSWER);
+    return (await cloudflare(env, CF_CODER, clean, origin, "coder")) || reply(429, "busy", origin, { "Retry-After": "10" });
+  }
   clean.max_completion_tokens = Math.min(MAX_ANSWER, asked > 0 ? asked : MAX_ANSWER);
-  const upstream = await fetch(GROQ + "/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
-    body: JSON.stringify(clean),
-  });
+  let upstream;
+  try {
+    upstream = await fetch(GROQ + "/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
+      body: JSON.stringify(clean),
+    });
+  } catch (_) { upstream = null; }
+  // Groq busy or down: the server switches to Cloudflare's brain by itself
+  if (!upstream || upstream.status === 429 || upstream.status >= 500) {
+    const backup = await cloudflare(env, CF_BACKUP, clean, origin, "cloudflare");
+    if (backup) return backup;
+    if (!upstream) return reply(502, "the brain is not answering right now", origin);
+  }
   return relay(upstream, origin);
 }
 

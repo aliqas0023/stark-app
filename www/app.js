@@ -137,13 +137,37 @@ function renderMarkdown(target, text) {
     const bar = document.createElement("div");
     bar.className = "code-bar";
     bar.innerHTML = `<span>${lang || "code"}</span>`;
+    const tools = document.createElement("span");
+    const runs = window.Runner && Runner.kind(lang, code.textContent);
+    if (runs) {
+      const run = document.createElement("button");
+      run.type = "button";
+      run.className = "run";
+      run.textContent = "▶ " + t("run");
+      run.addEventListener("click", () => { tap(); openRunner(runs, code.textContent); });
+      tools.appendChild(run);
+    }
     const copy = document.createElement("button");
     copy.type = "button";
     copy.textContent = t("copy");
     copy.addEventListener("click", () => copyText(code.textContent));
-    bar.appendChild(copy);
+    tools.appendChild(copy);
+    bar.appendChild(tools);
     pre.replaceWith(box);
     box.append(bar, pre);
+    // a whole page or game is folded, so the chat stays readable; Run is what matters
+    if (runs === "page" && code.textContent.split("\n").length > 14) {
+      box.classList.add("collapsed");
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "code-more";
+      more.textContent = t("showCode");
+      more.addEventListener("click", () => {
+        const open = box.classList.toggle("collapsed") === false;
+        more.textContent = open ? t("hideCode") : t("showCode");
+      });
+      box.appendChild(more);
+    }
   });
   target.querySelectorAll("a").forEach((a) => { a.target = "_blank"; a.rel = "noopener"; });
 }
@@ -1107,7 +1131,25 @@ function openSettings(page) {
 
 function goPage(name) { state.pages.push(name); showPage(name); }
 
+/* ---------- running what Stark builds ---------- */
+let runnerShown = null;   // {kind, code}
+function openRunner(kind, code) {
+  runnerShown = { kind, code };
+  const frame = $("#runner-frame");
+  frame.setAttribute("sandbox", Runner.SANDBOX);
+  frame.classList.toggle("dark", kind !== "page");
+  $("#runner-title").textContent = kind === "page" ? t("runPage") : kind === "python" ? "Python" : "JavaScript";
+  frame.srcdoc = Runner.srcdoc(kind, code, { loading: t("pyLoading") });
+  $("#runner").hidden = false;
+}
+function closeRunner() {
+  $("#runner").hidden = true;
+  $("#runner-frame").srcdoc = "";   // stop whatever was running
+  runnerShown = null;
+}
+
 function back() {
+  if (!$("#runner").hidden) { closeRunner(); return true; }
   if (!els.sheet.hidden) { closeSheet(); return true; }
   if (scanning) { stopScan(); return true; }
   if (state.voiceMode) { stopVoiceMode(); return true; }
@@ -1434,6 +1476,8 @@ function warmLocal() {
 
 /* ---------- wiring ---------- */
 function wire() {
+  $("#runner-close").addEventListener("click", () => { tap(); closeRunner(); });
+  $("#runner-again").addEventListener("click", () => { tap(); if (runnerShown) openRunner(runnerShown.kind, runnerShown.code); });
   try { watchKeyboard(); } catch (_) { /* the keyboard is a nicety; the buttons below must always be wired */ }
   $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast(t("updateCheckFailed"))); });
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });

@@ -127,6 +127,17 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .code-bar { display: flex; align-items: center; justify-content: space-between; padding: .3rem .4rem .3rem .8rem;
   background: rgba(30, 74, 99, .35); font-family: var(--mono); font-size: .75rem; color: var(--muted); }
 .code-bar button { border: 0; background: none; color: var(--text-2); font-family: var(--body); font-size: .8rem; padding: .3rem .5rem; border-radius: .5rem; }
+.code-bar .run { color: var(--accent, #5fd4e8); font-weight: 600; }
+.code.collapsed pre { max-height: 9.5rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.code-more { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text-2);
+  font-family: var(--body); font-size: .8rem; padding: .45rem; }
+.runner { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg, #071723); }
+.runner[hidden] { display: none; }
+.runner-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: calc(env(safe-area-inset-top) + .35rem) .5rem .35rem; border-bottom: 1px solid var(--line); }
+.runner-bar b { font-size: .95rem; }
+#runner-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+#runner-frame.dark { background: #06121c; }
 .acts { display: flex; gap: .1rem; margin-top: .3rem; margin-inline-start: -.5rem; }
 .acts button { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border: 0; border-radius: .7rem; background: none; color: var(--muted); }
 .acts button:active, .acts button.on { color: var(--brass); background: var(--raise); }

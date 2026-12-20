@@ -41,6 +41,15 @@
     "on a phone screen. When you write code, write complete working code in fenced code blocks with the language " +
     "name; the app has a Copy button under each block.";
 
+  const BUILD_RULES =
+    "When the user asks you to build or design something they can see or use (a page, app, game, calculator, chart, " +
+    "design, card or animation), reply with ONE complete, self-contained HTML file in a single ```html code block: inline " +
+    "CSS and JavaScript, no other files (libraries or fonts only from cdn.jsdelivr.net or cdnjs.cloudflare.com), made " +
+    "for a phone screen, right-to-left when the text is Arabic, polished and working on the first try. Write one short " +
+    "line before the code saying what you made and one after it saying they can tap «تشغيل» to open it. To show a " +
+    "result or a quick calculation, write JavaScript in a ```javascript block or Python in a ```python block that prints " +
+    "its output; Stark runs them and shows what they print.";
+
   const TOOL_RULES =
     "You have tools. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
     "are not sure about, and list the links you used at the end. Use the Google tools only when the user asks about " +
@@ -71,7 +80,7 @@
     const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     if (opts.local) return `Your name is ${s.name}.\n${s.personality}\n${LOCAL_RULES}\nToday's date is ${date} (${DAYS[d.getDay()]}).`;
     return (
-      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
+      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n${BUILD_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
       `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.`
     );
   }
@@ -129,11 +138,29 @@
 
   const hasBrain = (settings) => !!(groqAccess(settings) || (settings.geminiKey || "").trim());
 
-  /** Which brains to try, in order. */
-  function plan(settings, hasImages) {
-    const groq = groqAccess(settings) ? GROQ_MODELS.map((m) => ({ provider: "groq", model: m })) : [];
+  /** Is the person asking Stark to build, design or code something? Then the strongest coder goes first. */
+  const BUILD_WORDS = new RegExp([
+    "سوي(?:لي|لنا)?\\s+(?:لعب|تطبيق|موقع|صفح|برنامج|حاسب|تصميم|بطاق|لوح|اداة|أداة)", "صمم", "برمج", "كود", "سكربت",
+    "(?:اريد|أريد|ابي|أبي|اكتب|أكتب)\\s+(?:لعب|تطبيق|موقع|صفح|برنامج|كود|سكربت|حاسب)", "بايثون", "جافا\\s*سكربت", "html", "css",
+    "javascript", "python", "\\bcode\\b", "\\bscript\\b", "\\b(?:build|make|create|design|write)\\b.{0,30}\\b(?:app|game|website|site|page|calculator|dashboard|tool|program|landing)",
+  ].join("|"), "i");
+  function wantsBuild(messages) {
+    const last = (messages || []).filter((m) => m && m.role === "user").pop();
+    if (!last) return false;
+    const text = typeof last.content === "string" ? last.content
+      : Array.isArray(last.content) ? last.content.filter((p) => p && p.type === "text").map((p) => p.text).join(" ") : "";
+    return BUILD_WORDS.test(text.slice(-1500));
+  }
+
+  /** Which brains to try, in order. Building through Stark's server: the coder first, then the biggest model. */
+  function plan(settings, hasImages, building = false) {
+    let groq = groqAccess(settings) ? GROQ_MODELS.map((m) => ({ provider: "groq", model: m })) : [];
     const gemini = (settings.geminiKey || "").trim() ? GEMINI_MODELS.map((m) => ({ provider: "gemini", model: m })) : [];
     if (hasImages) return gemini.concat(groq.filter((g) => g.model.startsWith("qwen/")));
+    if (building && groq.length) {
+      groq = groq.filter((g) => g.model === "openai/gpt-oss-120b").concat(groq.filter((g) => g.model !== "openai/gpt-oss-120b"));
+      if (!(settings.groqKey || "").trim()) groq.unshift({ provider: "groq", model: "stark/coder" });
+    }
     return groq.concat(gemini);
   }
 
@@ -217,7 +244,8 @@
    */
   async function* answer({ settings, messages, hasImages = false, fetchFn, signal, tools }) {
     const go = fetchFn || ((u, o) => fetch(u, o));
-    const tries = plan(settings, hasImages);
+    const building = !hasImages && wantsBuild(messages);
+    const tries = plan(settings, hasImages, building);
     if (!tries.length) { yield { type: "error", message: NOTICES.nokey }; return; }
     const offered = tools && tools.specs && tools.specs.length ? tools : null;
     const convo = messages.slice();      // grows with tool rounds, and carries over if one brain gives up
@@ -233,7 +261,8 @@
         // calmer than the default (1.0): fewer slips in the dialect, same substance
         const body = { model: t.model, messages: convo, stream: true, temperature: 0.6, top_p: 0.9 };
         if (!gemini && t.model.startsWith("qwen/")) body.reasoning_effort = "none";
-        if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
+        if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = building ? "medium" : "low";
+        if (t.model === "stark/coder") body.max_completion_tokens = 8192;      // room for a whole app
         if (gemini && !noThinking.has(t.model)) body.reasoning_effort = "low";
         const toolsOn = offered && rounds < MAX_ROUNDS;
         if (offered) {
@@ -445,7 +474,7 @@
     }
   }
 
-  const Brain = { DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
+  const Brain = { wantsBuild, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
     groqAccess, hasBrain,
     kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES, getPlan, redeem, makeCodes };
   root.Brain = Brain;

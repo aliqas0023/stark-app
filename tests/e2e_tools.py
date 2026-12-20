@@ -57,7 +57,8 @@ async def main_flow(p):
                               locale="ar-IQ", timezone_id="Europe/Istanbul")
     seen = {"groq": [], "image": 0, "drive": 0, "events_post": [], "google": []}
     await ctx.add_init_script("""
-      if (!localStorage.getItem('stark.settings')) {
+      // only the app's own page: the box that runs what Stark builds has no storage of its own
+      if (window === window.top && !localStorage.getItem('stark.settings')) {
         localStorage.setItem('stark.settings', JSON.stringify({ groqKey: 'gsk_test', uiLang: 'ar', deviceId: '0f8c2a5e-4b1d-4c7e-9a33-6d2f1b0e7c11' }));
         localStorage.setItem('stark.google', JSON.stringify({ refresh: '1//r', access: 'ya29.t', exp: Date.now() + 3600e3, email: 'ali@example.com' }));
       }""")

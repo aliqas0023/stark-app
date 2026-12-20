@@ -323,3 +323,43 @@ test("answers are asked for with calm sampling, so the dialect stays tidy", asyn
   assert.equal(bodies[0].temperature, 0.6);
   assert.equal(bodies[0].top_p, 0.9);
 });
+
+/* ---------- building things: the strongest coder first ---------- */
+
+test("asking Stark to build or code something is recognised, in Arabic and English", () => {
+  for (const t of ["سويلي لعبة الثعبان", "اريد موقع لمطعمي", "اكتب كود بايثون يحسب المعدل", "صمملي بطاقة دعوة",
+    "build me a calculator app", "write a python script", "make a landing page in html"]) {
+    assert.equal(Brain.wantsBuild([{ role: "user", content: t }]), true, t);
+  }
+  for (const t of ["هلا", "شلونك", "شنو الطقس اليوم", "what time is it in Tokyo"]) {
+    assert.equal(Brain.wantsBuild([{ role: "user", content: t }]), false, t);
+  }
+  assert.equal(Brain.wantsBuild([{ role: "user", content: [{ type: "text", text: "سويلي تطبيق ملاحظات" }] }]), true);
+});
+
+test("for building, Stark's server tries the coder first, then the big model; your own key never uses the coder", () => {
+  const p = Brain.plan(viaServer, false, true).map((t) => t.model);
+  assert.equal(p[0], "stark/coder");
+  assert.ok(p.indexOf("openai/gpt-oss-120b") < p.indexOf("qwen/qwen3.8-27b"));
+  assert.ok(!Brain.plan(viaServer, false, false).some((t) => t.model === "stark/coder"));
+  assert.ok(!Brain.plan({ ...viaServer, groqKey: "gsk_mine" }, false, true).some((t) => t.model === "stark/coder"));
+});
+
+test("the coder gets room for a whole app; the big model thinks harder when building", async () => {
+  const bodies = [];
+  let n = 0;
+  const fetchFn = async (u, o) => { bodies.push(JSON.parse(o.body)); n++; return n === 1 ? new Response("{}", { status: 429 }) : sse(["<html>"]); };
+  await collect(Brain.answer({ settings: viaServer, messages: [{ role: "user", content: "سويلي لعبة" }], fetchFn }));
+  assert.equal(bodies[0].model, "stark/coder");
+  assert.equal(bodies[0].reasoning_effort, undefined);
+  assert.equal(bodies[0].max_completion_tokens, 8192);
+  assert.equal(bodies[1].model, "openai/gpt-oss-120b");
+  assert.equal(bodies[1].reasoning_effort, "medium");
+});
+
+test("the online brain is told to deliver a build as one working page the app can run", () => {
+  const p = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 20, 10, 0));
+  assert.match(p, /```html/);
+  assert.match(p, /self-contained/);
+  assert.match(p, /```python/);
+});

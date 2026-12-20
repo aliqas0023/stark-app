@@ -493,3 +493,63 @@ test("Stark has a public home page, privacy policy and terms (Google needs them 
   assert.match(privacy, /not sell|لا (?:نبيع|يبيع)/i);
   assert.match(privacy, /Limited Use/);   // Google's API Services User Data Policy wording
 });
+
+/* Automatic backup: Cloudflare's own brains on the same account, free each day. */
+function sse(chunks) {
+  const enc = new TextEncoder();
+  return new ReadableStream({ start(c) { for (const ch of chunks) c.enqueue(enc.encode(ch)); c.close(); } });
+}
+function fakeAI(runs, answer = () => sse(['data: {"response":"هلا"}\n\n', "data: [DONE]\n\n"])) {
+  return { run: async (model, input) => { runs.push({ model, input }); return answer(model, input); } };
+}
+async function textOf(res) { return new TextDecoder().decode(new Uint8Array(await res.arrayBuffer())); }
+
+test("when Groq is busy, the server answers from Cloudflare's brain instead, in the same format", async () => {
+  const calls = [], runs = [];
+  upstream(calls, () => new Response("{}", { status: 429 }));
+  const res = await worker.fetch(chat({ ...good, tools: [{ type: "function", function: { name: "web_search", parameters: {} } }] }),
+    env({ AI: fakeAI(runs) }));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("X-Stark-Backup"), "cloudflare");
+  assert.equal(runs[0].model, "@cf/openai/gpt-oss-120b");
+  assert.equal(runs[0].input.stream, true);
+  assert.equal(runs[0].input.tools, undefined, "tools stay with Groq");
+  const out = await textOf(res);
+  assert.match(out, /"choices":\[\{"index":0,"delta":\{"content":"هلا"\}/);
+  assert.match(out, /data: \[DONE\]/);
+});
+
+test("code and design requests go to Cloudflare's strongest coder, and its own stream passes through", async () => {
+  const calls = [], runs = [];
+  upstream(calls);
+  const chunk = 'data: {"choices":[{"index":0,"delta":{"content":"<html>"}}]}\n\n';
+  const res = await worker.fetch(chat({ model: "stark/coder", messages: [{ role: "user", content: "سويلي لعبة" },
+    { role: "assistant", content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "web_search", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "c1", content: "نتيجة" }], stream: true, max_completion_tokens: 9000 }),
+  env({ AI: fakeAI(runs, () => sse([chunk, "data: [DONE]\n\n"])) }));
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 0, "Groq is not asked");
+  assert.equal(runs[0].model, "@cf/moonshotai/kimi-k2.7-code");
+  assert.ok(runs[0].input.max_tokens <= 8192);
+  assert.ok(runs[0].input.messages.every((m) => ["system", "user", "assistant"].includes(m.role)), "tool turns become plain text");
+  assert.match(JSON.stringify(runs[0].input.messages), /نتيجة/);
+  assert.match(await textOf(res), /<html>/);
+});
+
+test("if the coder is unavailable, Cloudflare's next brain answers; if all are used up, the app hears 'busy'", async () => {
+  const runs = [];
+  const flaky = fakeAI(runs, (model) => { if (model.includes("kimi")) throw new Error("4006: daily free allocation used"); return sse(['data: {"response":"ok"}\n\n']); });
+  const res = await worker.fetch(chat({ model: "stark/coder", messages: [{ role: "user", content: "x" }], stream: true }), env({ AI: flaky }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(runs.map((r) => r.model), ["@cf/moonshotai/kimi-k2.7-code", "@cf/openai/gpt-oss-120b"]);
+  const dead = { run: async () => { throw new Error("4006"); } };
+  const res2 = await worker.fetch(chat({ model: "stark/coder", messages: [{ role: "user", content: "x" }], stream: true }), env({ AI: dead }));
+  assert.equal(res2.status, 429);
+});
+
+test("without Cloudflare's brain, Groq being busy is still passed on as before", async () => {
+  const calls = [];
+  upstream(calls, () => new Response("{}", { status: 429 }));
+  const res = await worker.fetch(chat(good), env());
+  assert.equal(res.status, 429);
+});
