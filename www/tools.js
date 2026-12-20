@@ -14,10 +14,14 @@ const Tools = (() => {
       "have changed. Returns titles, links and snippets; use open_page to read one when the snippets are not enough. " +
       "Mention the sources you used.", obj({ query: S }, ["query"])],
     open_page: ["Read the text of a web page by its URL (for example one from web_search).", obj({ url: S }, ["url"])],
-    make_image: ["Draw a picture, only when the user asks for an image or drawing. Write the prompt in English, detailed " +
-      "(subject, style, colours, light). The picture is shown to the user automatically. Never draw sexual content, real " +
-      "people, or copyrighted characters and logos. To change the last picture in the chat (one you drew or a photo the " +
-      "user sent) set edit=true and describe the whole new picture, e.g. 'the same cat, now wearing a red hat'.",
+    make_image: ["Draw a picture, or change one, when the user asks. Write the prompt in English, detailed (subject, " +
+      "style, colours, light). The picture is shown to the user automatically. To change the last picture in the chat " +
+      "(one you drew, or a photo the user sent: of themselves, or of people who are fine with it) set edit=true and " +
+      "describe the whole new picture, e.g. 'the same man, sitting at a seaside cafe table, same face and clothes'. " +
+      "Do it, like a photo editor app: a new place or background, clothes, light, season, an art style. Keep the face and " +
+      "features exactly as they are, and say so in the prompt. Never: nude or sexual pictures, removing clothes, gore, " +
+      "a real person in a fake or harmful scene (crime, violence, a fake news photo), children in anything but harmless " +
+      "fun, public figures or celebrities, copyrighted characters and logos.",
       obj({ prompt: S, edit: { type: "boolean" } }, ["prompt"])],
     make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a study guide, a report, a CV, a letter. Cover " +
       "EVERYTHING they asked for (every question in their file, not only the first). Write it like an excellent teacher: " +
@@ -33,7 +37,10 @@ const Tools = (() => {
       "for colours, set accent (headings, boxes, title band) and paper (a light page colour) as hex, e.g. bronze #9c6b30 " +
       "on #fffaf3. The app lays it out on A4 pages and shows a card to open and share it.",
       obj({ title: S, content: S, part: { type: "integer" }, total: { type: "integer" }, last: { type: "boolean" },
-        accent: S, paper: S }, ["title", "content"])],
+        accent: S, paper: S, text: S }, ["title", "content"])],
+    restyle_pdf: ["Change only the colours of the last PDF made in this chat, without writing it again: accent (headings, " +
+      "boxes), paper (light page colour), text (the writing, dark; black is #111111), as hex. The user gets the new file at " +
+      "once. Use this whenever the user only wants a PDF's colours or look changed.", obj({ accent: S, paper: S, text: S })],
     make_file: ["Make a Word (docx), Excel (xlsx) or PowerPoint (pptx) file for the user. docx: content is the whole " +
       "document in Markdown (headings, lists, tables, math in LaTeX). xlsx: sheets is a list of {name, columns: header " +
       "names, rows: lists of cells}; a cell starting with '=' is a formula like =SUM(B2:B9). pptx: slides is a list of " +
@@ -77,7 +84,7 @@ const Tools = (() => {
   const GOOGLE_TOOLS = ["calendar_events", "calendar_add_event", "tasks_list", "tasks_add", "gmail_search", "gmail_read",
     "drive_search", "drive_read"];
   const STATUS = { web_search: "toolSearching", open_page: "toolReading", make_image: "toolDrawing", make_pdf: "toolPdf",
-    run_python: "toolPython", make_file: "toolFile", make_chart: "toolChart", remember: "toolRemember", forget: "toolRemember",
+    run_python: "toolPython", make_file: "toolFile", make_chart: "toolChart", restyle_pdf: "toolPdf", remember: "toolRemember", forget: "toolRemember",
     set_reminder: "toolReminder", list_reminders: "toolReminder", cancel_reminder: "toolReminder",
     today_brief: "toolToday",
     calendar_events: "toolCalendar", calendar_add_event: "toolCalendar", tasks_list: "toolTasks", tasks_add: "toolTasks",
@@ -153,6 +160,8 @@ const Tools = (() => {
       const accent = hex(args.accent), paper = hex(args.paper);
       if (accent && light(accent) < 0.75) doc.accent = accent;        // must stand out on a light page
       if (paper && light(paper) > 0.85) doc.paper = paper;            // pages stay light and easy on the eyes
+      const ink = hex(args.text);
+      if (ink && light(ink) < 0.4) doc.text = ink;                    // the writing must stay dark
       doc.writing = true;
       open = doc;
       deps.ui.showDoc(doc);
@@ -184,6 +193,7 @@ const Tools = (() => {
   function specs() {
     const names = ["web_search", "open_page", "today_brief", "make_pdf", "make_file", "make_chart", "remember", "forget"];
     if (deps.remind) names.push("set_reminder", "list_reminders", "cancel_reminder");
+    if (deps.lastDoc) names.push("restyle_pdf");
     if (deps.python) names.push("run_python");
     if (deps.device()) names.push("make_image");
     if (deps.google && deps.google.linked()) names.push(...GOOGLE_TOOLS);
@@ -243,6 +253,21 @@ const Tools = (() => {
       case "open_page": return deps.web.openPage(args.url, { signal });
       case "make_image": return image(String(args.prompt || ""), !!args.edit);
       case "make_pdf": return pdfPart(args);
+      case "restyle_pdf": {
+        const last = deps.lastDoc ? deps.lastDoc() : null;
+        if (!last) return { error: "There is no PDF in this chat yet: make one with make_pdf." };
+        const doc = { title: last.title, markdown: last.markdown };
+        const accent = hex(args.accent) || last.accent, paper = hex(args.paper) || last.paper, ink = hex(args.text) || last.text;
+        if (args.accent && !(hex(args.accent) && light(hex(args.accent)) < 0.75)) return { error: "That accent is too pale to see on a light page." };
+        if (args.paper && !(hex(args.paper) && light(hex(args.paper)) > 0.85)) return { error: "The page colour must stay light." };
+        if (args.text && !(hex(args.text) && light(hex(args.text)) < 0.4)) return { error: "The writing must stay dark enough to read." };
+        if (accent) doc.accent = accent;
+        if (paper) doc.paper = paper;
+        if (ink) doc.text = ink;
+        doc.writing = false;
+        deps.ui.showDoc(doc);
+        return { ok: true, finished: true };
+      }
       case "remember": {
         const fact = String(args.fact || "").trim().slice(0, 200);
         if (!fact) return { error: "fact is empty" };

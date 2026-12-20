@@ -1290,6 +1290,7 @@ function setupHelpers() {
     chart: (spec) => Office.chart(spec),
     remind: Reminders.ok() ? Reminders : null,
     lastPicture: latestPicture,
+    lastDoc: latestPdf,
     ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); },
       showDoc: (d) => { if (state.showDoc) state.showDoc(d); } },
   });
@@ -1408,11 +1409,11 @@ function openRunner(kind, code) {
 /* ---------- PDF files ---------- */
 const pdfMade = new Map();   // the same document is made once per run
 async function pdfOf(d) {
-  const key = [d.title, d.accent, d.paper, d.markdown].join("\n");
+  const key = [d.title, d.accent, d.paper, d.text, d.markdown].join("\n");
   if (pdfMade.has(key)) return pdfMade.get(key);
   toast(t("pdfMaking"));
   try {
-    const r = await Pdf.make({ title: d.title, markdown: d.markdown, accent: d.accent, paper: d.paper,
+    const r = await Pdf.make({ title: d.title, markdown: d.markdown, accent: d.accent, paper: d.paper, text: d.text,
       render: (el, md) => renderMarkdown(el, md, { plain: true }) });
     pdfMade.set(key, r);
     return r;
@@ -1479,6 +1480,15 @@ function askToChange() {
   els.input.dispatchEvent(new Event("input"));
   els.input.focus();
   try { els.input.setSelectionRange(els.input.value.length, els.input.value.length); } catch (_) {}
+}
+/** The latest PDF in this chat (for changing only its colours). */
+function latestPdf() {
+  const msgs = (state.chat && state.chat.messages) || [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const list = (msgs[i].docs || []).filter((d) => !d.kind || d.kind === "pdf");
+    if (list.length) return list[list.length - 1];
+  }
+  return null;
 }
 /** The latest picture in this chat (drawn by Stark or sent by the person), small enough to send for a change. */
 async function latestPicture() {

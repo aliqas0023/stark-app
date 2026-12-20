@@ -110,7 +110,7 @@ const VoiceFx = (() => {
 
   /** The same voice, worked out without playing it (for checks): an AudioBuffer → the processed AudioBuffer. */
   async function render(buffer) {
-    const seconds = buffer.duration / RATE + 0.6;
+    const seconds = buffer.duration / RATE + 0.3;   // a short ring-out, so pieces follow each other closely
     const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const off = new C(1, Math.ceil(seconds * buffer.sampleRate), buffer.sampleRate);
     const src = off.createBufferSource();
@@ -122,8 +122,8 @@ const VoiceFx = (() => {
   }
 
   /** A sound as a WAV file (16-bit, all channels mixed to one). */
-  function encodeWav(buffer) {
-    const n = buffer.length, rate = buffer.sampleRate, chans = buffer.numberOfChannels;
+  function encodeWav(buffer, from = 0, to = buffer.length) {
+    const n = Math.max(0, to - from), rate = buffer.sampleRate, chans = buffer.numberOfChannels;
     const out = new ArrayBuffer(44 + n * 2);
     const v = new DataView(out);
     const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -134,7 +134,7 @@ const VoiceFx = (() => {
     for (let c = 0; c < chans; c++) data.push(buffer.getChannelData(c));
     for (let i = 0; i < n; i++) {
       let s = 0;
-      for (let c = 0; c < chans; c++) s += data[c][i];
+      for (let c = 0; c < chans; c++) s += data[c][from + i];
       s = Math.max(-1, Math.min(1, s / chans));
       v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
     }
@@ -150,7 +150,13 @@ const VoiceFx = (() => {
       const decoder = new C(1, 1, 24000);
       const buffer = await decoder.decodeAudioData(await blob.arrayBuffer());
       const out = await render(buffer);
-      return new Blob([encodeWav(out)], { type: "audio/wav" });
+      // no long silence before or after the words: the pieces then join up without gaps
+      const d = out.getChannelData(0), quiet = 0.008, pad = Math.round(out.sampleRate * 0.08);
+      let a = 0, b = d.length - 1;
+      while (a < d.length && Math.abs(d[a]) < quiet) a++;
+      while (b > a && Math.abs(d[b]) < quiet) b--;
+      if (a >= b) return new Blob([encodeWav(out)], { type: "audio/wav" });
+      return new Blob([encodeWav(out, Math.max(0, a - pad), Math.min(d.length, b + pad * 2))], { type: "audio/wav" });
     } catch (_) { return null; }
   }
 

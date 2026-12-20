@@ -47,6 +47,10 @@ async def main():
             await route.fulfill(status=200, headers={"Content-Type": "audio/wav", "Access-Control-Allow-Origin": "*"}, body=tone())
         await ctx.route("https://api.groq.com/openai/v1/audio/speech", tts)
         page = await ctx.new_page()
+
+        async def slow_tts(route):
+            spoken.append(json.loads(route.request.post_data or "{}"))
+            await route.fulfill(status=200, headers={"Content-Type": "audio/wav", "Access-Control-Allow-Origin": "*"}, body=tone(1.5))
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(f"http://127.0.0.1:{PORT}/www/")
@@ -92,11 +96,37 @@ async def main():
         check(await page.evaluate("window.__fx") == 1, "the speech went through Stark's voice")
         check(await page.evaluate("window.__played") == 1, "and played as a sound file")
 
+        # the next piece is fetched and made ready while the one before it plays, so the speech doesn't stop between pieces
+        await page.evaluate("""(() => { window.__t = { ended: [], made: [] };
+          const play = HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play = function () {
+            this.addEventListener('ended', () => window.__t.ended.push(performance.now()), { once: true });
+            return play.call(this);
+          };
+          const toWav = VoiceFx.toWav;
+          VoiceFx.toWav = (...a) => { window.__t.made.push(performance.now()); return toWav(...a); }; })()""")
+        times_before = len(spoken)
+        await page.evaluate("""(() => { window.__reqs = []; const f = window.fetch;
+          window.fetch = (u, o) => { if (String(u).includes('/audio/speech')) window.__reqs.push(performance.now()); return f(u, o); }; })()""")
+        await page.route("https://api.groq.com/openai/v1/audio/speech", lambda r: asyncio.ensure_future(slow_tts(r)))
+        long_ar = "هذا أول جزء من الكلام وهو طويل شوية حتى ينقسم على أكثر من قطعة واحدة بالصوت ونشوف شلون يكمل بدون ما يوكف. " * 1 + \
+                  "وهذا الجزء الثاني من الكلام وهم طويل شوية حتى يصير قطعة ثانية بالصوت وما يوكف بين القطع أبداً بالمرة هنا. " + \
+                  "وهذا الجزء الثالث والأخير من الكلام حتى نتأكد إن كل قطعة تتجهز قبل ما تخلص اللي قبلها بالضبط وبدون أي توقف."
+        await page.evaluate(f"Voice.speak({long_ar!r})")
+        await page.wait_for_function("!Voice.isSpeaking()", timeout=30000)
+        reqs = await page.evaluate("window.__reqs")
+        ended = await page.evaluate("window.__t.ended")
+        made = await page.evaluate("window.__t.made")
+        check(len(reqs) >= 3, f"the speech came in pieces ({len(reqs)}) {[round(x) for x in reqs]} ended {[round(x) for x in ended]}")
+        check(len(made) >= 2 and len(ended) >= 1 and made[1] < ended[0] - 300,
+              f"the second piece was made in Stark's voice before the first one finished {[round(x) for x in made]} {[round(x) for x in ended]}")
+
         await page.evaluate("saveSettings({ voiceEn: 'hannah' })")
+        fx_before = await page.evaluate("window.__fx")
         await page.evaluate("Voice.speak('hello there')")
         await page.wait_for_function("!Voice.isSpeaking()", timeout=15000)
         check(spoken[-1]["voice"] == "hannah", "another voice is used as it is")
-        check(await page.evaluate("window.__fx") == 1, "a plain voice skips the effect")
+        check(await page.evaluate("window.__fx") == fx_before, "a plain voice skips the effect")
 
         await page.evaluate("openSettings('voice')")
         await page.wait_for_timeout(300)

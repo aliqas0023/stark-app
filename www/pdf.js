@@ -149,7 +149,7 @@ const Pdf = (() => {
   }
 
   /* colours: an accent for headings and lines on a light page; a soft off-white unless the user chose one */
-  const PAPER = "#fdfcf8", ACCENT = "#0d3347";
+  const PAPER = "#fdfcf8", ACCENT = "#0d3347", INK = "#111111";   // the writing is black, easy to read
   function mix(a, b, t) {
     const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
     const ch = (s) => Math.round(((pa >> s) & 255) * t + ((pb >> s) & 255) * (1 - t));
@@ -176,6 +176,17 @@ const Pdf = (() => {
     band.appendChild(meta);
   }
 
+  /* The drawer copies the page into a hidden frame and draws the copy. On the iPhone that copy may not get the app's
+     stylesheet (it then drew pale text in a narrow column, and the same first page again), so the rules are handed to
+     the copy as text, and the few that matter most are also set on the elements themselves. */
+  function pageCss() {
+    let css = "";
+    for (const sheet of Array.from(document.styleSheets)) {
+      try { for (const r of Array.from(sheet.cssRules)) css += r.cssText + "\n"; } catch (_) { /* another site's sheet */ }
+    }
+    return css;
+  }
+
   const jpegBytes = (dataUrl) => {
     const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
     const b = new Uint8Array(bin.length);
@@ -185,19 +196,24 @@ const Pdf = (() => {
 
   /** Lays the document out on A4 pages and makes the PDF. render(target, markdown) formats it like the chat does.
       → {blob, name, pages: [picture of each page]} */
-  async function make({ title, markdown, render, onPage, accent, paper }) {
+  async function make({ title, markdown, render, onPage, accent, paper, text: textColor }) {
     accent = okHex(accent) ? accent : ACCENT;
     paper = okHex(paper) ? paper : PAPER;
+    const ink = okHex(textColor) ? textColor : INK;
+    const css = pageCss();
     await loadDrawer();
     let text = String(markdown || "");
     if (!/^\s{0,3}#\s/.test(text) && title) text = "# " + title + "\n\n" + text;
     if (window.MathText && MathText.has(text)) await MathText.load();
     const host = document.createElement("div");
     host.className = "pdf-host";
+    host.style.cssText = "position:fixed;left:-10000px;top:0;width:682px;pointer-events:none;color-scheme:light";
     const view = document.createElement("div");
     view.className = "pdf-view";
+    view.style.cssText = "width:682px;overflow:hidden";
     const doc = document.createElement("div");
     doc.className = "pdf-doc";
+    doc.style.cssText = "width:682px;color:" + ink + ";display:flow-root";
     doc.dir = arabicShare(text) ? "rtl" : "ltr";
     doc.style.setProperty("--pdf-accent", accent);
     doc.style.setProperty("--pdf-paper", paper);
@@ -223,7 +239,13 @@ const Pdf = (() => {
         doc.style.marginTop = -a + "px";
         const shot = await window.html2canvas(view, {
           scale: SCALE, backgroundColor: paper, logging: false,
-          onclone: (copy) => { const h = copy.querySelector(".pdf-host"); if (h) h.style.left = "0px"; },
+          onclone: (copy) => {
+            const st = copy.createElement("style");
+            st.textContent = css;
+            (copy.head || copy.documentElement).appendChild(st);
+            const h = copy.querySelector(".pdf-host");
+            if (h) h.style.left = "0px";
+          },
         });
         const page = document.createElement("canvas");
         page.width = A4.w * SCALE;

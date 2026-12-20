@@ -291,3 +291,36 @@ test("changing a picture sends the latest one in the chat with the new descripti
   await Tools.run("make_image", { prompt: "the same apple, now blue", edit: true });
   assert.deepEqual(sent[2], { prompt: "the same apple, now blue" }, "no picture yet: it simply draws");
 });
+
+test("changing only the colours of a PDF already made is instant: the same document, new colours, no rewriting", async () => {
+  const { docs } = setup();
+  Tools.setup({ lastDoc: () => ({ title: "ميكانيكا", markdown: "# ميكانيكا\n\n## 1. a", accent: "#9c6b30", paper: "#fffaf3" }) });
+  assert.ok(names().includes("restyle_pdf"));
+  const r = await Tools.run("restyle_pdf", { text: "#000000" });
+  assert.equal(r.finished, true);
+  assert.equal(docs.length, 1, "a new card");
+  assert.deepEqual(docs[0], { title: "ميكانيكا", markdown: "# ميكانيكا\n\n## 1. a", accent: "#9c6b30", paper: "#fffaf3", text: "#000000", writing: false });
+  assert.ok((await Tools.run("restyle_pdf", { text: "#fafafa" })).error, "writing too pale to read is refused");
+  Tools.setup({ lastDoc: () => null });
+  assert.match((await Tools.run("restyle_pdf", { accent: "#123456" })).error, /no PDF/);
+});
+
+test("the writing colour of a new PDF can be chosen, as long as it is dark enough to read", async () => {
+  const { docs } = setup();
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "a", content: "x", text: "#1A1A1A" });
+  assert.equal(docs[0].text, "#1a1a1a");
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "b", content: "x", text: "#eeeeee" });
+  assert.equal(docs[1].text, undefined);
+});
+
+test("Stark may change a photo the person sent (background, place, style) keeping the face, never into anything sexual or fake", () => {
+  setup();
+  const d = Tools.specs().find((s) => s.function.name === "make_image").function.description;
+  assert.match(d, /photo the user sent/i);
+  assert.match(d, /keep the face/i);
+  assert.match(d, /never.*(nude|sexual)/i);
+  assert.match(d, /public figures/i);
+  assert.doesNotMatch(d, /Never draw sexual content, real people/);
+});

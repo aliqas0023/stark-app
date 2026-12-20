@@ -134,7 +134,7 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 /* the printed page a PDF is drawn from: off screen, A4 width without margins */
 .pdf-host { position: fixed; left: -10000px; top: 0; width: 682px; pointer-events: none; }
 .pdf-view { width: 682px; overflow: hidden; background: #fdfcf8; }
-.pdf-doc { width: 682px; background: var(--pdf-paper, #fdfcf8); color: #1f2a33; font-family: var(--body); font-size: 15px; line-height: 1.8; }
+.pdf-doc { width: 682px; background: var(--pdf-paper, #fdfcf8); color: #111; font-family: var(--body); font-size: 15px; line-height: 1.8; }
 .pdf-doc > :first-child { margin-top: 0; }
 .pdf-doc h1 { font-size: 26px; line-height: 1.4; margin: 0 0 16px; color: var(--pdf-accent, #0d3347); padding-bottom: 10px;
   border-bottom: 2px solid var(--pdf-accent, #0d3347); }

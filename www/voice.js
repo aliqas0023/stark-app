@@ -138,16 +138,12 @@ const Voice = (() => {
     return p;
   }
 
-  /** Stark's voice when it is the one chosen (made ahead into a sound file), any other voice as it is. */
-  async function playBlob(blob, session, lang) {
+  /** The sound to play for one piece: Stark's voice (made into a sound file) when it is the one chosen. */
+  async function prepare(blob, lang) {
     const s = settings();
     const chosen = lang === "ar" ? s.voiceAr || "stark" : s.voiceEn || "stark";
-    if (window.VoiceFx && chosen === "stark") {
-      const made = await VoiceFx.toWav(blob);
-      if (session.stopped) return;
-      if (made) return playPlain(made, session);
-    }
-    return playPlain(blob, session);
+    if (window.VoiceFx && chosen === "stark") return (await VoiceFx.toWav(blob)) || blob;
+    return blob;
   }
 
   function playPlain(blob, session) {
@@ -169,15 +165,17 @@ const Voice = (() => {
     playing = session;
     const chunks = Brain.speechChunks(text);
     let usePhone = !Brain.groqAccess(settings());
-    let next = !usePhone && chunks.length ? fetchChunk(chunks[0]) : null;
+    // each piece is fetched and made ready while the one before it plays, so the speech flows without stops
+    const ready = (i) => { const p = fetchChunk(chunks[i]).then((blob) => prepare(blob, chunks[i].lang)); p.catch(() => {}); return p; };
+    let next = !usePhone && chunks.length ? ready(0) : null;
     for (let i = 0; i < chunks.length && !session.stopped; i++) {
-      let blob = null;
+      let sound = null;
       if (!usePhone) {
-        try { blob = await next; } catch (e) { usePhone = true; onNote(e.message + t("usePhoneVoice")); }
-        next = !usePhone && i + 1 < chunks.length ? fetchChunk(chunks[i + 1]) : null;
+        try { sound = await next; } catch (e) { usePhone = true; onNote(e.message + t("usePhoneVoice")); }
+        next = !usePhone && i + 1 < chunks.length ? ready(i + 1) : null;
       }
       if (session.stopped) break;
-      if (blob) await playBlob(blob, session, chunks[i].lang);
+      if (sound) await playPlain(sound, session);
       else await speakWithPhone(chunks[i], session);
     }
     if (playing === session) playing = null;
