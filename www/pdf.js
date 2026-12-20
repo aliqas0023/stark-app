@@ -133,6 +133,17 @@ const Pdf = (() => {
       const r = el.getBoundingClientRect();
       if (r.height > 0) out.push({ top: r.top - base, bottom: r.bottom - base });
     });
+    // boxes and the title band stay whole when they fit on a page; a heading stays with what follows it
+    const page = A4.h - MARGIN.top - MARGIN.bottom;
+    root.querySelectorAll(".call, .pdf-cover").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.height < page * 0.45) out.push({ top: r.top - base, bottom: r.bottom - base });
+    });
+    root.querySelectorAll("h1, h2, h3").forEach((h) => {
+      const r = h.getBoundingClientRect(), next = h.nextElementSibling;
+      const after = next ? Math.min(next.getBoundingClientRect().bottom, next.getBoundingClientRect().top + 60) : r.bottom;
+      out.push({ top: r.top - base, bottom: Math.max(r.bottom, after) - base });
+    });
     return out;
   }
 
@@ -144,6 +155,25 @@ const Pdf = (() => {
     return "#" + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0");
   }
   const okHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ""));
+
+  /** The title band on the first page: the title, a short line under it if the document starts with one, and the date. */
+  function cover(doc, title) {
+    const h1 = doc.querySelector(":scope > h1");
+    if (!h1 || h1 !== doc.firstElementChild) return;
+    const band = document.createElement("div");
+    band.className = "pdf-cover";
+    h1.replaceWith(band);
+    band.appendChild(h1);
+    const next = band.nextElementSibling;
+    if (next && next.tagName === "P" && next.textContent.length < 220 && !next.classList.contains("call")) {
+      next.classList.add("pdf-sub");
+      band.appendChild(next);
+    }
+    const meta = document.createElement("p");
+    meta.className = "pdf-meta";
+    meta.textContent = "Stark · " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    band.appendChild(meta);
+  }
 
   const jpegBytes = (dataUrl) => {
     const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
@@ -174,6 +204,7 @@ const Pdf = (() => {
     doc.style.setProperty("--pdf-line", mix(accent, paper, 0.35));
     view.style.background = paper;
     render(doc, text);
+    cover(doc, title || titleOf(text));
     view.appendChild(doc);
     host.appendChild(view);
     document.body.appendChild(host);
@@ -204,6 +235,14 @@ const Pdf = (() => {
         ctx.font = `${11 * SCALE}px "Plex Arabic", sans-serif`;
         ctx.textAlign = "center";
         ctx.fillText(`${i + 1} / ${slices.length}`, (A4.w / 2) * SCALE, (A4.h - 34) * SCALE);
+        if (i > 0) {   // the title at the top of every later page, with a thin line under it
+          const rtl = doc.dir === "rtl";
+          ctx.direction = rtl ? "rtl" : "ltr";
+          ctx.textAlign = rtl ? "right" : "left";
+          ctx.fillText(String(title || titleOf(text)).slice(0, 80), (rtl ? A4.w - MARGIN.x : MARGIN.x) * SCALE, 34 * SCALE);
+          ctx.fillStyle = mix(accent, paper, 0.25);
+          ctx.fillRect(MARGIN.x * SCALE, 42 * SCALE, (A4.w - 2 * MARGIN.x) * SCALE, 1 * SCALE);
+        }
         const url = page.toDataURL("image/jpeg", 0.9);
         pictures.push(url);
         pages.push({ jpeg: jpegBytes(url), w: page.width, h: page.height });

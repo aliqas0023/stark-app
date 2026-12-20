@@ -17,14 +17,43 @@ const Tools = (() => {
     make_image: ["Draw a picture, only when the user asks for an image or drawing. Write the prompt in English, detailed " +
       "(subject, style, colours, light). The picture is shown to the user automatically. Never draw sexual content, real " +
       "people, or copyrighted characters and logos.", obj({ prompt: S }, ["prompt"])],
-    make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a report, a CV, a letter. Cover EVERYTHING they " +
-      "asked for (every question in their file, not only the first). content is Markdown (headings, lists, tables) with " +
-      "math in LaTeX ($...$ inline, $$...$$ on its own line; Arabic words go outside the math). A long document is written " +
-      "in parts: call make_pdf again with the same title and part 2, 3, ... (about 5 questions or 1500 words per part) and " +
-      "last=true on the final part; the user gets one PDF. If the user asks for colours, set accent (headings and lines) " +
-      "and paper (a light page colour) as hex, e.g. bronze #9c6b30 on #fffaf3. The app lays it out on A4 pages and shows a " +
-      "card to open and share it.", obj({ title: S, content: S, part: { type: "integer" }, last: { type: "boolean" },
+    make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a study guide, a report, a CV, a letter. Cover " +
+      "EVERYTHING they asked for (every question in their file, not only the first). Write it like an excellent teacher: " +
+      "content is Markdown starting with '# Title' and one short line under it; then for each question or topic a " +
+      "'## N. short title' section: the question in one line, a box '> [!IDEA]' with the key idea, the steps (numbered " +
+      "list, math in LaTeX: $...$ inline, $$...$$ on its own line, Arabic words outside the math), a box '> [!RESULT]' " +
+      "with the final answer, and when useful '> [!TIP]', '> [!WARNING]' (a common mistake) or '> [!EXAMPLE]'. End with " +
+      "'## الخلاصة' (or '## Summary'): a table of every question and its answer. Use the user's language and simple, " +
+      "clear sentences. A long document is written in parts: call make_pdf again with the same title and part 2, 3, ... " +
+      "(about 5 questions or 1500 words per part) and last=true on the final part; the user gets one PDF. If the user asks " +
+      "for colours, set accent (headings, boxes, title band) and paper (a light page colour) as hex, e.g. bronze #9c6b30 " +
+      "on #fffaf3. The app lays it out on A4 pages and shows a card to open and share it.",
+      obj({ title: S, content: S, part: { type: "integer" }, last: { type: "boolean" },
         accent: S, paper: S }, ["title", "content"])],
+    make_file: ["Make a Word (docx), Excel (xlsx) or PowerPoint (pptx) file for the user. docx: content is the whole " +
+      "document in Markdown (headings, lists, tables, math in LaTeX). xlsx: sheets is a list of {name, columns: header " +
+      "names, rows: lists of cells}; a cell starting with '=' is a formula like =SUM(B2:B9). pptx: slides is a list of " +
+      "{title, bullets: short lines, notes}; a title slide is added for you. accent is an optional hex colour. The user " +
+      "gets a card to open and share it.", obj({ kind: { type: "string", enum: ["docx", "xlsx", "pptx"] }, title: S, content: S,
+        sheets: { type: "array", items: { type: "object" } }, slides: { type: "array", items: { type: "object" } }, accent: S },
+      ["kind", "title"])],
+    make_chart: ["Draw a chart as a picture in the answer: type bar, line, pie, doughnut, scatter or radar; labels for " +
+      "the x axis (or the pie slices); series is a list of {name, values} (scatter: {name, points: [[x, y], ...]}).",
+      obj({ type: S, title: S, labels: { type: "array", items: S }, series: { type: "array", items: { type: "object" } } },
+        ["type", "series"])],
+    remember: ["Remember a lasting fact about the user for later chats: only when they ask you to remember something, " +
+      "or tell you a lasting preference (how they like answers, what they study, their city). One short sentence.",
+      obj({ fact: S }, ["fact"])],
+    forget: ["Forget what you remembered about the user that matches these words.", obj({ fact: S }, ["fact"])],
+    set_reminder: ["Set a reminder that pops up on the user's phone at a time: at is the local date and time " +
+      "YYYY-MM-DDTHH:MM (work it out from today's date and time), text is what to remind them of, in their words.",
+      obj({ text: S, at: S }, ["text", "at"])],
+    list_reminders: ["The reminders that are still to come.", obj({})],
+    cancel_reminder: ["Cancel a reminder by its id from list_reminders.", obj({ id: { type: "integer" } }, ["id"])],
+    run_python: ["Run Python to calculate or to check an answer before you give it: arithmetic, algebra and calculus " +
+      "with sympy, matrices with numpy or sympy, statistics and tables with pandas. print() what you need to see. Use it " +
+      "for every math result you are not completely sure of, and to check solutions before make_pdf. No internet or files.",
+      obj({ code: S }, ["code"])],
     today_brief: ["The user's day: today's events, open tasks and important unread mail (when Google is linked), weather and " +
       "news for where they are.", obj({})],
     calendar_events: ["List the user's Google Calendar events. from_date YYYY-MM-DD (default today), days 1-31 (default 1).",
@@ -44,6 +73,8 @@ const Tools = (() => {
   const GOOGLE_TOOLS = ["calendar_events", "calendar_add_event", "tasks_list", "tasks_add", "gmail_search", "gmail_read",
     "drive_search", "drive_read"];
   const STATUS = { web_search: "toolSearching", open_page: "toolReading", make_image: "toolDrawing", make_pdf: "toolPdf",
+    run_python: "toolPython", make_file: "toolFile", make_chart: "toolChart", remember: "toolRemember", forget: "toolRemember",
+    set_reminder: "toolReminder", list_reminders: "toolReminder", cancel_reminder: "toolReminder",
     today_brief: "toolToday",
     calendar_events: "toolCalendar", calendar_add_event: "toolCalendar", tasks_list: "toolTasks", tasks_add: "toolTasks",
     gmail_search: "toolMail", gmail_read: "toolMail", drive_search: "toolDrive", drive_read: "toolDrive" };
@@ -86,7 +117,9 @@ const Tools = (() => {
 
   /** Which tools the brain is offered right now. */
   function specs() {
-    const names = ["web_search", "open_page", "today_brief", "make_pdf"];
+    const names = ["web_search", "open_page", "today_brief", "make_pdf", "make_file", "make_chart", "remember", "forget"];
+    if (deps.remind) names.push("set_reminder", "list_reminders", "cancel_reminder");
+    if (deps.python) names.push("run_python");
     if (deps.device()) names.push("make_image");
     if (deps.google && deps.google.linked()) names.push(...GOOGLE_TOOLS);
     return names.map((name) => ({ type: "function", function: { name, description: SPECS[name][0], parameters: SPECS[name][1] } }));
@@ -140,6 +173,59 @@ const Tools = (() => {
       case "open_page": return deps.web.openPage(args.url, { signal });
       case "make_image": return image(String(args.prompt || ""));
       case "make_pdf": return pdfPart(args);
+      case "remember": {
+        const fact = String(args.fact || "").trim().slice(0, 200);
+        if (!fact) return { error: "fact is empty" };
+        const memory = (deps.settings().memory || []).filter((m) => m !== fact).concat(fact).slice(-60);
+        deps.save({ memory });
+        return { ok: true, note: "Remembered. Mention it in a few words only if it fits." };
+      }
+      case "forget": {
+        const words = String(args.fact || "").trim();
+        const before = deps.settings().memory || [];
+        const memory = before.filter((m) => !(words && (m.includes(words) || words.includes(m))));
+        deps.save({ memory });
+        return { ok: true, forgot: before.length - memory.length };
+      }
+      case "set_reminder": {
+        if (!deps.remind) return { error: "reminders work in the Stark phone app" };
+        const m = String(args.at || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+        if (!m) return { error: "at must be YYYY-MM-DDTHH:MM" };
+        const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+        const now = deps.now();
+        if (!(at > now)) return { error: "that time is in the past: ask the user for a time to come" };
+        if (at - now > 400 * 864e5) return { error: "that is too far ahead" };
+        const text = String(args.text || "").trim().slice(0, 200);
+        if (!text) return { error: "text is empty" };
+        const r = await deps.remind.set({ text, at });
+        if (r && r.error) return r;
+        return { ok: true, id: r && r.id, at: args.at, note: "The reminder is set. Tell the user when it will pop up." };
+      }
+      case "list_reminders":
+        if (!deps.remind) return { error: "reminders work in the Stark phone app" };
+        return { reminders: await deps.remind.list() };
+      case "cancel_reminder":
+        if (!deps.remind) return { error: "reminders work in the Stark phone app" };
+        return (await deps.remind.cancel(Number(args.id))) ? { ok: true } : { error: "no reminder with that id" };
+      case "make_file": {
+        const kind = String(args.kind || "").toLowerCase();
+        if (!["docx", "xlsx", "pptx"].includes(kind)) return { error: "kind must be docx, xlsx or pptx" };
+        const d = { kind, title: String(args.title || "").trim() || "Stark" };
+        if (kind === "docx") { if (!String(args.content || "").trim()) return { error: "content is empty" }; d.markdown = String(args.content); }
+        if (kind === "xlsx") { if (!Array.isArray(args.sheets) || !args.sheets.length) return { error: "sheets is empty" }; d.sheets = args.sheets; }
+        if (kind === "pptx") { if (!Array.isArray(args.slides) || !args.slides.length) return { error: "slides is empty" }; d.slides = args.slides; }
+        const accent = hex(args.accent);
+        if (accent && light(accent) < 0.75) d.accent = accent;
+        deps.ui.showDoc(d);
+        return { ok: true, note: "The file is ready: the user sees a card to open and share it. Tell them in one short line." };
+      }
+      case "make_chart": {
+        if (!deps.chart) return { error: "charts are not available here" };
+        const b64 = await deps.chart(args);
+        deps.ui.showImage(b64);
+        return { ok: true, note: "The chart is shown in the answer. Describe what it shows in a line or two." };
+      }
+      case "run_python": return deps.python ? deps.python(String(args.code || "")) : { error: "Python is not available here." };
       case "today_brief": return deps.today.brief({ forBrain: true });
       default: break;
     }

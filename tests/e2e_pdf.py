@@ -91,6 +91,15 @@ async def main():
             print("(pypdf not installed: skipped the reader check)")
         await page.click("#runner-close")
 
+        # callouts: idea, steps, result boxes like a study guide, in the chat too
+        await page.evaluate("""addBot('## 1. المحددة\\n> [!IDEA]\\n> نخلي المحددة صفر.\\n\\n> [!RESULT]\\n> $k=6$\\n\\n> **انتبه:** لا تنسى الإشارة.\\n\\n**النتيجة:** $x=2$', 'groq').finish(true)""")
+        body = page.locator(".msg.bot").last.locator(".body")
+        check(await body.locator(".call.call-idea").count() == 1, "an idea box")
+        check(await body.locator(".call.call-result").count() == 2, "result boxes (marked and by its label)")
+        check(await body.locator(".call.call-warn").count() == 1, "a warning box from its Arabic label")
+        check("[!" not in await body.inner_text(), "the box markers are not shown")
+        await page.screenshot(path=str(HERE / "tests" / "callouts.png"))
+
         # a PDF the brain made: a card in the answer
         await page.evaluate("addBot('الملف جاهز', 'groq', [], [{ title: 'ملخص قصير', markdown: '# ملخص\\n\\nسطر واحد $x^2$' }]).finish(true)")
         card = page.locator(".msg.bot").last.locator(".doc-card")

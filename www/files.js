@@ -6,7 +6,7 @@ const Files = (() => {
   const MAX_CHARS = 8000;             // what one file may add to a message; free brains have small limits
   const MAX_BYTES = 25 * 1024 * 1024;
   const MAX_PAGES = 60;
-  const ACCEPT = ".pdf,.docx,.txt,.md,.csv,.tsv,.json,.xml,.html,.htm,.log,.js,.ts,.py,.java,.kt,.swift,.c,.cpp,.h,.cs,.go,.rs,.php,.rb,.sql,.yaml,.yml,.ini,.srt";
+  const ACCEPT = ".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.xml,.html,.htm,.log,.js,.ts,.py,.java,.kt,.swift,.c,.cpp,.h,.cs,.go,.rs,.php,.rb,.sql,.yaml,.yml,.ini,.srt";
   const TEXT_EXT = /\.(txt|md|csv|tsv|json|xml|html?|log|js|ts|py|java|kt|swift|c|cpp|h|cs|go|rs|php|rb|sql|ya?ml|ini|srt)$/i;
 
   let deps = {
@@ -25,12 +25,15 @@ const Files = (() => {
       });
       return window.mammoth;
     },
+    office: () => window.Office,
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
 
   function kindOf(name, type) {
     if (/\.pdf$/i.test(name) || type === "application/pdf") return "pdf";
     if (/\.docx$/i.test(name) || type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return "docx";
+    if (/\.xlsx$/i.test(name) || type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") return "xlsx";
+    if (/\.pptx$/i.test(name) || type === "application/vnd.openxmlformats-officedocument.presentationml.presentation") return "pptx";
     if (TEXT_EXT.test(name) || /^text\//.test(type || "") || type === "application/json") return "text";
     return null;
   }
@@ -81,6 +84,8 @@ const Files = (() => {
     let out;
     if (kind === "pdf") out = await readPdf(bytes);
     else if (kind === "docx") out = await readDocx(bytes);
+    else if (kind === "xlsx") out = await deps.office().readXlsx(bytes);
+    else if (kind === "pptx") out = await deps.office().readPptx(bytes);
     else out = { text: decodeText(bytes) };
     const text = tidy(out.text);
     if (!text) throw new Error(kind === "pdf" ? "no_text" : "empty");

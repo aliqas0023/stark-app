@@ -31,7 +31,7 @@ const names = () => Tools.specs().map((s) => s.function.name);
 
 test("Google tools are offered only when Google is linked; pictures only with Stark's server", () => {
   setup({ google: fakeGoogle(false) });
-  assert.deepEqual(names(), ["web_search", "open_page", "today_brief", "make_pdf", "make_image"]);
+  assert.deepEqual(names(), ["web_search", "open_page", "today_brief", "make_pdf", "make_file", "make_chart", "remember", "forget", "make_image"]);
   setup();
   assert.ok(names().includes("gmail_search") && names().includes("calendar_add_event"));
   setup({ device: "" });
@@ -158,4 +158,77 @@ test("the colours the user asked for are used when they suit a page; a dark or b
   assert.equal(docs[1].paper, undefined, "a dark page would be hard to read");
   await Tools.run("make_pdf", { title: "c", content: "x", accent: "#fdf6e3" });
   assert.equal(docs[2].accent, undefined, "an accent too pale to read on white is left out");
+});
+
+test("Python is offered when the app has it, and runs what the brain wrote", async () => {
+  const ran = [];
+  setup();
+  Tools.setup({ python: async (code) => { ran.push(code); return { output: "42" }; } });
+  assert.ok(names().includes("run_python"));
+  const r = await Tools.run("run_python", { code: "print(6*7)" });
+  assert.deepEqual(r, { output: "42" });
+  assert.deepEqual(ran, ["print(6*7)"]);
+  assert.equal(Tools.statusKey("run_python"), "toolPython");
+  Tools.setup({ python: null });
+  assert.ok(!names().includes("run_python"));
+});
+
+test("Word, Excel and PowerPoint files come as a card; empty ones are refused", async () => {
+  const { docs } = setup();
+  assert.ok(names().includes("make_file"));
+  let r = await Tools.run("make_file", { kind: "xlsx", title: "ميزانية", sheets: [{ name: "x", rows: [[1]] }], accent: "#2f6fb0" });
+  assert.equal(r.ok, true);
+  assert.deepEqual(docs[0], { kind: "xlsx", title: "ميزانية", sheets: [{ name: "x", rows: [[1]] }], accent: "#2f6fb0" });
+  r = await Tools.run("make_file", { kind: "docx", title: "a", content: "" });
+  assert.ok(r.error);
+  r = await Tools.run("make_file", { kind: "exe", title: "a" });
+  assert.ok(r.error);
+  assert.equal(docs.length, 1);
+  assert.equal(Tools.statusKey("make_file"), "toolFile");
+});
+
+test("a chart is drawn and shown as a picture in the answer", async () => {
+  const { shown } = setup();
+  Tools.setup({ chart: async (spec) => "JPEG:" + spec.type });
+  const r = await Tools.run("make_chart", { type: "pie", labels: ["a", "b"], series: [{ name: "x", values: [1, 2] }] });
+  assert.equal(r.ok, true);
+  assert.deepEqual(shown, ["JPEG:pie"]);
+});
+
+test("Stark remembers what the person asks it to, and forgets it on request", async () => {
+  const { settings } = setup();
+  assert.ok(names().includes("remember") && names().includes("forget"));
+  let r = await Tools.run("remember", { fact: "يدرس هندسة بجامعة إسطنبول" });
+  assert.equal(r.ok, true);
+  await Tools.run("remember", { fact: "يفضّل الشرح بالعراقي" });
+  await Tools.run("remember", { fact: "يفضّل الشرح بالعراقي" });
+  assert.deepEqual(settings().memory, ["يدرس هندسة بجامعة إسطنبول", "يفضّل الشرح بالعراقي"], "no repeats");
+  r = await Tools.run("forget", { fact: "هندسة" });
+  assert.equal(r.ok, true);
+  assert.deepEqual(settings().memory, ["يفضّل الشرح بالعراقي"]);
+  assert.ok((await Tools.run("remember", { fact: " " })).error);
+});
+
+test("reminders: set for a time to come, listed, and cancelled; a past time is refused", async () => {
+  const set = [];
+  setup();
+  Tools.setup({ now: () => new Date(2026, 11, 20, 18, 0), remind: {
+    set: async (r) => { set.push(r); return { id: 7 }; },
+    list: async () => set.map((r, i) => ({ id: 7 + i, text: r.text, at: r.at })),
+    cancel: async (id) => { set.splice(id - 7, 1); return true; } } });
+  assert.ok(names().includes("set_reminder"));
+  let r = await Tools.run("set_reminder", { text: "اتصل بأمي", at: "2026-12-20T20:30" });
+  assert.equal(r.ok, true);
+  assert.equal(set[0].text, "اتصل بأمي");
+  assert.equal(set[0].at.getHours(), 20);
+  assert.equal(set[0].at.getMinutes(), 30);
+  r = await Tools.run("set_reminder", { text: "x", at: "2026-12-20T09:00" });
+  assert.match(r.error, /past/);
+  r = await Tools.run("list_reminders", {});
+  assert.equal(r.reminders.length, 1);
+  r = await Tools.run("cancel_reminder", { id: 7 });
+  assert.equal(r.ok, true);
+  assert.equal(set.length, 0);
+  Tools.setup({ remind: null });
+  assert.ok(!names().includes("set_reminder"), "no reminders without the phone app");
 });

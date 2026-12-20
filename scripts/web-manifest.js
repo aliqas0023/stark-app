@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const WWW = path.join(__dirname, "..", "www");
 const OUT = "release.json";
 // Bump when a web update needs native code that older installs do not have.
-const NATIVE_API = 4;   // 3: Google sign-in inside the app on Android (StarkGoogle); 4: share sheet for PDF files
+const NATIVE_API = 5;   // 3: Google sign-in inside the app on Android (StarkGoogle); 4: share sheet for PDF files; 5: phone reminders (local notifications)
 
 function walk(dir, base = "") {
   const out = [];

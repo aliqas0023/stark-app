@@ -400,3 +400,50 @@ a.primary { text-decoration: none; color: inherit; }
 .switch-row input:checked { background: var(--accent, #5fd4e8); }
 .switch-row input:checked::after { transform: translateX(1.2rem); }
 [dir="rtl"] .switch-row input:checked::after { transform: translateX(-1.2rem); }
+
+/* recent brain tries, in Settings > online brain */
+.sub-title { font-size: .85rem; color: var(--muted); margin: 1.2rem 0 .4rem; font-weight: 600; }
+.brain-log { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.brain-log li { display: grid; grid-template-columns: auto 1fr auto; gap: .6rem; align-items: center; padding: .5rem .7rem;
+  border-radius: .7rem; background: var(--raise); border: 1px solid var(--line); font-size: .82rem; }
+.brain-log li.bad span { color: #f0a07a; }
+.brain-log li.ok span { color: #7fe0b0; }
+.brain-log small { color: var(--muted); }
+.brain-log li.muted { display: block; color: var(--muted); }
+
+/* study-guide boxes in answers */
+.body .call { margin: .2rem 0 .8rem; padding: .6rem .85rem; border-radius: .7rem; border: 0; border-inline-start: 3px solid;
+  background: rgba(255,255,255,.04); color: var(--text); }
+.body .call > :last-child { margin-bottom: 0; }
+.body .call-label { font-size: .75rem; font-weight: 700; margin-bottom: .25rem; letter-spacing: .01em; }
+.body .call-idea { border-color: #6aa9ff; background: rgba(106,169,255,.08); } .body .call-idea .call-label { color: #8fbcff; }
+.body .call-result { border-color: var(--accent, #5fd4e8); background: rgba(95,212,232,.10); font-weight: 600; }
+.body .call-result .call-label { color: var(--accent, #5fd4e8); }
+.body .call-tip { border-color: #5fd49a; background: rgba(95,212,154,.08); } .body .call-tip .call-label { color: #7fe0b0; }
+.body .call-note { border-color: #8a9aa8; } .body .call-note .call-label { color: #a9b6c2; }
+.body .call-warn { border-color: #f0a75a; background: rgba(240,167,90,.09); } .body .call-warn .call-label { color: #f3b878; }
+.body .call-example { border-color: #b296f5; background: rgba(178,150,245,.08); } .body .call-example .call-label { color: #c4adf8; }
+/* the same boxes on a printed page */
+.pdf-doc .call { margin: 4px 0 13px; padding: 10px 14px; border-radius: 8px; border: 0; border-inline-start: 4px solid; color: #1f2a33; }
+.pdf-doc .call > :last-child { margin-bottom: 0; }
+.pdf-doc .call-label { font-size: 12.5px; font-weight: 700; margin-bottom: 3px; }
+.pdf-doc .call-idea { background: #eaf2fc; border-color: #3d7fc9; } .pdf-doc .call-idea .call-label { color: #2c69ad; }
+.pdf-doc .call-result { background: var(--pdf-tint, #e8f0f4); border-color: var(--pdf-accent, #0d3347); font-weight: 600; }
+.pdf-doc .call-result .call-label { color: var(--pdf-accent, #0d3347); }
+.pdf-doc .call-tip { background: #e9f6ef; border-color: #2f9e6b; } .pdf-doc .call-tip .call-label { color: #23805a; }
+.pdf-doc .call-note { background: #f1f3f5; border-color: #8a96a0; } .pdf-doc .call-note .call-label { color: #5d6a75; }
+.pdf-doc .call-warn { background: #fdf2e4; border-color: #d4882b; } .pdf-doc .call-warn .call-label { color: #b06c17; }
+.pdf-doc .call-example { background: #f2eefb; border-color: #7a5cc9; } .pdf-doc .call-example .call-label { color: #6248ad; }
+/* a study guide's look: a title band, section bars, striped tables */
+.pdf-doc .pdf-cover { background: var(--pdf-accent, #0d3347); color: #fff; border-radius: 12px; padding: 26px 28px 22px; margin: 0 0 24px; }
+.pdf-doc .pdf-cover h1 { color: #fff; border: 0; margin: 0 0 6px; padding: 0; font-size: 28px; }
+.pdf-doc .pdf-cover .pdf-sub { margin: 0 0 10px; font-size: 15px; opacity: .92; }
+.pdf-doc .pdf-cover .pdf-meta { font-size: 12px; opacity: .78; margin: 0; }
+.pdf-doc h2 { background: var(--pdf-tint, #eaf1f5); border: 0; border-inline-start: 5px solid var(--pdf-accent, #0d3347);
+  border-radius: 6px; padding: 7px 12px; margin: 26px 0 10px; }
+.pdf-doc tr:nth-child(even) td { background: rgba(0, 0, 0, .025); }
+.pdf-doc th { color: var(--pdf-accent, #0d3347); font-weight: 700; }
+
+.memory-list li { grid-template-columns: 1fr auto auto; }
+.memory-list li span { color: var(--text); }
+.row-x { border: 0; background: none; color: var(--muted); font-size: .9rem; padding: .2rem .4rem; border-radius: .4rem; }

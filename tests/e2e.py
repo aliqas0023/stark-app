@@ -98,7 +98,8 @@ async def run(p, name, viewport, ua):
     check(len(steps) >= 2, f"[{name}] the answer is written smoothly, word by word {seen_draw['lengths']}")
     check(seen_draw["fresh"], f"[{name}] new words fade in")
     check(await page.locator(".msg.bot .body .fresh").count() == 0, f"[{name}] nothing is left half-faded")
-    check(seen and seen[0]["model"] == "gemini-4-hydrogen", f"[{name}] with a Gemini key, Gemini's newest free brain answers first")
+    # a short hello goes to the quickest brain first (Groq's fast one); real work goes to Gemini first (unit tests)
+    check(seen and seen[0]["model"] == "qwen/qwen3.8-27b", f"[{name}] small talk goes to the quickest brain first, even with a Gemini key")
     await page.screenshot(path=str(HERE / "tests" / f"{name}-chat.png"))
 
     # opening the app again starts a new chat, like Claude; the old one stays in the list
@@ -115,6 +116,16 @@ async def run(p, name, viewport, ua):
     await page.wait_for_timeout(300)
     check(await page.locator("#settings").is_visible(), f"[{name}] settings open from the profile row")
     await page.click('[data-go="profile"]')
+    await page.wait_for_timeout(200)
+    check("تذكّر" in await page.locator("#memory-list").inner_text(), f"[{name}] memory list says how to ask Stark to remember")
+    await page.evaluate("saveSettings({ memory: ['يدرس هندسة', 'يحب الشرح المختصر'] }); fillMemory()")
+    await page.wait_for_timeout(200)
+    check(await page.locator("#memory-list li").count() == 2, f"[{name}] what Stark remembers is listed in settings")
+    await page.locator("#memory-list .row-x").first.click()
+    await page.wait_for_timeout(200)
+    check(await page.locator("#memory-list li").count() == 1 and "المختصر" in await page.locator("#memory-list").inner_text(),
+          f"[{name}] a memory can be removed from settings")
+    check("بتطبيق Stark" in await page.locator("#reminder-list").inner_text(), f"[{name}] reminders say they work in the phone app")
     await page.fill("#user-name", "علي")
     await page.click("#profile-save")
     await page.keyboard.press("Escape")

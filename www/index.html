@@ -193,6 +193,8 @@
           <label class="field"><span data-i18n="geminiKey">مفتاح Gemini</span><input id="gemini-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
           <button class="primary wide" id="keys-save" data-i18n="saveKeys">احفظ المفاتيح</button>
           <p class="hint" data-i18n="keysLocal">.</p>
+          <h3 class="sub-title" data-i18n="brainLog">آخر المحاولات</h3>
+          <ul id="brain-log" class="brain-log"></ul>
         </div>
 
         <div class="page" data-page="local" data-title="العقل دون إنترنت" data-i18n-title="rowLocal" hidden>
@@ -211,6 +213,10 @@
           <label class="field"><span data-i18n="botName">اسم المساعد</span><input id="bot-name" maxlength="40"></label>
           <label class="field"><span data-i18n="personality">الشخصية</span><textarea id="personality" rows="6" dir="auto"></textarea></label>
           <button class="primary wide" id="profile-save" data-i18n="save">احفظ</button>
+          <h3 class="sub-title" data-i18n="memoryTitle">اللي يتذكره Stark عنك</h3>
+          <ul id="memory-list" class="brain-log memory-list"></ul>
+          <h3 class="sub-title" data-i18n="remindersTitle">التذكيرات الجاية</h3>
+          <ul id="reminder-list" class="brain-log memory-list"></ul>
         </div>
 
         <div class="page" data-page="voice" data-title="الصوت" data-i18n-title="rowVoice" hidden>
@@ -360,6 +366,8 @@
   <script src="runner.js"></script>
   <script src="math.js"></script>
   <script src="pdf.js"></script>
+  <script src="pyrun.js"></script>
+  <script src="office.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

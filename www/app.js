@@ -130,6 +130,56 @@ function showBrain() {
 /* ---------- rendering ---------- */
 marked.setOptions({ gfm: true, breaks: true });
 
+/* Study-guide boxes: "> [!IDEA]", "> [!RESULT]", "> [!TIP]", "> [!NOTE]", "> [!WARNING]", "> [!EXAMPLE]", or a quote or
+   line that starts with a bold label such as **الفكرة:** or **النتيجة:**, become coloured boxes. */
+const CALLOUT_MARKS = { NOTE: "note", INFO: "note", TIP: "tip", IMPORTANT: "result", RESULT: "result", ANSWER: "result",
+  WARNING: "warn", CAUTION: "warn", IDEA: "idea", EXAMPLE: "example", SUMMARY: "result" };
+const CALLOUT_WORDS = [
+  [/^(الفكرة|فكرة الحل|المبدأ|idea|key idea)\s*[:：]?$/i, "idea"],
+  [/^(النتيجة|الجواب|الناتج|الإجابة|الاجابة|الحل النهائي|result|answer|final answer)\s*[:：]?$/i, "result"],
+  [/^(ملاحظة|معلومة|note)\s*[:：]?$/i, "note"],
+  [/^(نصيحة|تلميح|tip)\s*[:：]?$/i, "tip"],
+  [/^(انتبه|تنبيه|تحذير|خطأ شائع|أخطاء شائعة|warning|common mistake)\s*[:：]?$/i, "warn"],
+  [/^(مثال|example)\s*[:：]?$/i, "example"],
+];
+const CALLOUT_LABELS = { ar: { note: "ملاحظة", tip: "نصيحة", result: "النتيجة", warn: "انتبه", idea: "الفكرة", example: "مثال" },
+  en: { note: "Note", tip: "Tip", result: "Result", warn: "Watch out", idea: "Key idea", example: "Example" } };
+function callouts(root) {
+  // labels follow the language of the whole answer, not of the box (a box may hold only "$k = 6$")
+  const all = root.textContent;
+  const arabic = (all.match(/[\u0600-\u06FF]/g) || []).length >= (all.match(/[A-Za-z]/g) || []).length * 0.3;
+  const kindOfLabel = (el) => {
+    const first = el && el.firstElementChild;
+    if (!first || first.tagName !== "STRONG" || el.firstChild !== first) return null;
+    const hit = CALLOUT_WORDS.find(([re]) => re.test(first.textContent.trim()));
+    return hit ? hit[1] : null;
+  };
+  root.querySelectorAll("blockquote").forEach((q) => {
+    const p = q.querySelector("p");
+    let kind = null;
+    if (p && p.firstChild && p.firstChild.nodeType === 3) {
+      const m = p.firstChild.nodeValue.match(/^\s*\[!([A-Za-z]+)\]\s*/);
+      if (m && CALLOUT_MARKS[m[1].toUpperCase()]) {
+        kind = CALLOUT_MARKS[m[1].toUpperCase()];
+        p.firstChild.nodeValue = p.firstChild.nodeValue.slice(m[0].length);
+        if (p.firstChild.nodeValue === "" && p.childNodes.length > 1 && p.childNodes[1].nodeName === "BR") p.childNodes[1].remove();
+        if (!p.textContent.trim() && !p.querySelector(".math")) p.remove();
+        const label = document.createElement("div");
+        label.className = "call-label";
+        label.textContent = CALLOUT_LABELS[arabic ? "ar" : "en"][kind];
+        label.dir = "auto";
+        q.prepend(label);
+      }
+    }
+    kind = kind || kindOfLabel(q.querySelector("p"));
+    if (kind) q.classList.add("call", "call-" + kind);
+  });
+  root.querySelectorAll(":scope > p").forEach((p) => {
+    const kind = kindOfLabel(p);
+    if (kind === "result" || kind === "warn") p.classList.add("call", "call-" + kind);
+  });
+}
+
 /* Answers that wait for the equation drawer: drawn again once it has loaded. */
 const waitingForMath = new Set();
 function renderMarkdown(target, text, opts = {}) {
@@ -146,6 +196,7 @@ function renderMarkdown(target, text, opts = {}) {
       waitingForMath.clear();
     });
   }
+  callouts(target);
   if (opts.plain) { target.querySelectorAll("a").forEach((a) => a.removeAttribute("target")); return; }
   target.querySelectorAll("pre > code").forEach((code) => {
     const pre = code.parentElement;
@@ -264,11 +315,15 @@ function addBot(text, via, pictures, docs) {
     card.className = "doc-card";
     card.innerHTML = `${icon("doc")}<span><b></b><small>PDF</small></span>` +
       `<button type="button" class="doc-open"></button><button type="button" class="doc-share"></button>`;
-    card.querySelector("b").textContent = Pdf.fileName(d.title);
-    card.querySelector(".doc-open").textContent = t("pdfOpen");
+    const office = d.kind && d.kind !== "pdf";
+    card.querySelector("b").textContent = office ? Office.fileName(d.title, d.kind) : Pdf.fileName(d.title);
+    card.querySelector("small").textContent = { docx: "Word", xlsx: "Excel", pptx: "PowerPoint" }[d.kind] || "PDF";
+    card.querySelector(".doc-open").textContent = office ? t("fileOpen") : t("pdfOpen");
     card.querySelector(".doc-share").textContent = t("pdfShare");
-    card.querySelector(".doc-open").addEventListener("click", () => { tap(); showPdf(d); });
-    card.querySelector(".doc-share").addEventListener("click", async () => { tap(); const r = await pdfOf(d); if (r) sharePdf(r); });
+    if (office) card.querySelector(".doc-open").hidden = !native;   // in a browser the one button downloads it
+    const shareIt = async () => { tap(); const r = office ? await officeOf(d) : await pdfOf(d); if (r) sharePdf(r); };
+    card.querySelector(".doc-open").addEventListener("click", office ? shareIt : () => { tap(); showPdf(d); });
+    card.querySelector(".doc-share").addEventListener("click", shareIt);
     gallery.appendChild(card);
   };
   (docs || []).forEach(docCard);
@@ -609,13 +664,14 @@ async function runAnswer(view) {
   view.thinking();
   try {
     for (;;) {
-      let round = "", truncated = false, failed = null;
+      let round = "", truncated = false, failed = null, asking = false;
       for await (const ev of brainStream(messages, hasImages, state.abort.signal, view)) {
         if (ev.type === "source" && ev.provider === "local") via = "local";
-        else if (ev.type === "text") { round += ev.text; view.set(full + round); }
+        else if (ev.type === "text") { if (asking) { view.status(null); asking = false; } round += ev.text; view.set(full + round); }
         else if (ev.type === "reset") { round = ""; view.set(full); }
         else if (ev.type === "truncated") truncated = true;
         else if (ev.type === "left") state.left = ev;
+        else if (ev.type === "trying") { view.status(t("askingBrain", { name: brainName(ev.model) })); asking = true; }
         else if (ev.type === "tool") view.status(t(Tools.statusKey(ev.name)));
         else if (ev.type === "tool_done") view.status(null);
         else if (ev.type === "limited") offerSubscribe = true;
@@ -1147,7 +1203,9 @@ function setupHelpers() {
   Google.setup({ server, device: () => settings.deviceId || "", open: openOutside });
   Tools.setup({
     settings: () => settings, save: (patch) => saveSettings(patch), server, device: () => settings.deviceId || "",
-    google: Google, web: Web, today: Today, t, now: () => new Date(),
+    google: Google, web: Web, today: Today, t, now: () => new Date(), python: (code) => PyRun.run(code),
+    chart: (spec) => Office.chart(spec),
+    remind: Reminders.ok() ? Reminders : null,
     ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); },
       showDoc: (d) => { if (state.showDoc) state.showDoc(d); } },
   });
@@ -1168,7 +1226,87 @@ function openSettings(page) {
   if (page) goPage(page);
 }
 
-function goPage(name) { state.pages.push(name); showPage(name); }
+/* What Stark remembers about the person, and the reminders still to come: each can be removed here. */
+function listRow(list, text, sub, onRemove) {
+  const li = document.createElement("li");
+  li.innerHTML = '<span></span><small></small><button type="button" class="row-x"></button>';
+  li.querySelector("span").textContent = text;
+  li.querySelector("small").textContent = sub || "";
+  li.querySelector("button").textContent = "✕";
+  li.querySelector("button").setAttribute("aria-label", t("remove"));
+  li.querySelector("button").addEventListener("click", () => { tap(); onRemove(); });
+  list.appendChild(li);
+}
+async function fillMemory() {
+  const list = $("#memory-list");
+  list.innerHTML = "";
+  const memory = settings.memory || [];
+  if (!memory.length) { const li = document.createElement("li"); li.className = "muted"; li.textContent = t("memoryEmpty"); list.appendChild(li); }
+  memory.forEach((m) => listRow(list, m, "", () => { saveSettings({ memory: (settings.memory || []).filter((x) => x !== m) }); fillMemory(); }));
+  const rl = $("#reminder-list");
+  rl.innerHTML = "";
+  const items = Reminders.ok() ? await Reminders.list().catch(() => []) : [];
+  if (!items.length) { const li = document.createElement("li"); li.className = "muted"; li.textContent = Reminders.ok() ? t("remindersEmpty") : t("remindersApp"); rl.appendChild(li); }
+  items.forEach((r) => listRow(rl, r.text, new Date(r.at).toLocaleString(settings.uiLang === "en" ? "en-GB" : "ar-IQ",
+    { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), async () => { await Reminders.cancel(r.id); fillMemory(); }));
+}
+
+/* Reminders that pop up on the phone at their time, even with Stark closed (the phone's own notifications). */
+const Reminders = {
+  ok: () => native && !!plugin("LocalNotifications"),
+  async set({ text, at }) {
+    const ln = plugin("LocalNotifications");
+    let perm = await ln.checkPermissions().catch(() => ({ display: "prompt" }));
+    if (perm.display !== "granted") perm = await ln.requestPermissions().catch(() => ({ display: "denied" }));
+    if (perm.display !== "granted") return { error: "the user did not allow notifications for Stark (they can allow it in the phone's settings)" };
+    const id = Math.floor(Date.now() % 2e9);
+    await ln.schedule({ notifications: [{ id, title: settings.name || "Stark", body: text, schedule: { at, allowWhileIdle: true },
+      extra: { text, at: at.toISOString() } }] });
+    return { id };
+  },
+  async list() {
+    const ln = plugin("LocalNotifications");
+    const { notifications } = await ln.getPending();
+    return (notifications || []).map((n) => ({ id: n.id, text: (n.extra && n.extra.text) || n.body,
+      at: (n.extra && n.extra.at) || (n.schedule && n.schedule.at) })).sort((a, b) => new Date(a.at) - new Date(b.at));
+  },
+  async cancel(id) {
+    const ln = plugin("LocalNotifications");
+    const pending = await this.list();
+    if (!pending.some((r) => r.id === id)) return false;
+    await ln.cancel({ notifications: [{ id }] });
+    return true;
+  },
+};
+
+function goPage(name) {
+  state.pages.push(name);
+  if (name === "keys") fillBrainLog();
+  showPage(name);
+}
+
+/* Which brains were asked lately, how long each took and what happened: so a slow answer can be explained. */
+function brainName(model) {
+  const names = { "gemini-4-hydrogen": "Gemini 4", "gemini-3.8-flash": "Gemini 3.8 Flash", "gemini-3.5-flash-lite": "Gemini Flash-Lite",
+    "qwen/qwen3.8-27b": "Qwen 3.8", "openai/gpt-oss-120b": "GPT-OSS 120B", "openai/gpt-oss-20b": "GPT-OSS 20B", "stark/coder": "Kimi (Stark)" };
+  return names[model] || model;
+}
+function fillBrainLog() {
+  const list = $("#brain-log");
+  list.innerHTML = "";
+  const rows = Brain.recent().slice(-15).reverse();
+  if (!rows.length) { const li = document.createElement("li"); li.className = "muted"; li.textContent = t("brainLogEmpty"); list.appendChild(li); return; }
+  for (const r of rows) {
+    const li = document.createElement("li");
+    const time = new Date(r.at).toLocaleTimeString(settings.uiLang === "en" ? "en-GB" : "ar-IQ", { hour: "2-digit", minute: "2-digit" });
+    li.innerHTML = "<b></b><span></span><small></small>";
+    li.querySelector("b").textContent = brainName(r.model);
+    li.querySelector("span").textContent = t("brainResult_" + r.result) + " · " + (r.ms / 1000).toFixed(1) + "s";
+    li.querySelector("small").textContent = time;
+    li.className = r.result === "ok" ? "ok" : "bad";
+    list.appendChild(li);
+  }
+}
 
 /* ---------- running what Stark builds ---------- */
 let runnerShown = null;   // {kind, code}
@@ -1193,6 +1331,22 @@ async function pdfOf(d) {
     const r = await Pdf.make({ title: d.title, markdown: d.markdown, accent: d.accent, paper: d.paper,
       render: (el, md) => renderMarkdown(el, md, { plain: true }) });
     pdfMade.set(key, r);
+    return r;
+  } catch (e) {
+    toast(t("pdfFailed") + ((e && e.message) || e));
+    return null;
+  }
+}
+
+/* Word, Excel and PowerPoint files: made when first opened, then shared to the app that opens them. */
+const officeMade = new Map();
+async function officeOf(d) {
+  const key = JSON.stringify(d);
+  if (officeMade.has(key)) return officeMade.get(key);
+  toast(t("fileMaking"));
+  try {
+    const r = await Office.make(d);
+    officeMade.set(key, r);
     return r;
   } catch (e) {
     toast(t("pdfFailed") + ((e && e.message) || e));
@@ -1372,6 +1526,7 @@ function fillPages() {
   $("#user-name").value = settings.userName || "";
   $("#bot-name").value = settings.name || "Stark";
   $("#personality").value = settings.personality || "";
+  fillMemory();
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
   $("#voice-style").checked = settings.voiceStyle !== "plain";

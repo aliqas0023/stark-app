@@ -86,7 +86,8 @@ test("the brain knows what Stark can do in the app, so it never says it cannot m
 test("streams Groq's answer and names the source", async () => {
   const calls = [];
   const fetchFn = async (url, opts) => { calls.push({ url, body: JSON.parse(opts.body), auth: opts.headers.Authorization }); return sse(["هلا", " بيك"]); };
-  const events = await collect(Brain.answer({ settings: { groqKey: "gsk_x" }, messages: [{ role: "user", content: "هلو" }], fetchFn }));
+  const events = (await collect(Brain.answer({ settings: { groqKey: "gsk_x" }, messages: [{ role: "user", content: "هلو" }], fetchFn })))
+    .filter((e) => e.type !== "trying");
   assert.equal(events[0].type, "source");
   assert.equal(events[0].model, "qwen/qwen3.8-27b");
   assert.equal(events.filter((e) => e.type === "text").map((e) => e.text).join(""), "هلا بيك");
@@ -430,4 +431,58 @@ test("the online brain is told to deliver a build as one working page the app ca
   assert.match(p, /```html/);
   assert.match(p, /self-contained/);
   assert.match(p, /```python/);
+});
+
+test("a brain that says nothing for too long is let go, and the next one answers (no endless waiting)", async () => {
+  Brain.resetRest();
+  const seen = [];
+  const silent = () => new Response(new ReadableStream({ start() {} }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  const fetchFn = async (url, opts) => {
+    const model = JSON.parse(opts.body).model;
+    seen.push(model);
+    if (model === "gemini-4-hydrogen") {
+      return new Promise((resolve, reject) => {
+        opts.signal.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")));
+      });                                               // never even answers
+    }
+    if (model === "gemini-3.8-flash") return silent();  // answers, then says nothing
+    return sse(["تمام"]);
+  };
+  const started = Date.now();
+  const events = await collect(Brain.answer({ settings: keys, messages: [{ role: "user", content: "اشرحلي المصفوفات بالتفصيل مع أمثلة" }],
+    fetchFn, waits: { first: 60 } }));
+  assert.ok(Date.now() - started < 2000, "moved on quickly");
+  assert.deepEqual(seen, ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  assert.equal(events.filter((e) => e.type === "text").map((e) => e.text).join(""), "تمام");
+  assert.ok(!events.some((e) => e.type === "error"));
+  const log = Brain.recent();
+  assert.deepEqual(log.slice(-3).map((l) => [l.model, l.result]),
+    [["gemini-4-hydrogen", "slow"], ["gemini-3.8-flash", "slow"], ["gemini-3.5-flash-lite", "ok"]]);
+});
+
+test("small talk goes to the quickest brain; real work goes to the strongest", () => {
+  const hi = [{ role: "user", content: "مرحبا" }];
+  const work = [{ role: "user", content: "لخص الحلول وحطها بملف pdf" }];
+  assert.equal(Brain.plan(keys, false, false, Brain.isLight(hi))[0].model, "qwen/qwen3.8-27b");
+  assert.equal(Brain.plan(keys, false, false, Brain.isLight(work))[0].model, "gemini-4-hydrogen");
+  assert.ok(Brain.isLight([{ role: "user", content: "شلونك؟" }]));
+  assert.ok(!Brain.isLight([{ role: "user", content: [{ type: "text", text: "شوف" }, { type: "image_url", image_url: { url: "x" } }] }]));
+  assert.ok(!Brain.isLight([{ role: "user", content: "x".repeat(400) }]));
+  assert.ok(!Brain.isLight([{ role: "user", content: "حل هالمعادلة 2x+3=7" }]));
+  assert.equal(Brain.plan({ geminiKey: "k" }, false, false, true)[0].model, "gemini-3.5-flash-lite", "Gemini only: its quickest");
+});
+
+test("the brain says who it is asking, so the screen can show it", async () => {
+  const events = await collect(Brain.answer({ settings: { groqKey: "gsk_x" }, messages: [{ role: "user", content: "هلو" }],
+    fetchFn: async () => sse(["هلا"]) }));
+  const trying = events.find((e) => e.type === "trying");
+  assert.ok(trying && trying.model === "qwen/qwen3.8-27b" && trying.provider === "groq");
+  assert.ok(events.indexOf(trying) < events.findIndex((e) => e.type === "text"));
+});
+
+test("what the person asked Stark to remember is in its instructions", () => {
+  const p = Brain.systemPrompt({ memory: ["يدرس هندسة", "يحب الشرح المختصر"] }, new Date(2026, 11, 20, 9, 0));
+  assert.match(p, /remember/i);
+  assert.ok(p.includes("- يدرس هندسة") && p.includes("- يحب الشرح المختصر"));
+  assert.doesNotMatch(Brain.systemPrompt({}, new Date(2026, 11, 20, 9, 0)), /asked you to remember/);
 });

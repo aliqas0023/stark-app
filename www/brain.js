@@ -76,7 +76,10 @@
 
   const TOOL_RULES =
     "You have tools. When the user wants a file, a PDF, notes, a summary or solutions to keep, write the whole document " +
-    "with make_pdf (never say you cannot make files) and then just tell them it is ready. Cover everything they asked " +
+    "with make_pdf (never say you cannot make files) and then just tell them it is ready. Word, Excel and PowerPoint files " +
+    "go with make_file, charts with make_chart, reminders with set_reminder; things to keep about the user with remember. " +
+    "Work math out with run_python " +
+    "and check your answers before you give them. Cover everything they asked " +
     "for, e.g. every question in their file; a long document goes in parts (same title, part 2, 3, ..., last=true at the " +
     "end), and colours they ask for go in accent and paper. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
     "are not sure about, and list the links you used at the end. Use the Google tools only when the user asks about " +
@@ -101,16 +104,21 @@
   function systemPrompt(settings, now, opts = {}) {
     const s = Object.assign({}, DEFAULTS, settings || {});
     s.personality = upgradePersonality(s.personality) || DEFAULTS.personality;
+    const memory = Array.isArray(s.memory) ? s.memory.filter((m) => typeof m === "string" && m.trim()).slice(-60) : [];
+    const remembered = memory.length
+      ? "\nWhat the user asked you to remember about them (use it naturally, don't recite it):\n" + memory.map((m) => "- " + m).join("\n")
+      : "";
     const d = now || new Date();
     const off = -d.getTimezoneOffset();
     const sign = off >= 0 ? "+" : "-";
     const zone = `UTC${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
     const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    if (opts.local) return `Your name is ${s.name}.\n${s.personality}\n${LOCAL_RULES}\nToday's date is ${date} (${DAYS[d.getDay()]}).`;
+    if (opts.local) return `Your name is ${s.name}.\n${s.personality}\n${LOCAL_RULES}\nToday's date is ${date} (${DAYS[d.getDay()]}).${remembered}`;
     return (
       `Your name is ${s.name}.\n${s.personality}\n${STYLE_RULES}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n` +
       `${MATH_RULES}\n${BUILD_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
-      `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.`
+      `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.` +
+      remembered
     );
   }
 
@@ -182,7 +190,19 @@
   }
 
   /** Which brains to try, in order. Building through Stark's server: the coder first, then the biggest model. */
-  function plan(settings, hasImages, building = false) {
+  /* Small talk (a short message in a short chat, nothing attached, no work asked for) goes to the quickest brain;
+     everything else to the strongest. */
+  const WORK_WORDS = /pdf|ملف|لخص|ملخص|اشرح|شرح|حل|احسب|جدول|قارن|ابحث|دور|word|excel|اكسل|وورد|بوربوينت|عرض|تقرير|برنامج|كود|سوي|صمم|اكتب|ترجم|summar|explain|solve|write|search|translate|code|file|=|\+|\^|√|∫|\d\s*[x×*/]\s*\d/i;
+  function isLight(messages) {
+    const turns = (messages || []).filter((m) => m.role === "user" || m.role === "assistant");
+    const last = [...turns].reverse().find((m) => m.role === "user");
+    if (!last || typeof last.content !== "string") return false;
+    if (last.content.length > 280 || WORK_WORDS.test(last.content)) return false;
+    const size = turns.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 5000), 0);
+    return size < 4000;
+  }
+
+  function plan(settings, hasImages, building = false, light = false) {
     let groq = groqAccess(settings) ? GROQ_MODELS.map((m) => ({ provider: "groq", model: m })) : [];
     let gemini = (settings.geminiKey || "").trim() ? GEMINI_MODELS.map((m) => ({ provider: "gemini", model: m })) : [];
     const now = Date.now();
@@ -192,6 +212,13 @@
     if (building && groq.length) {
       groq = groq.filter((g) => g.model === "openai/gpt-oss-120b").concat(groq.filter((g) => g.model !== "openai/gpt-oss-120b"));
       if (!(settings.groqKey || "").trim()) groq.unshift({ provider: "groq", model: "stark/coder" });
+    }
+    if (light && !building) {
+      // quickest first: Groq's fast model (no thinking), then Gemini's lightest, then the rest
+      const quick = groq.filter((g) => g.model.startsWith("qwen/"));
+      const lite = gemini.filter((g) => g.model.includes("flash-lite"));
+      const rest = gemini.filter((g) => !lite.includes(g)).reverse().concat(groq.filter((g) => !quick.includes(g)));
+      return quick.concat(lite, rest);
     }
     return gemini.concat(groq);   // the person's own Gemini key is the strongest free brain: it goes first
   }
@@ -208,8 +235,10 @@
   }
 
   /** Reads an OpenAI-style server-sent stream. Yields {text} pieces and finally {finish}. */
-  async function* readStream(resp) {
+  async function* readStream(resp, signal) {
     const reader = resp.body.getReader();
+    // stopping (too slow, or the person pressed stop) ends the reading even if the connection hangs
+    if (signal) signal.addEventListener("abort", () => { reader.cancel().catch(() => {}); }, { once: true });
     const decoder = new TextDecoder();
     let buffer = "";
     let finish = null;
@@ -275,10 +304,21 @@
    * and ends with {type:"done"} or {type:"error", message}.
    * tools (optional): { specs: [OpenAI tool definitions], run: async (name, args, {signal}) => result }.
    */
-  async function* answer({ settings, messages, hasImages = false, fetchFn, signal, tools }) {
+  /* The last tries, for Settings: which brain, how long, what happened. Nothing of the conversation is kept. */
+  const tried = [];
+  const note = (t, started, result) => {
+    tried.push({ at: Date.now(), provider: t.provider, model: t.model, ms: Date.now() - started, result });
+    if (tried.length > 40) tried.shift();
+  };
+  const recent = () => tried.slice();
+
+  async function* answer({ settings, messages, hasImages = false, fetchFn, signal, tools, waits }) {
     const go = fetchFn || ((u, o) => fetch(u, o));
     const building = !hasImages && wantsBuild(messages);
-    const tries = plan(settings, hasImages, building);
+    const light = !hasImages && isLight(messages);
+    // how long a brain may stay silent before the next one is asked
+    const firstWait = (waits && waits.first) || (light ? 20000 : 60000);
+    const tries = plan(settings, hasImages, building, light);
     if (!tries.length) { yield { type: "error", message: NOTICES.nokey }; return; }
     const offered = tools && tools.specs && tools.specs.length ? tools : null;
     const convo = messages.slice();      // grows with tool rounds, and carries over if one brain gives up
@@ -303,6 +343,14 @@
           if (!toolsOn) body.tool_choice = "none";      // enough searching: answer now
         }
         let resp;
+        const started = Date.now();
+        const ac = new AbortController();
+        const stop = () => ac.abort();
+        if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener("abort", stop, { once: true }); }
+        let slow = false;
+        let timer = setTimeout(() => { slow = true; ac.abort(); }, firstWait);
+        const settle = () => { clearTimeout(timer); timer = null; if (signal) signal.removeEventListener("abort", stop); };
+        yield { type: "trying", provider: t.provider, model: t.model };
         try {
           const access = gemini
             ? { url: GEMINI_URL, headers: { Authorization: "Bearer " + settings.geminiKey.trim() } }
@@ -311,18 +359,23 @@
             method: "POST",
             headers: { "Content-Type": "application/json", ...access.headers },
             body: JSON.stringify(body),
-            signal,
+            signal: ac.signal,
           });
         } catch (e) {
+          settle();
           if (signal && signal.aborted) throw e;
+          if (slow) { note(t, started, "slow"); break; }        // too slow: the next brain
+          note(t, started, "net");
           yield { type: "error", message: NOTICES.net };
           return;
         }
         if (!resp.ok) {
+          settle();
           const text = await resp.text().catch(() => "");
           const limit = dailyLimit(resp.status, text);
-          if (limit) { limited = limit; badProvider.add(t.provider); break; }   // the server is done for today
+          if (limit) { note(t, started, "limit"); limited = limit; badProvider.add(t.provider); break; }   // the server is done for today
           const kind = kindFor(resp.status, text);
+          note(t, started, kind);
           if (kind === "thinking" && !noThinking.has(t.model)) { noThinking.add(t.model); attempt += 1; continue; }
           if (kind === "key") badProvider.add(t.provider);
           if (kind === "rate" && t.provider === "gemini") resting.set(t.model, Date.now() + GEMINI_REST_MS);
@@ -336,16 +389,23 @@
         let got = false, said = "";
         const calls = [];
         try {
-          for await (const ev of readStream(resp)) {
+          for await (const ev of readStream(resp, ac.signal)) {
+            if ((ev.text || ev.tools) && timer) clearTimeout(timer), timer = null;   // it is talking: no more limit
             if (ev.text) { got = true; said += ev.text; yield { type: "text", text: ev.text }; }
             if (ev.tools) mergeCalls(calls, ev.tools);
             if (ev.finish === "length") yield { type: "truncated" };
           }
         } catch (e) {
+          settle();
           if (signal && signal.aborted) throw e;
+          note(t, started, slow ? "slow" : "cut");
           if (got) yield { type: "reset" };
           break;
         }
+        settle();
+        if (signal && signal.aborted) throw new DOMException("stopped", "AbortError");
+        if (slow && !got && !calls.length) { note(t, started, "slow"); break; }   // said nothing in time: the next brain
+        note(t, started, "ok");
         const wanted = calls.filter((c) => c && c.function && c.function.name);
         if (toolsOn && wanted.length) {
           rounds += 1;
@@ -514,7 +574,7 @@
     }
   }
 
-  const Brain = { wantsBuild, upgradePersonality, resetRest, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
+  const Brain = { wantsBuild, upgradePersonality, resetRest, isLight, recent, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
     groqAccess, hasBrain,
     kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES, getPlan, redeem, makeCodes };
   root.Brain = Brain;
