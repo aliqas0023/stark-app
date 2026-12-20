@@ -1179,16 +1179,18 @@ function renderModels() {
   list.innerHTML = "";
   const installed = Local.installedId();
   Local.MODELS.forEach((m) => {
+    const inUse = installed === m.id, onPhone = Local.has(m.id);
     const b = document.createElement("button");
-    b.className = "choice" + (installed === m.id ? " on" : "");
-    b.innerHTML = `${icon(installed === m.id ? "check" : "download")}<span><b></b><small></small><small class="size"></small></span><svg class="tick"><use href="#i-check"/></svg>`;
+    b.className = "choice" + (inUse ? " on" : "");
+    b.innerHTML = `${icon(onPhone ? "check" : "download")}<span><b></b><small></small><small class="size"></small></span><svg class="tick"><use href="#i-check"/></svg>`;
     b.querySelector("b").textContent = `${m.title} · ${m.detail}`;
     b.querySelectorAll("small")[0].textContent = m.note;
-    b.querySelectorAll("small")[1].textContent = installed === m.id ? t("localReady") : t("localSize", { size: sizeText(m.sizeMB) });
-    b.addEventListener("click", () => downloadModel(m));
+    b.querySelectorAll("small")[1].textContent = inUse ? t("localInUse") : onPhone ? t("localSwitch") : t("localSize", { size: sizeText(m.sizeMB) });
+    b.addEventListener("click", () => pickModel(m));
     list.appendChild(b);
   });
   $("#local-remove").hidden = !installed;
+  if (installed) $("#local-remove").textContent = t("localRemoveOne", { title: Local.model(installed).title });
   const st = installed && Local.stats();
   const info = $("#local-info");
   info.hidden = !st;
@@ -1196,6 +1198,20 @@ function renderModels() {
     const where = st.engine === "web" ? t("engineWeb") : /metal|gpu|vulkan|opencl/i.test(st.backend) ? t("engineGpu") : t("engineCpu");
     info.textContent = t("localOn", { engine: where }) + (st.speed ? " · " + t("localSpeed", { n: st.speed }) : "");
   }
+}
+
+/** A brain already on the phone is switched to at once; only a new one is downloaded. */
+async function pickModel(m) {
+  if (Local.isDownloading() || Local.installedId() === m.id) return;
+  if (Local.has(m.id) && await Local.use(m.id)) {
+    tap();
+    toast(t("localSwitched", { title: m.title }));
+    renderModels();
+    fillPages();
+    warmLocal();
+    return;
+  }
+  downloadModel(m);
 }
 
 async function downloadModel(m) {
@@ -1598,11 +1614,14 @@ function wire() {
   $("#voice-ar").addEventListener("change", (e) => saveSettings({ voiceAr: e.target.value }));
   $("#voice-en").addEventListener("change", (e) => saveSettings({ voiceEn: e.target.value }));
   $("#local-remove").addEventListener("click", async () => {
-    if (!confirm(t("confirmRemoveLocal"))) return;
+    const gone = Local.model(Local.installedId());
+    if (!gone || !confirm(t("confirmRemoveLocal", { title: gone.title }))) return;
     await Local.remove();
-    if (settings.mode === "local") saveSettings({ mode: "auto" });
+    if (settings.mode === "local" && !Local.ready()) saveSettings({ mode: "auto" });
     $("#local-status").hidden = true;
+    renderModels();
     fillPages();
+    warmLocal();
     toast(t("removed"));
   });
   $("#wipe").addEventListener("click", () => {

@@ -46,8 +46,15 @@ const Local = (() => {
   const save = (v) => localStorage.setItem(KEY, JSON.stringify(v));
   const patch = (v) => save(Object.assign(saved(), v));
   const model = (id) => MODELS.find((m) => m.id === id) || null;
-  const installedId = () => saved().installed || null;
+  const installedId = () => saved().installed || null;   // the brain in use
   const ready = () => !!installedId();
+  /** Every brain on the phone. Phones from before both could stay knew only the one in use. */
+  function downloaded() {
+    const s = saved();
+    const have = Array.isArray(s.have) ? s.have : s.installed ? [s.installed] : [];
+    return MODELS.map((m) => m.id).filter((id) => have.includes(id));
+  }
+  const has = (id) => downloaded().includes(id);
 
   async function makeEngine() {
     if (engine) return engine;
@@ -104,8 +111,7 @@ const Local = (() => {
         } finally {
           listener.remove();
         }
-        const old = installedId();
-        if (old && old !== id) await removeFile(model(old));
+        // the other brain stays on the phone, so switching back needs no download
       } else {
         // in a browser wllama keeps its own copy
         await unload();
@@ -113,7 +119,7 @@ const Local = (() => {
         await e.loadModelFromUrl(m.url, { n_ctx: N_CTX, progressCallback: ({ loaded, total }) => total && onProgress(loaded / total) });
         loadedId = id;
       }
-      save({ installed: id });
+      save({ installed: id, have: downloaded().filter((x) => x !== id).concat(id) });
       onProgress(1);
     } finally {
       downloading = null;
@@ -124,15 +130,39 @@ const Local = (() => {
     if (native && m) await FS.deleteFile({ path: "models/" + m.file, directory: "DATA" }).catch(() => {});
   }
 
-  async function remove() {
-    const m = model(installedId());
-    await unload();
+  /** Is this brain's file really still on the phone? */
+  async function onPhone(m) {
+    if (!native) return true;   // in a browser wllama keeps its own copy and fetches it again if it was cleared
+    try { await FS.stat({ path: "models/" + m.file, directory: "DATA" }); return true; } catch (_) { return false; }
+  }
+
+  /** Switches to a brain already on the phone, at once and without downloading. false: it has to be downloaded. */
+  async function use(id) {
+    const m = model(id);
+    if (!m || !has(id)) return false;
+    if (!(await onPhone(m))) {
+      patch({ have: downloaded().filter((x) => x !== id) });
+      return false;
+    }
+    patch({ installed: id });   // the next answer loads it (ensureLoaded swaps brains)
+    return true;
+  }
+
+  /** Removes one brain from the phone (the one in use when none is named); the other one, if there, takes over. */
+  async function remove(id) {
+    const gone = id || installedId();
+    const m = model(gone);
+    if (loadedId === gone || installedId() === gone) await unload();
     await removeFile(m);
-    if (!native && engine === null) {
+    const have = downloaded().filter((x) => x !== gone);
+    if (!native && !have.length) {
+      await unload();
       try { const e = await makeEngine(); await e.cacheManager.clear(); } catch (_) {}
       engine = null;
     }
-    save({});
+    const s = saved();
+    if (!have.length) { save({}); return; }
+    patch({ have, installed: s.installed && s.installed !== gone ? s.installed : have[0] });
   }
 
   async function ensureLoaded(onProgress) {
@@ -349,7 +379,7 @@ const Local = (() => {
     return kind ? { engine: kind, backend: kind === "native" ? saved().backend || "" : "web", speed: 0 } : null;
   }
 
-  return { MODELS, prime, stats, model, native, installedId, ready, download, remove, answer, ensureLoaded, fit, thinkFilter, chatml,
+  return { MODELS, prime, stats, model, native, installedId, ready, downloaded, has, use, download, remove, answer, ensureLoaded, fit, thinkFilter, chatml,
     isDownloading: () => !!downloading,
     engineKind: () => kind,
     backend: () => (kind === "native" ? saved().backend || "" : kind === "web" ? "web" : ""),
