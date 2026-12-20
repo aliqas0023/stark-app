@@ -86,7 +86,7 @@ test("the brain knows what Stark can do in the app, so it never says it cannot m
 test("streams Groq's answer and names the source", async () => {
   const calls = [];
   const fetchFn = async (url, opts) => { calls.push({ url, body: JSON.parse(opts.body), auth: opts.headers.Authorization }); return sse(["هلا", " بيك"]); };
-  const events = await collect(Brain.answer({ settings: keys, messages: [{ role: "user", content: "هلو" }], fetchFn }));
+  const events = await collect(Brain.answer({ settings: { groqKey: "gsk_x" }, messages: [{ role: "user", content: "هلو" }], fetchFn }));
   assert.equal(events[0].type, "source");
   assert.equal(events[0].model, "qwen/qwen3.8-27b");
   assert.equal(events.filter((e) => e.type === "text").map((e) => e.text).join(""), "هلا بيك");
@@ -97,17 +97,46 @@ test("streams Groq's answer and names the source", async () => {
   assert.equal(calls[0].body.stream, true);
 });
 
-test("busy or limited models hand over, all the way to Gemini", async () => {
+test("with the person's own Gemini key, Gemini's newest free brains answer first, Groq after them", () => {
+  const order = Brain.plan(keys, false).map((t) => t.model);
+  assert.deepEqual(order.slice(0, 3), ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  assert.deepEqual(order.slice(3), Brain.GROQ_MODELS);
+  assert.equal(Brain.plan({ geminiKey: "k" }, false, true)[0].model, "gemini-4-hydrogen", "building too");
+});
+
+test("when Gemini's allowance for today is used up, the next Gemini and then Groq answer, and a spent one rests", async () => {
+  Brain.resetRest();
   const seen = [];
   const fetchFn = async (url, opts) => {
     const model = JSON.parse(opts.body).model;
     seen.push(model);
-    if (url.includes("groq")) return new Response('{"error":{"message":"Rate limit reached"}}', { status: 429 });
-    return sse(["من Gemini"]);
+    if (model === "gemini-4-hydrogen" || model === "gemini-3.8-flash") {
+      return new Response('{"error":{"message":"Resource has been exhausted (e.g. check quota)."}}', { status: 429 });
+    }
+    return sse(["تمام"]);
   };
   const events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn }));
-  assert.deepEqual(seen, [...Brain.GROQ_MODELS, "gemini-flash-latest"]);
-  assert.equal(events.find((e) => e.type === "source").provider, "gemini");
+  assert.deepEqual(seen, ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  assert.equal(events.find((e) => e.type === "source").model, "gemini-3.5-flash-lite");
+  seen.length = 0;
+  await collect(Brain.answer({ settings: keys, messages: [], fetchFn }));
+  assert.deepEqual(seen, ["gemini-3.5-flash-lite"], "the spent ones are not asked again right away");
+  Brain.resetRest();
+});
+
+test("busy or limited models hand over, all the way from Gemini to Groq", async () => {
+  Brain.resetRest();
+  const seen = [];
+  const fetchFn = async (url, opts) => {
+    const model = JSON.parse(opts.body).model;
+    seen.push(model);
+    if (!url.includes("groq")) return new Response('{"error":{"message":"quota"}}', { status: 429 });
+    return sse(["من Groq"]);
+  };
+  const events = await collect(Brain.answer({ settings: keys, messages: [], fetchFn }));
+  assert.deepEqual(seen, ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "qwen/qwen3.8-27b"]);
+  assert.equal(events.find((e) => e.type === "source").provider, "groq");
+  Brain.resetRest();
 });
 
 test("a wrong Groq key skips the other Groq models", async () => {
@@ -117,8 +146,8 @@ test("a wrong Groq key skips the other Groq models", async () => {
     if (url.includes("groq")) return new Response('{"error":{"message":"Invalid API Key"}}', { status: 401 });
     return sse(["ok"]);
   };
-  await collect(Brain.answer({ settings: keys, messages: [], fetchFn }));
-  assert.deepEqual(seen, ["qwen/qwen3.8-27b", "gemini-flash-latest"]);
+  await collect(Brain.answer({ settings: { groqKey: "gsk_x" }, messages: [], fetchFn }));
+  assert.deepEqual(seen, ["qwen/qwen3.8-27b"]);
 });
 
 test("Gemini refusing the thinking setting is retried without it", async () => {

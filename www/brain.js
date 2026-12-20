@@ -8,7 +8,12 @@
   const SERVER_URL = "https://stark.idarb333.workers.dev/v1";
   const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
   const GROQ_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-  const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  // Google's free tier (with the person's own key): the newest Gemini first, then the next ones. Each has its own
+  // small daily allowance; when one is spent it rests a while and the next answers.
+  const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+  const GEMINI_REST_MS = 10 * 60 * 1000;
+  const resting = new Map();   // model -> time it may be asked again
+  const resetRest = () => resting.clear();
   const MAX_CHARS = 16000;
 
   const DEFAULTS = {
@@ -179,13 +184,16 @@
   /** Which brains to try, in order. Building through Stark's server: the coder first, then the biggest model. */
   function plan(settings, hasImages, building = false) {
     let groq = groqAccess(settings) ? GROQ_MODELS.map((m) => ({ provider: "groq", model: m })) : [];
-    const gemini = (settings.geminiKey || "").trim() ? GEMINI_MODELS.map((m) => ({ provider: "gemini", model: m })) : [];
+    let gemini = (settings.geminiKey || "").trim() ? GEMINI_MODELS.map((m) => ({ provider: "gemini", model: m })) : [];
+    const now = Date.now();
+    const awake = gemini.filter((g) => !(resting.get(g.model) > now));
+    if (gemini.length) gemini = awake.length ? awake : gemini;   // all resting: try them anyway
     if (hasImages) return gemini.concat(groq.filter((g) => g.model.startsWith("qwen/")));
     if (building && groq.length) {
       groq = groq.filter((g) => g.model === "openai/gpt-oss-120b").concat(groq.filter((g) => g.model !== "openai/gpt-oss-120b"));
       if (!(settings.groqKey || "").trim()) groq.unshift({ provider: "groq", model: "stark/coder" });
     }
-    return groq.concat(gemini);
+    return gemini.concat(groq);   // the person's own Gemini key is the strongest free brain: it goes first
   }
 
   function kindFor(status, text) {
@@ -317,6 +325,7 @@
           const kind = kindFor(resp.status, text);
           if (kind === "thinking" && !noThinking.has(t.model)) { noThinking.add(t.model); attempt += 1; continue; }
           if (kind === "key") badProvider.add(t.provider);
+          if (kind === "rate" && t.provider === "gemini") resting.set(t.model, Date.now() + GEMINI_REST_MS);
           break; // next model
         }
         yield { type: "source", provider: t.provider, model: t.model };
@@ -505,7 +514,7 @@
     }
   }
 
-  const Brain = { wantsBuild, upgradePersonality, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
+  const Brain = { wantsBuild, upgradePersonality, resetRest, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
     groqAccess, hasBrain,
     kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES, getPlan, redeem, makeCodes };
   root.Brain = Brain;

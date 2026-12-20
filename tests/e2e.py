@@ -37,6 +37,8 @@ async def run(p, name, viewport, ua):
         await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*"},
                             body=sse("هلا بيك. شلون أكدر أساعدك؟"))
     await ctx.route("https://api.groq.com/**", groq)
+    # the person's own Gemini key now answers first (Gemini's newest free brain)
+    await ctx.route("https://generativelanguage.googleapis.com/**", groq)
     server_seen = []
 
     async def server(route):
@@ -96,7 +98,7 @@ async def run(p, name, viewport, ua):
     check(len(steps) >= 2, f"[{name}] the answer is written smoothly, word by word {seen_draw['lengths']}")
     check(seen_draw["fresh"], f"[{name}] new words fade in")
     check(await page.locator(".msg.bot .body .fresh").count() == 0, f"[{name}] nothing is left half-faded")
-    check(seen and seen[0]["model"] == "qwen/qwen3.8-27b", f"[{name}] Groq used")
+    check(seen and seen[0]["model"] == "gemini-4-hydrogen", f"[{name}] with a Gemini key, Gemini's newest free brain answers first")
     await page.screenshot(path=str(HERE / "tests" / f"{name}-chat.png"))
 
     # opening the app again starts a new chat, like Claude; the old one stays in the list
