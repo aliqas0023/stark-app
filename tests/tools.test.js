@@ -137,3 +137,25 @@ test("an empty document is not made; the brain is told to write it", async () =>
   assert.ok(r.error);
   assert.equal(docs.length, 0);
 });
+
+test("a long document comes in parts with the same title and becomes one PDF", async () => {
+  const { docs } = setup();
+  const a = await Tools.run("make_pdf", { title: "حلول MAT104", content: "# الأسئلة 1-5", part: 1 });
+  assert.match(a.note, /next part/i);
+  await Tools.run("make_pdf", { title: "حلول MAT104", content: "## الأسئلة 6-10", part: 2 });
+  const c = await Tools.run("make_pdf", { title: "حلول MAT104", content: "## الأسئلة 11-15", part: 3, last: true });
+  assert.match(c.note, /ready/i);
+  assert.equal(docs.length, 1, "one card");
+  assert.equal(docs[0].markdown, "# الأسئلة 1-5\n\n## الأسئلة 6-10\n\n## الأسئلة 11-15");
+});
+
+test("the colours the user asked for are used when they suit a page; a dark or broken colour is left out", async () => {
+  const { docs } = setup();
+  await Tools.run("make_pdf", { title: "a", content: "x", accent: "#9C6B30", paper: "#FFF8EE" });
+  assert.deepEqual([docs[0].accent, docs[0].paper], ["#9c6b30", "#fff8ee"]);
+  await Tools.run("make_pdf", { title: "b", content: "x", accent: "red; background:url(x)", paper: "#101010" });
+  assert.equal(docs[1].accent, undefined);
+  assert.equal(docs[1].paper, undefined, "a dark page would be hard to read");
+  await Tools.run("make_pdf", { title: "c", content: "x", accent: "#fdf6e3" });
+  assert.equal(docs[2].accent, undefined, "an accent too pale to read on white is left out");
+});

@@ -17,10 +17,14 @@ const Tools = (() => {
     make_image: ["Draw a picture, only when the user asks for an image or drawing. Write the prompt in English, detailed " +
       "(subject, style, colours, light). The picture is shown to the user automatically. Never draw sexual content, real " +
       "people, or copyrighted characters and logos.", obj({ prompt: S }, ["prompt"])],
-    make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a report, a CV, a letter. Write the WHOLE document " +
-      "in content as Markdown (headings, lists, tables) with math in LaTeX ($...$ inline, $$...$$ on its own line). " +
-      "Arabic and right-to-left are handled. The app lays it out on A4 pages and shows the user a card to open and share " +
-      "it. title is a short name for the file.", obj({ title: S, content: S }, ["title", "content"])],
+    make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a report, a CV, a letter. Cover EVERYTHING they " +
+      "asked for (every question in their file, not only the first). content is Markdown (headings, lists, tables) with " +
+      "math in LaTeX ($...$ inline, $$...$$ on its own line; Arabic words go outside the math). A long document is written " +
+      "in parts: call make_pdf again with the same title and part 2, 3, ... (about 5 questions or 1500 words per part) and " +
+      "last=true on the final part; the user gets one PDF. If the user asks for colours, set accent (headings and lines) " +
+      "and paper (a light page colour) as hex, e.g. bronze #9c6b30 on #fffaf3. The app lays it out on A4 pages and shows a " +
+      "card to open and share it.", obj({ title: S, content: S, part: { type: "integer" }, last: { type: "boolean" },
+        accent: S, paper: S }, ["title", "content"])],
     today_brief: ["The user's day: today's events, open tasks and important unread mail (when Google is linked), weather and " +
       "news for where they are.", obj({})],
     calendar_events: ["List the user's Google Calendar events. from_date YYYY-MM-DD (default today), days 1-31 (default 1).",
@@ -50,7 +54,35 @@ const Tools = (() => {
     ui: { ask: async () => "no", confirm: async () => false, showImage: () => {}, showDoc: () => {} },
     t: (k, v) => k, now: () => new Date(),
   };
-  function setup(over) { deps = Object.assign({}, deps, over); }
+  function setup(over) { deps = Object.assign({}, deps, over); drafts.clear(); }
+
+  /* PDFs being written in parts, by title: each part is added to the same document (and its card). */
+  const drafts = new Map();
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c || "").trim()) ? String(c).trim().toLowerCase() : null);
+  const light = (c) => { const n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+  function pdfPart(args) {
+    const content = String(args.content || "");
+    if (!content.trim()) return { error: "content is empty: write the document (or this part of it) in content." };
+    const title = String(args.title || "").trim() || "Stark";
+    const part = Number(args.part) || 1;
+    let doc = part > 1 ? drafts.get(title) : null;
+    if (doc) doc.markdown += "\n\n" + content;
+    else {
+      doc = { title, markdown: content };
+      const accent = hex(args.accent), paper = hex(args.paper);
+      if (accent && light(accent) < 0.75) doc.accent = accent;        // must stand out on a light page
+      if (paper && light(paper) > 0.85) doc.paper = paper;            // pages stay light and easy on the eyes
+      drafts.set(title, doc);
+      deps.ui.showDoc(doc);
+    }
+    if (args.last || !args.part) {
+      drafts.delete(title);
+      return { ok: true, note: "The PDF is ready: the user sees a card to open and share it. Tell them in one short line " +
+        "that the file is ready; do not paste the document again." };
+    }
+    return { ok: true, note: `Part ${part} is added. Write the next part now with make_pdf (same title, part ${part + 1}); ` +
+      "set last=true on the final part." };
+  }
 
   /** Which tools the brain is offered right now. */
   function specs() {
@@ -107,13 +139,7 @@ const Tools = (() => {
       case "web_search": return deps.web.search(args.query, { signal });
       case "open_page": return deps.web.openPage(args.url, { signal });
       case "make_image": return image(String(args.prompt || ""));
-      case "make_pdf": {
-        const content = String(args.content || "");
-        if (!content.trim()) return { error: "content is empty: write the whole document in content." };
-        deps.ui.showDoc({ title: String(args.title || "").trim() || "Stark", markdown: content });
-        return { ok: true, note: "The PDF is ready: the user sees a card to open and share it. Tell them in one short line " +
-          "that the file is ready; do not paste the document again." };
-      }
+      case "make_pdf": return pdfPart(args);
       case "today_brief": return deps.today.brief({ forBrain: true });
       default: break;
     }

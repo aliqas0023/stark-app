@@ -101,6 +101,21 @@ async def main():
         check(await page.frame_locator("#runner-frame").locator("img").count() == 1, "a short document is one page")
         await page.evaluate("back()")
         check(await page.locator("#runner").is_hidden(), "the phone's back button closes the file")
+
+        # the colours the user asked for: bronze on a warm white page
+        await page.evaluate("addBot('جاهز', 'groq', [], [{ title: 'برونزي', accent: '#9c6b30', paper: '#fffaf3', markdown: '# برونزي\\n\\n## قسم\\n\\n| أ | ب |\\n|---|---|\\n| 1 | 2 |' }]).finish(true)")
+        await page.locator(".msg.bot").last.locator(".doc-open").click()
+        await page.frame_locator("#runner-frame").locator("img").first.wait_for(timeout=60000)
+        src = await page.frame_locator("#runner-frame").locator("img").first.get_attribute("src")
+        (HERE / "tests" / "pdf-bronze.jpg").write_bytes(base64.b64decode(src.split(",", 1)[1]))
+        from PIL import Image
+        im = Image.open(HERE / "tests" / "pdf-bronze.jpg").convert("RGB")
+        corner = im.getpixel((20, 20))
+        check(all(abs(a - b) < 6 for a, b in zip(corner, (0xff, 0xfa, 0xf3))), f"the page is the warm white asked for {corner}")
+        colours = im.resize((200, 280)).getcolors(200 * 280)
+        bronze = sum(n for n, (r, g, b) in colours if r > g > b and r - b > 60 and r < 200)
+        check(bronze > 30, f"headings and lines are bronze ({bronze} px)")
+        await page.evaluate("back()")
         check(not errors, f"no errors {errors}")
         await b.close()
 

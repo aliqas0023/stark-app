@@ -129,3 +129,25 @@ test("arguments that are not valid JSON reach the brain as an error, and the too
   assert.equal(ran, 0);
   assert.match(bodies[1].messages.at(-1).content, /not valid JSON/);
 });
+
+test("a long PDF written in parts: every part is added, parts do not use up the tool rounds, and the document is not re-sent each round", async () => {
+  const bodies = [], ran = [];
+  const big = "سؤال ".repeat(400);
+  const replies = [];
+  for (let i = 1; i <= 7; i++) replies.push(askFor("make_pdf", { title: "حلول", content: `# جزء ${i}\n${big}`, part: i, last: i === 7 }, `call_${i}`));
+  replies.push(stream([text("الملف جاهز."), end("stop")]));
+  const events = await collect(Brain.answer({ settings, messages: [{ role: "user", content: "حل كل الأسئلة بملف" }],
+    tools: { specs: [{ type: "function", function: { name: "make_pdf", description: "pdf", parameters: { type: "object" } } }],
+      run: async (name, args) => { ran.push(args.part); return { ok: true }; } },
+    fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return replies.shift(); } }));
+  assert.deepEqual(ran, [1, 2, 3, 4, 5, 6, 7], "all seven parts were made");
+  assert.equal(events.filter((e) => e.type === "text").map((e) => e.text).join(""), "الملف جاهز.");
+  const last = bodies.at(-1);
+  assert.ok(Array.isArray(last.tools), "tools were still offered after seven parts");
+  const sent = JSON.stringify(last.messages);
+  assert.ok(sent.length < big.length * 2, `earlier parts are not sent again in full (${sent.length} characters)`);
+  const firstCall = last.messages.find((m) => m.tool_calls && m.tool_calls[0].function.name === "make_pdf");
+  const kept = JSON.parse(firstCall.tool_calls[0].function.arguments);
+  assert.equal(kept.title, "حلول");
+  assert.equal(kept.part, 1);
+});

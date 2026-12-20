@@ -98,12 +98,14 @@ const Pdf = (() => {
 
   /* ---------- making it in the page ---------- */
   let loading = null;
+  let base = "vendor/";
+  const setBase = (b) => { base = b; };
   function loadDrawer() {
     if (typeof window !== "undefined" && window.html2canvas) return Promise.resolve();
     if (!loading) {
       loading = new Promise((resolve, reject) => {
         const s = document.createElement("script");
-        s.src = "vendor/html2canvas-pro.min.js";
+        s.src = base + "html2canvas-pro.min.js";
         s.onload = () => resolve();
         s.onerror = () => { loading = null; reject(new Error("drawer")); };
         document.head.appendChild(s);
@@ -134,6 +136,15 @@ const Pdf = (() => {
     return out;
   }
 
+  /* colours: an accent for headings and lines on a light page; a soft off-white unless the user chose one */
+  const PAPER = "#fdfcf8", ACCENT = "#0d3347";
+  function mix(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (s) => Math.round(((pa >> s) & 255) * t + ((pb >> s) & 255) * (1 - t));
+    return "#" + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0");
+  }
+  const okHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ""));
+
   const jpegBytes = (dataUrl) => {
     const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
     const b = new Uint8Array(bin.length);
@@ -143,7 +154,9 @@ const Pdf = (() => {
 
   /** Lays the document out on A4 pages and makes the PDF. render(target, markdown) formats it like the chat does.
       → {blob, name, pages: [picture of each page]} */
-  async function make({ title, markdown, render, onPage }) {
+  async function make({ title, markdown, render, onPage, accent, paper }) {
+    accent = okHex(accent) ? accent : ACCENT;
+    paper = okHex(paper) ? paper : PAPER;
     await loadDrawer();
     let text = String(markdown || "");
     if (!/^\s{0,3}#\s/.test(text) && title) text = "# " + title + "\n\n" + text;
@@ -155,6 +168,11 @@ const Pdf = (() => {
     const doc = document.createElement("div");
     doc.className = "pdf-doc";
     doc.dir = arabicShare(text) ? "rtl" : "ltr";
+    doc.style.setProperty("--pdf-accent", accent);
+    doc.style.setProperty("--pdf-paper", paper);
+    doc.style.setProperty("--pdf-tint", mix(accent, paper, 0.12));
+    doc.style.setProperty("--pdf-line", mix(accent, paper, 0.35));
+    view.style.background = paper;
     render(doc, text);
     view.appendChild(doc);
     host.appendChild(view);
@@ -172,17 +190,17 @@ const Pdf = (() => {
         view.style.height = Math.max(1, Math.ceil(b - a)) + "px";
         doc.style.marginTop = -a + "px";
         const shot = await window.html2canvas(view, {
-          scale: SCALE, backgroundColor: "#ffffff", logging: false,
+          scale: SCALE, backgroundColor: paper, logging: false,
           onclone: (copy) => { const h = copy.querySelector(".pdf-host"); if (h) h.style.left = "0px"; },
         });
         const page = document.createElement("canvas");
         page.width = A4.w * SCALE;
         page.height = A4.h * SCALE;
         const ctx = page.getContext("2d");
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = paper;
         ctx.fillRect(0, 0, page.width, page.height);
         ctx.drawImage(shot, MARGIN.x * SCALE, MARGIN.top * SCALE);
-        ctx.fillStyle = "#8a96a0";
+        ctx.fillStyle = mix(accent, paper, 0.55);
         ctx.font = `${11 * SCALE}px "Plex Arabic", sans-serif`;
         ctx.textAlign = "center";
         ctx.fillText(`${i + 1} / ${slices.length}`, (A4.w / 2) * SCALE, (A4.h - 34) * SCALE);
@@ -198,7 +216,7 @@ const Pdf = (() => {
     }
   }
 
-  return { cuts, build, fileName, titleOf, make, A4 };
+  return { cuts, build, fileName, titleOf, make, setBase, mix, A4 };
 })();
 if (typeof window !== "undefined") window.Pdf = Pdf;
 if (typeof module !== "undefined" && module.exports) module.exports = Pdf;

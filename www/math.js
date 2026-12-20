@@ -98,6 +98,8 @@ const MathText = (() => {
 
   /* ---------- drawing (in the page only) ---------- */
   let loading = null;
+  let base = "vendor/";                                // where the libraries are (the laptop serves them elsewhere)
+  const setBase = (b) => { base = b; };
   const ready = () => typeof window !== "undefined" && !!window.katex;
 
   function load() {
@@ -106,10 +108,10 @@ const MathText = (() => {
     loading = new Promise((resolve) => {
       const css = document.createElement("link");
       css.rel = "stylesheet";
-      css.href = "vendor/katex/katex.min.css";
+      css.href = base + "katex/katex.min.css";
       document.head.appendChild(css);
       const js = document.createElement("script");
-      js.src = "vendor/katex/katex.min.js";
+      js.src = base + "katex/katex.min.js";
       js.onload = () => resolve(true);
       js.onerror = () => { loading = null; resolve(false); };
       document.head.appendChild(js);
@@ -155,7 +157,7 @@ const MathText = (() => {
     }
   }
 
-  return { extract, has, load, ready, fill };
+  return { extract, has, load, ready, fill, setBase };
 })();
 if (typeof window !== "undefined") window.MathText = MathText;
 if (typeof module !== "undefined" && module.exports) module.exports = MathText;

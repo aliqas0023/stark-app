@@ -36,8 +36,8 @@
   const MATH_RULES =
     "Math: write every formula in LaTeX, which the app draws as real math: inline as $...$ and bigger or important " +
     "equations on their own line as $$...$$ (matrices with \\begin{pmatrix}...\\end{pmatrix}). Never leave raw LaTeX " +
-    "without the dollar signs, and never put long formulas or matrices inside a table: explain step by step under " +
-    "headings instead.";
+    "without the dollar signs, never put Arabic words inside the math (write them outside the $...$), and never put long " +
+    "formulas or matrices inside a table: explain step by step under headings instead.";
 
   const LANGUAGE_RULES =
     "Language rules (always follow them):\n" +
@@ -71,7 +71,9 @@
 
   const TOOL_RULES =
     "You have tools. When the user wants a file, a PDF, notes, a summary or solutions to keep, write the whole document " +
-    "with make_pdf (never say you cannot make files) and then just tell them it is ready. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
+    "with make_pdf (never say you cannot make files) and then just tell them it is ready. Cover everything they asked " +
+    "for, e.g. every question in their file; a long document goes in parts (same title, part 2, 3, ..., last=true at the " +
+    "end), and colours they ask for go in accent and paper. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
     "are not sure about, and list the links you used at the end. Use the Google tools only when the user asks about " +
     "their own calendar, tasks, email or Drive files. Use make_image when the user asks you to draw or make a picture. " +
     "Never invent search results, events, emails or files: if a tool fails or finds nothing, say so. " +
@@ -238,6 +240,7 @@
   };
 
   const MAX_ROUNDS = 5;        // tool rounds before the brain must answer with what it has
+  const MAX_PDF_PARTS = 12;    // rounds spent writing parts of one PDF don't count, up to this many
   const MAX_TOOL_TEXT = 6000;  // characters of one tool's result handed to the brain
 
   /** Tool calls arrive in pieces while streaming; this puts each one back together. */
@@ -271,7 +274,7 @@
     if (!tries.length) { yield { type: "error", message: NOTICES.nokey }; return; }
     const offered = tools && tools.specs && tools.specs.length ? tools : null;
     const convo = messages.slice();      // grows with tool rounds, and carries over if one brain gives up
-    let rounds = 0;
+    let rounds = 0, pdfRounds = 0;
     const badProvider = new Set();
     const noThinking = new Set();
     let limited = null;
@@ -286,7 +289,7 @@
         if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = building ? "medium" : "low";
         if (t.model === "stark/coder") body.max_completion_tokens = 8192;      // room for a whole app
         if (gemini && !noThinking.has(t.model)) body.reasoning_effort = "low";
-        const toolsOn = offered && rounds < MAX_ROUNDS;
+        const toolsOn = offered && rounds - Math.min(pdfRounds, MAX_PDF_PARTS) < MAX_ROUNDS;
         if (offered) {
           body.tools = offered.specs;
           if (!toolsOn) body.tool_choice = "none";      // enough searching: answer now
@@ -342,9 +345,15 @@
           const asked = { role: "assistant", tool_calls: wanted };
           if (said.trim()) asked.content = said;
           convo.push(asked);
+          if (wanted.every((c) => c.function.name === "make_pdf")) pdfRounds += 1;   // parts of one long file
           for (const c of wanted) {
             let args = null;
             try { args = JSON.parse(c.function.arguments || "{}"); } catch (_) { args = null; }
+            // the brain needn't read the document again in every later round: it is already in the file
+            if (args && c.function.name === "make_pdf" && typeof args.content === "string") {
+              const short = { ...args, content: `(${args.content.length} characters, already added to the PDF)` };
+              c.function = { ...c.function, arguments: JSON.stringify(short) };
+            }
             yield { type: "tool", name: c.function.name, args: args || {} };
             let result;
             if (!args || typeof args !== "object") result = { error: "the arguments were not valid JSON" };

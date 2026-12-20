@@ -133,30 +133,34 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .doc-card .doc-open { background: var(--accent, #5fd4e8); color: #06121c; border-color: transparent; font-weight: 600; }
 /* the printed page a PDF is drawn from: off screen, A4 width without margins */
 .pdf-host { position: fixed; left: -10000px; top: 0; width: 682px; pointer-events: none; }
-.pdf-view { width: 682px; overflow: hidden; background: #fff; }
-.pdf-doc { width: 682px; background: #fff; color: #17222c; font-family: var(--body); font-size: 15px; line-height: 1.75; }
+.pdf-view { width: 682px; overflow: hidden; background: #fdfcf8; }
+.pdf-doc { width: 682px; background: var(--pdf-paper, #fdfcf8); color: #1f2a33; font-family: var(--body); font-size: 15px; line-height: 1.8; }
 .pdf-doc > :first-child { margin-top: 0; }
-.pdf-doc h1 { font-size: 26px; line-height: 1.4; margin: 0 0 16px; color: #0d3347; padding-bottom: 10px; border-bottom: 2px solid #0d3347; }
-.pdf-doc h2 { font-size: 20px; line-height: 1.45; margin: 22px 0 8px; color: #0d3347; }
-.pdf-doc h3 { font-size: 17px; margin: 16px 0 6px; color: #1d4357; }
+.pdf-doc h1 { font-size: 26px; line-height: 1.4; margin: 0 0 16px; color: var(--pdf-accent, #0d3347); padding-bottom: 10px;
+  border-bottom: 2px solid var(--pdf-accent, #0d3347); }
+.pdf-doc h2 { font-size: 20px; line-height: 1.45; margin: 24px 0 8px; color: var(--pdf-accent, #0d3347); padding-bottom: 4px;
+  border-bottom: 1px solid var(--pdf-line, #c9d4db); }
+.pdf-doc h3 { font-size: 17px; margin: 16px 0 6px; color: var(--pdf-accent, #1d4357); }
 .pdf-doc p { margin: 0 0 9px; }
+.pdf-doc strong { color: #15202a; }
 /* list marks drawn as text: the page-to-picture step does not draw the browser's own bullets */
 .pdf-doc ul, .pdf-doc ol { margin: 0 0 10px; padding-inline-start: 26px; list-style: none; }
 .pdf-doc ol { counter-reset: n; }
 .pdf-doc li { margin: 0 0 4px; position: relative; }
 .pdf-doc ol > li { counter-increment: n; }
-.pdf-doc ul > li::before { content: "•"; position: absolute; inset-inline-start: -17px; color: #0d3347; font-weight: 600; }
-.pdf-doc ol > li::before { content: counter(n) "."; position: absolute; inset-inline-start: -24px; color: #0d3347; font-weight: 600; }
+.pdf-doc ul > li::before { content: "•"; position: absolute; inset-inline-start: -17px; color: var(--pdf-accent, #0d3347); font-weight: 600; }
+.pdf-doc ol > li::before { content: counter(n) "."; position: absolute; inset-inline-start: -24px; color: var(--pdf-accent, #0d3347); font-weight: 600; }
 .pdf-doc table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 14px; }
-.pdf-doc th, .pdf-doc td { border: 1px solid #c9d4db; padding: 6px 9px; text-align: start; vertical-align: top; }
-.pdf-doc th { background: #eaf1f5; }
-.pdf-doc pre { margin: 0 0 12px; padding: 10px 12px; background: #f3f6f8; border: 1px solid #dfe6eb; border-radius: 6px; direction: ltr;
-  white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.55; }
+.pdf-doc th, .pdf-doc td { border: 1px solid var(--pdf-line, #c9d4db); padding: 6px 9px; text-align: start; vertical-align: top; }
+.pdf-doc th { background: var(--pdf-tint, #eaf1f5); }
+.pdf-doc pre { margin: 0 0 12px; padding: 10px 12px; background: var(--pdf-tint, #f3f6f8); border: 1px solid var(--pdf-line, #dfe6eb);
+  border-radius: 6px; direction: ltr; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.55; }
 .pdf-doc code { font-family: var(--mono); font-size: .9em; }
-.pdf-doc :not(pre) > code { background: #eef2f5; padding: 1px 5px; border-radius: 4px; direction: ltr; unicode-bidi: isolate; }
-.pdf-doc blockquote { margin: 0 0 12px; padding-inline-start: 12px; border-inline-start: 3px solid #9cb3c1; color: #3b4a55; }
-.pdf-doc hr { border: 0; border-top: 1px solid #d5dee4; margin: 16px 0; }
-.pdf-doc a { color: #0b6c8f; text-decoration: none; }
+.pdf-doc :not(pre) > code { background: var(--pdf-tint, #eef2f5); padding: 1px 5px; border-radius: 4px; direction: ltr; unicode-bidi: isolate; }
+.pdf-doc blockquote { margin: 0 0 12px; padding: 8px 12px; border-inline-start: 3px solid var(--pdf-accent, #9cb3c1);
+  background: var(--pdf-tint, #f1f5f7); color: #34424c; }
+.pdf-doc hr { border: 0; border-top: 1px solid var(--pdf-line, #d5dee4); margin: 16px 0; }
+.pdf-doc a { color: var(--pdf-accent, #0b6c8f); text-decoration: none; }
 .pdf-doc img { max-width: 100%; }
 .pdf-doc .math-block { overflow: visible; }
 /* equations: always left to right, even inside Arabic; a wide one scrolls instead of spilling */

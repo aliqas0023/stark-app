@@ -1186,11 +1186,12 @@ function openRunner(kind, code) {
 /* ---------- PDF files ---------- */
 const pdfMade = new Map();   // the same document is made once per run
 async function pdfOf(d) {
-  const key = d.title + "\n" + d.markdown;
+  const key = [d.title, d.accent, d.paper, d.markdown].join("\n");
   if (pdfMade.has(key)) return pdfMade.get(key);
   toast(t("pdfMaking"));
   try {
-    const r = await Pdf.make({ title: d.title, markdown: d.markdown, render: (el, md) => renderMarkdown(el, md, { plain: true }) });
+    const r = await Pdf.make({ title: d.title, markdown: d.markdown, accent: d.accent, paper: d.paper,
+      render: (el, md) => renderMarkdown(el, md, { plain: true }) });
     pdfMade.set(key, r);
     return r;
   } catch (e) {
