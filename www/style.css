@@ -386,3 +386,17 @@ a.primary { text-decoration: none; color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* an on/off switch row in Settings */
+.switch-row { display: flex; align-items: center; gap: .8rem; margin: .4rem 0 .8rem; padding: .7rem .9rem; border-radius: .9rem;
+  border: 1px solid var(--line); background: var(--raise); }
+.switch-row > span { flex: 1; display: grid; gap: .15rem; }
+.switch-row b { font-size: .92rem; font-weight: 600; }
+.switch-row small { color: var(--muted); font-size: .78rem; }
+.switch-row input { appearance: none; -webkit-appearance: none; width: 2.9rem; height: 1.7rem; border-radius: 1rem; margin: 0;
+  background: var(--line); position: relative; flex: none; transition: background .2s; }
+.switch-row input::after { content: ""; position: absolute; top: .2rem; inset-inline-start: .2rem; width: 1.3rem; height: 1.3rem;
+  border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch-row input:checked { background: var(--accent, #5fd4e8); }
+.switch-row input:checked::after { transform: translateX(1.2rem); }
+[dir="rtl"] .switch-row input:checked::after { transform: translateX(-1.2rem); }

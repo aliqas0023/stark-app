@@ -18,6 +18,7 @@ const Voice = (() => {
     unlocked = true;
     player.src = SILENT;
     player.play().then(() => player.pause()).catch(() => { unlocked = false; });
+    if (window.VoiceFx) VoiceFx.unlock();
     if (window.speechSynthesis) speechSynthesis.getVoices();
   }
 
@@ -134,7 +135,13 @@ const Voice = (() => {
     return p;
   }
 
-  function playBlob(blob, session) {
+  /** Stark's own voice unless the person chose the plain one (or the sound system isn't ready yet). */
+  async function playBlob(blob, session) {
+    if (window.VoiceFx && settings().voiceStyle !== "plain" && await VoiceFx.play(blob, session)) return;
+    return playPlain(blob, session);
+  }
+
+  function playPlain(blob, session) {
     return new Promise((resolve) => {
       const url = URL.createObjectURL(blob);
       const end = () => { player.onended = player.onerror = null; URL.revokeObjectURL(url); resolve(); };

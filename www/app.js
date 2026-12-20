@@ -1374,6 +1374,7 @@ function fillPages() {
   $("#personality").value = settings.personality || "";
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
+  $("#voice-style").checked = settings.voiceStyle !== "plain";
   $("#data-count").textContent = t("dataCount", { n: chats.length });
   $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   renderModels();
@@ -1729,6 +1730,10 @@ function wire() {
   });
   $("#voice-ar").addEventListener("change", (e) => saveSettings({ voiceAr: e.target.value }));
   $("#voice-en").addEventListener("change", (e) => saveSettings({ voiceEn: e.target.value }));
+  $("#voice-style").addEventListener("change", (e) => {
+    saveSettings({ voiceStyle: e.target.checked ? "stark" : "plain" });
+    if (e.target.checked) { Voice.unlock(); Voice.speak(t("voiceSample")); }
+  });
   $("#local-remove").addEventListener("click", async () => {
     const gone = Local.model(Local.installedId());
     if (!gone || !confirm(t("confirmRemoveLocal", { title: gone.title }))) return;

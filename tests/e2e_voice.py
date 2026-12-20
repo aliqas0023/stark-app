@@ -1,0 +1,98 @@
+"""Stark's own voice: the speech from the server is played through Stark's voice (a little deeper and calmer, with a
+light digital sheen and a small room), and the plain voice is kept for whoever prefers it."""
+import asyncio
+import io
+import json
+import math
+import struct
+import subprocess
+import sys
+import time
+import wave
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+HERE = Path(__file__).resolve().parent.parent
+PORT = 8802
+failures = []
+
+
+def tone(seconds=0.6, rate=24000):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * 220 * i / rate))) for i in range(int(seconds * rate))))
+    return buf.getvalue()
+
+
+def check(cond, what):
+    print(("PASS " if cond else "FAIL ") + what)
+    if not cond:
+        failures.append(what)
+
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox", "--autoplay-policy=no-user-gesture-required"])
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, locale="ar-IQ")
+        await ctx.add_init_script("""if (window === window.top && !localStorage.getItem('stark.settings'))
+          localStorage.setItem('stark.settings', JSON.stringify({ groqKey: 'gsk_test', uiLang: 'ar' }));""")
+        spoken = []
+
+        async def tts(route):
+            spoken.append(json.loads(route.request.post_data or "{}"))
+            await route.fulfill(status=200, headers={"Content-Type": "audio/wav", "Access-Control-Allow-Origin": "*"}, body=tone())
+        await ctx.route("https://api.groq.com/openai/v1/audio/speech", tts)
+        page = await ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        await page.goto(f"http://127.0.0.1:{PORT}/www/")
+        await page.wait_for_selector("#input")
+
+        r = await page.evaluate("""(async () => {
+          const c = new OfflineAudioContext(1, 24000, 24000);
+          const b = c.createBuffer(1, 24000, 24000);
+          const d = b.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = 0.3 * Math.sin(2 * Math.PI * 220 * i / 24000);
+          const out = await VoiceFx.render(b);
+          const x = out.getChannelData(0);
+          let sum = 0, peak = 0;
+          for (const v of x) { sum += v * v; peak = Math.max(peak, Math.abs(v)); }
+          return { seconds: out.duration, rms: Math.sqrt(sum / x.length), peak, rate: VoiceFx.RATE };
+        })()""")
+        check(0.9 < r["rate"] < 1, f"Stark's voice is a little deeper and calmer (rate {r['rate']})")
+        check(r["seconds"] >= 1 / r["rate"] - 0.01, f"nothing is cut off: {r['seconds']:.2f}s for 1s of speech")
+        check(r["rms"] > 0.05, f"it is not silent (rms {r['rms']:.3f})")
+        check(r["peak"] <= 1.0, f"it never clips (peak {r['peak']:.2f})")
+
+        await page.evaluate("""(() => { window.__fx = 0; const real = VoiceFx.play;
+          VoiceFx.play = (...a) => { window.__fx++; return real(...a); }; })()""")
+        await page.evaluate("Voice.speak('هلا، شلونك؟')")
+        await page.wait_for_function("!Voice.isSpeaking()", timeout=15000)
+        check(len(spoken) == 1, "the words were turned into speech once")
+        check(await page.evaluate("window.__fx") == 1, "the speech went through Stark's voice")
+
+        await page.evaluate("saveSettings({ voiceStyle: 'plain' })")
+        await page.evaluate("Voice.speak('hello there')")
+        await page.wait_for_function("!Voice.isSpeaking()", timeout=15000)
+        check(await page.evaluate("window.__fx") == 1, "the plain voice skips the effect")
+        await page.evaluate("openSettings('voice')")
+        await page.wait_for_timeout(300)
+        check(await page.locator("#voice-style").count() == 1, "Settings has a switch for Stark's voice")
+        check(not errors, f"no errors {errors}")
+        await b.close()
+
+
+if __name__ == "__main__":
+    server = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=HERE,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    try:
+        asyncio.run(main())
+    finally:
+        server.terminate()
+    print("FAILED: " + (", ".join(failures) if failures else "none"))
+    sys.exit(1 if failures else 0)
