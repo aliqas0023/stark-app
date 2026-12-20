@@ -89,11 +89,11 @@ function relabel() {
 
 /* ---------- small helpers ---------- */
 let toastTimer = null;
-function toast(text) {
+function toast(text, ms = 3800) {
   els.toast.textContent = text;
   els.toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 3800);
+  toastTimer = setTimeout(() => { els.toast.hidden = true; }, ms);
 }
 function icon(name) { return `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`; }
 function tap() { const h = plugin("Haptics"); if (h) h.impact({ style: "LIGHT" }).catch(() => {}); }
@@ -303,11 +303,23 @@ function addBot(text, via, pictures, docs) {
   acts.className = "acts";
   row.append(notes, gallery, status, body, acts);
   const picture = (b64) => {
+    // a drawn picture, with Save (share sheet: Photos, Files…) and Change (ask Stark to change it)
+    const fig = document.createElement("figure");
+    fig.className = "pic";
     const img = document.createElement("img");
     img.src = "data:image/jpeg;base64," + b64;
     img.alt = t("image");
-    img.addEventListener("click", () => img.classList.toggle("big"));
-    gallery.appendChild(img);
+    img.addEventListener("click", () => fig.classList.toggle("big"));
+    const bar = document.createElement("div");
+    bar.className = "pic-acts";
+    bar.innerHTML = `<button type="button" class="pic-save">${icon("download")}<span></span></button>` +
+      `<button type="button" class="pic-edit">${icon("edit")}<span></span></button>`;
+    bar.querySelector(".pic-save span").textContent = t("picSave");
+    bar.querySelector(".pic-edit span").textContent = t("picEdit");
+    bar.querySelector(".pic-save").addEventListener("click", () => { tap(); savePicture(b64); });
+    bar.querySelector(".pic-edit").addEventListener("click", () => { tap(); askToChange(); });
+    fig.append(img, bar);
+    gallery.appendChild(fig);
   };
   (pictures || []).forEach(picture);
   const cards = [];
@@ -669,6 +681,7 @@ async function runAnswer(view) {
   state.left = null;
   const made = [];
   state.showPicture = (b64) => { made.push(b64); view.picture(b64); };
+  state.madeNow = made;
   const docsMade = [];
   state.showDoc = (d) => { docsMade.push(d); view.doc(d); };
   Tools.newAnswer();      // one answer, one PDF: parts join the file this answer is writing
@@ -723,6 +736,7 @@ async function runAnswer(view) {
   view.docsChanged();
   state.abort = null;
   state.showPicture = null;
+  state.madeNow = null;
   state.showDoc = null;
   view.status(null);
   if (full.trim() || made.length || docsMade.length) {
@@ -840,20 +854,24 @@ function smaller(b64, max) {
   });
 }
 
-const FILE_PROBLEMS = { unsupported: "fileUnsupported", too_big: "fileTooBig", no_text: "fileNoText", empty: "fileEmpty" };
+const FILE_PROBLEMS = { unsupported: "fileUnsupported", too_big: "fileTooBig", no_text: "fileNoText", empty: "fileEmpty",
+  locked: "fileLocked", not_on_phone: "fileNotOnPhone" };
 async function addFile(input) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
   toast(t("fileReading"));
   try {
-    const f = await Files.read(file);
+    // Gemini reads a million tokens: with it, a long file goes in whole (other brains get the first part)
+    const big = settings.geminiKey && brainNow() !== "local";
+    const f = await Files.read(file, big ? { maxChars: Files.BIG_CHARS } : {});
     state.files.push({ name: f.name, kind: f.kind, pages: f.pages || 0, chars: f.chars, cut: f.cut, block: Files.forBrain(f) });
     renderPreviews();
     updateSend();
     toast(f.cut ? t("fileCut", { n: f.text.length }) : t("fileReady"));
   } catch (e) {
-    toast(t(FILE_PROBLEMS[e && e.message] || "fileFailed"));
+    const known = FILE_PROBLEMS[e && e.message];
+    toast(known ? t(known) : t("fileFailed") + (e && e.reason ? ` (${e.reason})` : ""), known ? undefined : 6000);
   }
 }
 
@@ -1234,6 +1252,7 @@ function setupHelpers() {
     google: Google, web: Web, today: Today, t, now: () => new Date(), python: (code) => PyRun.run(code),
     chart: (spec) => Office.chart(spec),
     remind: Reminders.ok() ? Reminders : null,
+    lastPicture: latestPicture,
     ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); },
       showDoc: (d) => { if (state.showDoc) state.showDoc(d); } },
   });
@@ -1409,6 +1428,32 @@ function blobBase64(blob) {
 }
 
 /** Opens the phone's share sheet (save to Files, Drive, WhatsApp...); in a browser it downloads the file. */
+/** Save a drawn picture: the share sheet on the phone (Save Image, Files…), a download in a browser. */
+function savePicture(b64) {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-` +
+    `${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}${String(d.getSeconds()).padStart(2, "0")}`;
+  return sharePdf({ blob: new Blob([bytes], { type: "image/jpeg" }), name: `Stark-${stamp}.jpg` });
+}
+/** Start a message asking Stark to change the latest picture; the person writes what to change. */
+function askToChange() {
+  els.input.value = t("picEditStart");
+  els.input.dispatchEvent(new Event("input"));
+  els.input.focus();
+  try { els.input.setSelectionRange(els.input.value.length, els.input.value.length); } catch (_) {}
+}
+/** The latest picture in this chat (drawn by Stark or sent by the person), small enough to send for a change. */
+async function latestPicture() {
+  let b64 = state.madeNow && state.madeNow.length ? state.madeNow[state.madeNow.length - 1] : null;
+  const msgs = (state.chat && state.chat.messages) || [];
+  for (let i = msgs.length - 1; !b64 && i >= 0; i--) {
+    const list = msgs[i].pictures || msgs[i].images;
+    if (list && list.length) b64 = list[list.length - 1];
+  }
+  return b64 ? smaller(b64, 512) : null;
+}
+
 async function sharePdf(r) {
   const fsp = plugin("Filesystem"), share = plugin("Share");
   if (!native || !fsp) {

@@ -28,7 +28,10 @@ const VOICE_FREE_DAILY = 60;     // voice to text and back, so voice chat cannot
 const VOICE_PRO_DAILY = 400;
 const IMAGE_FREE_DAILY = 5;      // pictures are drawn on the owner's Cloudflare account; its free share is small
 const IMAGE_PRO_DAILY = 20;
-const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+// FLUX.2 [klein] 4B: newer and sharper, and it can change a picture it is given; FLUX.1 [schnell] stays as the backup
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
+const IMAGE_BACKUP = "@cf/black-forest-labs/flux-1-schnell";
+const MAX_REFERENCE = 900000;   // base64 characters of the picture being changed (the phone sends it at 512px)
 const DAY = 86400e3;
 const IRAQ = 3 * 3600e3;         // the day turns over at midnight in Baghdad
 
@@ -330,7 +333,21 @@ async function image(request, env, origin) {
   const prompt = String((body && body.prompt) || "").trim();
   if (prompt.length < 3 || prompt.length > 1500) return reply(400, "bad request", origin);
   if (NOT_DRAWN.test(prompt)) return reply(400, "not drawn", origin, {}, { code: "refused" });
-  const out = await env.AI.run(IMAGE_MODEL, { prompt, steps: 4 });
+  const ref = body.image === undefined ? "" : String(body.image);
+  if (ref.length > MAX_REFERENCE || (ref && !/^[A-Za-z0-9+/=]+$/.test(ref))) return reply(400, "bad request", origin);
+  const form = new FormData();
+  form.append("prompt", prompt);
+  form.append("width", "1024");
+  form.append("height", "1024");
+  if (ref) form.append("input_image_0", new Blob([Uint8Array.from(atob(ref), (c) => c.charCodeAt(0))], { type: "image/jpeg" }), "picture.jpg");
+  const sent = new Response(form);
+  let out = null;
+  try {
+    out = await env.AI.run(IMAGE_MODEL, { multipart: { body: sent.body, contentType: sent.headers.get("content-type") } });
+  } catch (_) {
+    if (ref) return reply(502, "the picture could not be changed right now", origin);
+    out = await env.AI.run(IMAGE_BACKUP, { prompt, steps: 4 });
+  }
   if (!out || !out.image) return reply(502, "no picture came back", origin);
   return json({ image: out.image, type: "image/jpeg" }, origin);
 }

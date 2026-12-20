@@ -209,3 +209,20 @@ test("when the PDF is finished the answer ends at once, without asking the brain
   assert.ok(events.filter((e) => e.type === "text").map((e) => e.text).join("").length > 0, "a short line says it is ready");
   assert.equal(events.at(-1).type, "done");
 });
+
+test("if Gemini can't answer a long file, Groq still gets the request with as much of the file as it can take", async () => {
+  Brain.resetRest();
+  const bodies = [];
+  const file = "سؤال ".repeat(8000);
+  const replies = [new Response("{}", { status: 429 }), new Response("{}", { status: 429 }), new Response("{}", { status: 429 }),
+    stream([text("تمام"), end("stop")])];
+  await collect(Brain.answer({ settings: geminiFirst, messages: [{ role: "system", content: "s" }, { role: "user", content: "حل كل الأسئلة\n" + file }],
+    fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return replies.shift(); } }));
+  Brain.resetRest();
+  const groq = bodies[3];
+  assert.equal(groq.model, "qwen/qwen3.8-27b");
+  const user = groq.messages.find((m) => m.role === "user").content;
+  assert.ok(user.startsWith("حل كل الأسئلة"), "the request is still there");
+  assert.ok(user.length <= 13000, `cut to what Groq can take (${user.length})`);
+  assert.ok(bodies[0].messages.find((m) => m.role === "user").content.length > 40000, "Gemini got all of it");
+});

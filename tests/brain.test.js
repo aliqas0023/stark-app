@@ -492,3 +492,21 @@ test("Iraqi stays Iraqi: the brain is told which Gulf and Egyptian words to avoi
   assert.match(p, /وش/);
   assert.match(p, /شنو/);
 });
+
+test("with a Gemini key, an earlier attached file stays in the chat for follow-up questions", () => {
+  const file = "سؤال ".repeat(6000);   // a 30,000-character file sent earlier
+  const history = [{ role: "user", content: "حل هالملف", files: [{ block: file }] }, { role: "assistant", content: "تم" },
+    { role: "user", content: "اشرحلي السؤال 7" }];
+  const withGemini = Brain.toApi({ ...Brain.DEFAULTS, geminiKey: "AIza" }, history, new Date());
+  assert.ok(JSON.stringify(withGemini).includes(file.slice(0, 50)), "Gemini still sees the file");
+  const small = Brain.toApi({ ...Brain.DEFAULTS, groqKey: "gsk" }, history, new Date());
+  assert.ok(!JSON.stringify(small).includes(file.slice(0, 50)), "small brains keep only what fits");
+});
+
+test("trimming never leaves a tool result without the request it answers", () => {
+  const msgs = [{ role: "system", content: "s" }, { role: "user", content: "x".repeat(5000) },
+    { role: "assistant", content: "y".repeat(5000), tool_calls: [{ id: "a", type: "function", function: { name: "f", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "a", content: "r" }, { role: "assistant", content: "ok" }];
+  const kept = Brain.trim(msgs, 3000);
+  assert.notEqual(kept[1] && kept[1].role, "tool");
+});

@@ -67,3 +67,51 @@ test("what the brain receives names the file and fences its text", () => {
   const text = Files.forBrain({ name: "r.pdf", kind: "pdf", text: "abc", chars: 3, cut: false, pages: 2 });
   assert.equal(text, "[Attached file: r.pdf (PDF, 2 pages)]\n<<<\nabc\n>>>");
 });
+
+test("when the PDF reader can't start its helper, it reads the file without it", async () => {
+  const tries = [];
+  const bytes = fs.readFileSync(path.join(FIX, "sample.pdf"));
+  // a reader whose first attempt fails the way a blocked helper does, and works once the helper runs in the page
+  let helperLoaded = false;
+  const before = Files._deps();
+  Files.setup({
+    pdf: async () => {
+      const lib = await before.pdf();
+      return { ...lib, GlobalWorkerOptions: lib.GlobalWorkerOptions, getDocument: (o) => {
+        tries.push(helperLoaded);
+        if (!helperLoaded) return { promise: Promise.reject(new Error("Setting up fake worker failed")), destroy: async () => {} };
+        return lib.getDocument(o);
+      } };
+    },
+    pdfHelper: async () => { helperLoaded = true; },
+  });
+  try {
+    const f = await Files.read(file("r.pdf", bytes, "application/pdf"));
+    assert.match(f.text, /gold price report/);
+    assert.deepEqual(tries, [false, true]);
+  } finally { Files.setup(before); }
+});
+
+test("each reason a file can't be read is told apart, and anything else carries its reason", async () => {
+  const before = Files._deps();
+  try {
+    Files.setup({ pdf: async () => ({ GlobalWorkerOptions: {}, getDocument: () => {
+      const e = new Error("No password given"); e.name = "PasswordException";
+      return { promise: Promise.reject(e), destroy: async () => {} };
+    } }), pdfHelper: async () => {} });
+    await assert.rejects(Files.read(file("x.pdf", "%PDF-1.7", "application/pdf")), /^Error: locked$/);
+    const notHere = { name: "y.pdf", type: "application/pdf", size: 10, arrayBuffer: async () => { const e = new Error("The file could not be read"); e.name = "NotReadableError"; throw e; } };
+    await assert.rejects(Files.read(notHere), /^Error: not_on_phone$/);
+    Files.setup({ pdf: async () => ({ GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.reject(new Error("Invalid PDF structure")), destroy: async () => {} }) }) });
+    await assert.rejects(Files.read(file("z.pdf", "%PDF-1.7", "application/pdf")), (e) => e.message === "failed" && /Invalid PDF structure/.test(e.reason));
+  } finally { Files.setup(before); }
+});
+
+test("with a big brain (Gemini) much more of a long file goes with the message", async () => {
+  const long = "سؤال ".repeat(6000);
+  const small = await Files.read(file("a.txt", long));
+  assert.ok(small.cut && small.text.length === Files.MAX_CHARS);
+  const big = await Files.read(file("a.txt", long), { maxChars: 40000 });
+  assert.equal(big.cut, false);
+  assert.equal(big.text.length, long.trim().length);
+});

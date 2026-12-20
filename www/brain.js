@@ -15,6 +15,7 @@
   const resting = new Map();   // model -> time it may be asked again
   const resetRest = () => resting.clear();
   const MAX_CHARS = 16000;
+  const BIG_CHARS = 150000;
 
   const DEFAULTS = {
     name: "Stark",
@@ -142,6 +143,7 @@
       if (total > maxChars) break;
       kept.unshift(rest[i]);
     }
+    while (kept.length > 1 && kept[0].role === "tool") kept.shift();   // a result without its request is refused
     return head.concat(kept);
   }
 
@@ -164,7 +166,8 @@
         out.push({ role: m.role, content: text });
       }
     });
-    return trim(out);
+    // Gemini reads a million tokens: with it the chat (and the files in it) is kept far longer
+    return trim(out, (settings.geminiKey || "").trim() && !opts.local ? BIG_CHARS : MAX_CHARS);
   }
 
   /** How to reach Groq: with the person's own key, or through Stark's server with the phone's random id. */
@@ -319,8 +322,12 @@
      can't read that signature (it gets Google's bypass value instead) and Groq refuses fields it doesn't know. */
   const madeBy = new WeakMap();
   const SKIP_SIGNATURE = { google: { thought_signature: "skip_thought_signature_validator" } };
+  const SMALL_MESSAGE = 12000;   // what one message may carry to a brain that isn't Gemini
   function forBrain(convo, t) {
-    return convo.map((m) => {
+    const out = convo.map((m) => {
+      if (t.provider !== "gemini" && typeof m.content === "string" && m.content.length > SMALL_MESSAGE) {
+        m = { ...m, content: m.content.slice(0, SMALL_MESSAGE) + "\n[… the rest of this message was too long for this brain]" };
+      }
       if (!m.tool_calls) return m;
       const own = t.provider === "gemini" && madeBy.get(m) === t.model;
       const tool_calls = m.tool_calls.map((c, i) => {
@@ -330,6 +337,7 @@
       });
       return { ...m, tool_calls };
     });
+    return t.provider === "gemini" ? out : trim(out, MAX_CHARS * 2);
   }
   /** What stays of a PDF part in later rounds: its size and its section titles, so the brain knows where it stopped. */
   function outline(content) {

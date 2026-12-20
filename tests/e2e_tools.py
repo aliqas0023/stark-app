@@ -81,6 +81,7 @@ async def main_flow(p):
         else:
             u = last["content"] if isinstance(last["content"], str) else last["content"][0]["text"]
             tools = {"ابحث": ("web_search", {"query": "سعر الذهب"}), "ارسم": ("make_image", {"prompt": "a red apple"}),
+                     "عدّل الصورة": ("make_image", {"prompt": "the same apple, now green", "edit": True}),
                      "مواعيدي": ("calendar_events", {}), "ملفاتي": ("drive_search", {"query": "report"}),
                      "ضيف موعد": ("calendar_add_event", {"title": "Dentist", "start": "2026-12-22T15:00"}),
                      "ملف pdf": ("make_pdf", {"title": "ملخص المصفوفات", "content": "# ملخص\n\nالمحددة $\\det A = 0$"}),
@@ -99,6 +100,7 @@ async def main_flow(p):
             await route.fulfill(status=200, headers=CORS, body=json.dumps({"country": "TR", "city": "Ankara", "lat": 39.93, "lon": 32.86}))
         elif url.endswith("/v1/image"):
             seen["image"] += 1
+            seen.setdefault("image_bodies", []).append(json.loads(route.request.post_data or "{}"))
             await route.fulfill(status=200, headers={**CORS, "X-Stark-Left": "4"}, body=json.dumps({"image": tiny_jpeg()}))
         else:
             await route.fulfill(status=404, headers=CORS, body="{}")
@@ -199,9 +201,17 @@ async def main_flow(p):
     answer = await ask("ارسم تفاحة حمرة")
     check(seen["image"] == 1, "[picture] drawn by Stark's server")
     check(await page.locator(".msg.bot .made img").count() == 1, "[picture] shown in the chat")
+    check(await page.locator(".msg.bot .pic-save").count() == 1 and await page.locator(".msg.bot .pic-edit").count() == 1,
+          "[picture] it has Save and Change buttons")
+    await page.locator(".msg.bot .pic-edit").last.click()
+    check((await page.input_value("#input")).startswith("عدّل الصورة"), "[picture] Change starts a message to change it")
     stored = await page.evaluate("JSON.parse(localStorage.getItem('stark.chats'))[0].messages.at(-1).pictures.length")
     check(stored == 1, "[picture] kept with the chat")
     await page.screenshot(path=str(HERE / "tests" / "tools-picture.png"))
+    await ask("عدّل الصورة: خليها خضرة")
+    bodies = seen.get("image_bodies", [])
+    check(len(bodies) == 2 and bodies[1].get("image") and not bodies[0].get("image"),
+          "[picture] a change sends the earlier picture to be changed")
 
     answer = await ask("سويلي ملف pdf ملخص")
     check(await page.locator(".msg.bot .doc-card").count() == 1, "[pdf] the brain's PDF shows as a card in the answer")

@@ -16,7 +16,9 @@ const Tools = (() => {
     open_page: ["Read the text of a web page by its URL (for example one from web_search).", obj({ url: S }, ["url"])],
     make_image: ["Draw a picture, only when the user asks for an image or drawing. Write the prompt in English, detailed " +
       "(subject, style, colours, light). The picture is shown to the user automatically. Never draw sexual content, real " +
-      "people, or copyrighted characters and logos.", obj({ prompt: S }, ["prompt"])],
+      "people, or copyrighted characters and logos. To change the last picture in the chat (one you drew or a photo the " +
+      "user sent) set edit=true and describe the whole new picture, e.g. 'the same cat, now wearing a red hat'.",
+      obj({ prompt: S, edit: { type: "boolean" } }, ["prompt"])],
     make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a study guide, a report, a CV, a letter. Cover " +
       "EVERYTHING they asked for (every question in their file, not only the first). Write it like an excellent teacher: " +
       "content is Markdown starting with '# Title' and one short line under it; then for each question or topic a " +
@@ -212,11 +214,16 @@ const Tools = (() => {
   const pad = (n) => String(n).padStart(2, "0");
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-  async function image(prompt) {
+  async function image(prompt, edit) {
+    const body = { prompt };
+    if (edit && deps.lastPicture) {
+      const ref = await Promise.resolve(deps.lastPicture()).catch(() => null);
+      if (ref) body.image = ref;
+    }
     let r;
     try {
       r = await deps.fetch(deps.server() + "/image", { method: "POST",
-        headers: { "Content-Type": "application/json", "X-Stark-Device": deps.device() }, body: JSON.stringify({ prompt }) });
+        headers: { "Content-Type": "application/json", "X-Stark-Device": deps.device() }, body: JSON.stringify(body) });
     } catch (_) { return { error: "No internet, so the picture could not be drawn." }; }
     const data = await r.json().catch(() => ({}));
     if (r.status === 429 && ((data.error || {}).code === "daily_limit")) {
@@ -234,7 +241,7 @@ const Tools = (() => {
     switch (name) {
       case "web_search": return deps.web.search(args.query, { signal });
       case "open_page": return deps.web.openPage(args.url, { signal });
-      case "make_image": return image(String(args.prompt || ""));
+      case "make_image": return image(String(args.prompt || ""), !!args.edit);
       case "make_pdf": return pdfPart(args);
       case "remember": {
         const fact = String(args.fact || "").trim().slice(0, 200);

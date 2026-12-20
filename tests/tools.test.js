@@ -276,3 +276,18 @@ test("the missing-questions check gives up after two tries, so it can never loop
   const r = await Tools.run("make_pdf", { title: "t", content: "## 3. c\nxxx", part: 4, last: true });
   assert.equal(r.finished, true);
 });
+
+test("changing a picture sends the latest one in the chat with the new description", async () => {
+  const sent = [];
+  setup({ fetch: async (u, o) => { sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ image: "TkVX" }), { status: 200 }); } });
+  Tools.setup({ lastPicture: async () => "T0xE" });
+  const spec = Tools.specs().find((s) => s.function.name === "make_image");
+  assert.ok(spec.function.parameters.properties.edit, "the brain can ask for a change");
+  await Tools.run("make_image", { prompt: "the same apple, now green", edit: true });
+  assert.deepEqual(sent[0], { prompt: "the same apple, now green", image: "T0xE" });
+  await Tools.run("make_image", { prompt: "a new house" });
+  assert.deepEqual(sent[1], { prompt: "a new house" }, "a new picture sends no reference");
+  Tools.setup({ lastPicture: async () => null });
+  await Tools.run("make_image", { prompt: "the same apple, now blue", edit: true });
+  assert.deepEqual(sent[2], { prompt: "the same apple, now blue" }, "no picture yet: it simply draws");
+});

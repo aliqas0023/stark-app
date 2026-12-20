@@ -26,8 +26,11 @@ const Files = (() => {
       return window.mammoth;
     },
     office: () => window.Office,
+    // pdf.js's helper, run inside the page: used when the phone won't start it in the background
+    pdfHelper: async () => { globalThis.pdfjsWorker = await import("./vendor/pdfjs/pdf.worker.min.js"); },
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
+  const fail = (code, reason) => Object.assign(new Error(code), reason ? { reason: String(reason).slice(0, 120) } : {});
 
   function kindOf(name, type) {
     if (/\.pdf$/i.test(name) || type === "application/pdf") return "pdf";
@@ -51,17 +54,35 @@ const Files = (() => {
   const tidy = (s) => String(s).replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n").trim();
 
-  async function readPdf(bytes) {
-    const lib = await deps.pdf();
-    const task = lib.getDocument({ data: bytes, isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
-    const doc = await task.promise;
+  async function openPdf(lib, bytes) {
+    // pdf.js may take over the bytes it is given: each attempt gets its own copy
+    const task = lib.getDocument({ data: bytes.slice(), isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
+    try { return { task, doc: await task.promise }; } catch (e) {
+      await Promise.resolve(task.destroy && task.destroy()).catch(() => {});
+      throw e;
+    }
+  }
+
+  async function readPdf(bytes, maxChars) {
+    let lib;
+    try { lib = await deps.pdf(); } catch (e) { throw fail("failed", "pdf reader: " + (e && e.message)); }
+    let opened;
+    try { opened = await openPdf(lib, bytes); } catch (e) {
+      if (e && e.name === "PasswordException") throw fail("locked");
+      // the background helper may not start on this phone: run it inside the page and try once more
+      try { await deps.pdfHelper(); opened = await openPdf(lib, bytes); } catch (e2) {
+        if (e2 && e2.name === "PasswordException") throw fail("locked");
+        throw fail("failed", (e2 && e2.message) || (e && e.message) || e2);
+      }
+    }
+    const { task, doc } = opened;
     let text = "", read = 0;
     for (let i = 1; i <= Math.min(doc.numPages, MAX_PAGES); i++) {
       const page = await doc.getPage(i);
       const content = await page.getTextContent();
       text += content.items.map((it) => (it.str || "") + (it.hasEOL ? "\n" : " ")).join("") + "\n\n";
       read = i;
-      if (text.length > MAX_CHARS * 1.5) break;
+      if (text.length > maxChars * 1.5) break;
     }
     const pages = doc.numPages;
     await Promise.resolve(task.destroy()).catch(() => {});
@@ -75,21 +96,26 @@ const Files = (() => {
   }
 
   /** file: a File (or {name, type, arrayBuffer()}). Returns {name, kind, text, chars, cut, pages?} or throws Error(code). */
-  async function read(file) {
+  async function read(file, { maxChars = MAX_CHARS } = {}) {
     const name = String(file.name || "file");
     const kind = kindOf(name, file.type);
     if (!kind) throw new Error("unsupported");
     if (file.size > MAX_BYTES) throw new Error("too_big");
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bytes;
+    try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) {
+      // the phone shows the file but hasn't got it (in iCloud or another app's storage, not downloaded)
+      if (e && /NotReadable|NotFound|NotAllowed/.test(e.name || "")) throw fail("not_on_phone");
+      throw fail("failed", e && e.message);
+    }
     let out;
-    if (kind === "pdf") out = await readPdf(bytes);
+    if (kind === "pdf") out = await readPdf(bytes, maxChars);
     else if (kind === "docx") out = await readDocx(bytes);
     else if (kind === "xlsx") out = await deps.office().readXlsx(bytes);
     else if (kind === "pptx") out = await deps.office().readPptx(bytes);
     else out = { text: decodeText(bytes) };
     const text = tidy(out.text);
     if (!text) throw new Error(kind === "pdf" ? "no_text" : "empty");
-    const result = { name, kind, text: text.slice(0, MAX_CHARS), chars: text.length, cut: text.length > MAX_CHARS };
+    const result = { name, kind, text: text.slice(0, maxChars), chars: text.length, cut: text.length > maxChars };
     if (out.pages) { result.pages = out.pages; result.pagesRead = out.pagesRead; }
     return result;
   }
@@ -102,7 +128,7 @@ const Files = (() => {
     return `[Attached file: ${f.name} (${about.join(", ")})]\n<<<\n${f.text}\n>>>`;
   }
 
-  return { setup, read, forBrain, kindOf, ACCEPT, MAX_CHARS, _decodeText: decodeText };
+  return { setup, read, forBrain, kindOf, ACCEPT, MAX_CHARS, BIG_CHARS: 40000, _decodeText: decodeText, _deps: () => ({ ...deps }) };
 })();
 if (typeof window !== "undefined") window.Files = Files;
 if (typeof module !== "undefined" && module.exports) module.exports = Files;

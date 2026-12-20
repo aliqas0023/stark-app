@@ -359,6 +359,11 @@ test("a request with too many or too large tools is refused", async () => {
   assert.equal(calls.length, 0);
 });
 
+async function formOf(input) {
+  assert.ok(input.multipart && /multipart\/form-data/.test(input.multipart.contentType), "sent as a form");
+  return new Response(input.multipart.body, { headers: { "content-type": input.multipart.contentType } }).formData();
+}
+
 function ai(calls, out = { image: "QUJD" }) {
   return { run: async (model, input) => { calls.push({ model, input }); return out; } };
 }
@@ -370,9 +375,37 @@ test("a picture is drawn on the owner's Cloudflare account", async () => {
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.image, "QUJD");
-  assert.equal(calls[0].model, "@cf/black-forest-labs/flux-1-schnell");
-  assert.equal(calls[0].input.prompt, "a calm desert at sunset");
+  assert.equal(calls[0].model, "@cf/black-forest-labs/flux-2-klein-4b");
+  const form = await formOf(calls[0].input);
+  assert.equal(form.get("prompt"), "a calm desert at sunset");
+  assert.equal(form.get("input_image_0"), null, "a new picture has no reference");
   assert.equal(res.headers.get("X-Stark-Left"), "4");
+});
+
+test("editing a picture sends the earlier one as the reference", async () => {
+  const calls = [];
+  const e = await metered({ AI: ai(calls) });
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]).toString("base64");
+  const res = await worker.fetch(post("/v1/image", { prompt: "the same cat, now wearing a red hat", image: jpeg }), e);
+  assert.equal(res.status, 200);
+  const form = await formOf(calls[0].input);
+  assert.equal(form.get("prompt"), "the same cat, now wearing a red hat");
+  const ref = form.get("input_image_0");
+  assert.ok(ref && ref.size === 9, "the earlier picture went with it");
+  const bad = await worker.fetch(post("/v1/image", { prompt: "a cat", image: "x".repeat(900001) }), e);
+  assert.equal(bad.status, 400, "a reference that is too big is refused");
+});
+
+test("if the newer picture model fails, the older one still draws a new picture", async () => {
+  const calls = [];
+  const e = await metered({ AI: { run: async (model, input) => {
+    calls.push(model);
+    if (model.includes("klein")) throw new Error("capacity");
+    return { image: "QUJD" };
+  } } });
+  const res = await worker.fetch(post("/v1/image", { prompt: "a quiet lake" }), e);
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, ["@cf/black-forest-labs/flux-2-klein-4b", "@cf/black-forest-labs/flux-1-schnell"]);
 });
 
 test("a free phone gets 5 pictures a day", async () => {
