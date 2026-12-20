@@ -28,6 +28,11 @@ const Store = {
 
 const hadSettings = !!Store.get("settings", null);
 let settings = Object.assign({ userName: "", mode: "auto" }, Brain.DEFAULTS, Store.get("settings", {}));
+// an old default manner saved from an earlier version becomes the new, warmer one; their own words stay
+if (settings.personality !== Brain.upgradePersonality(settings.personality)) {
+  settings.personality = Brain.upgradePersonality(settings.personality);
+  Store.set("settings", settings);
+}
 // the app's own words: people who already used Stark keep Arabic; a new install follows the phone's language
 if (!settings.uiLang) { settings.uiLang = hadSettings ? "ar" : "auto"; Store.set("settings", settings); }
 I18n.setLang(settings.uiLang, navigator.language);
@@ -125,9 +130,23 @@ function showBrain() {
 /* ---------- rendering ---------- */
 marked.setOptions({ gfm: true, breaks: true });
 
-function renderMarkdown(target, text) {
-  target.innerHTML = DOMPurify.sanitize(marked.parse(text || ""));
+/* Answers that wait for the equation drawer: drawn again once it has loaded. */
+const waitingForMath = new Set();
+function renderMarkdown(target, text, opts = {}) {
+  const math = MathText.extract(text || "");
+  target.innerHTML = DOMPurify.sanitize(marked.parse(math.text));
   target.querySelectorAll("p, li, h1, h2, h3, blockquote, td, th").forEach((n) => n.setAttribute("dir", "auto"));
+  MathText.fill(target, math.items);
+  if (math.items.length && !MathText.ready()) {
+    target._md = text;
+    waitingForMath.add(target);
+    MathText.load().then((ok) => {
+      if (!ok) return;
+      for (const el of waitingForMath) if (el.isConnected && el._md != null) renderMarkdown(el, el._md);
+      waitingForMath.clear();
+    });
+  }
+  if (opts.plain) { target.querySelectorAll("a").forEach((a) => a.removeAttribute("target")); return; }
   target.querySelectorAll("pre > code").forEach((code) => {
     const pre = code.parentElement;
     const lang = ((code.className.match(/language-(\S+)/) || [])[1] || "").toLowerCase();
@@ -217,7 +236,7 @@ function addUser(text, images, files) {
   return row;
 }
 
-function addBot(text, via, pictures) {
+function addBot(text, via, pictures, docs) {
   showWelcome(false);
   const row = document.createElement("div");
   row.className = "msg bot";
@@ -240,6 +259,19 @@ function addBot(text, via, pictures) {
     gallery.appendChild(img);
   };
   (pictures || []).forEach(picture);
+  const docCard = (d) => {
+    const card = document.createElement("div");
+    card.className = "doc-card";
+    card.innerHTML = `${icon("doc")}<span><b></b><small>PDF</small></span>` +
+      `<button type="button" class="doc-open"></button><button type="button" class="doc-share"></button>`;
+    card.querySelector("b").textContent = Pdf.fileName(d.title);
+    card.querySelector(".doc-open").textContent = t("pdfOpen");
+    card.querySelector(".doc-share").textContent = t("pdfShare");
+    card.querySelector(".doc-open").addEventListener("click", () => { tap(); showPdf(d); });
+    card.querySelector(".doc-share").addEventListener("click", async () => { tap(); const r = await pdfOf(d); if (r) sharePdf(r); });
+    gallery.appendChild(card);
+  };
+  (docs || []).forEach(docCard);
   els.log.appendChild(row);
   let current = text || "";
   let frame = 0;
@@ -284,6 +316,7 @@ function addBot(text, via, pictures) {
       if (textLabel) scrollDown();
     },
     picture(b64) { picture(b64); scrollDown(); },
+    doc(d) { docCard(d); scrollDown(); },
     badge(textLabel) {
       const b = document.createElement("span");
       b.className = "badge";
@@ -322,6 +355,7 @@ function addBot(text, via, pictures) {
         acts.appendChild(b);
       };
       button("copy", t("copy"), () => copyText(current));
+      button("doc", t("savePdf"), () => showPdf({ title: Pdf.titleOf(current), markdown: current }));
       button("speak", t("listen"), async (b) => {
         if (b.classList.contains("on")) { Voice.stop(); return; }
         Voice.unlock();
@@ -334,7 +368,7 @@ function addBot(text, via, pictures) {
     },
   };
   if (via === "local") view.badge(t("badgeLocal"));
-  if (text || (pictures && pictures.length)) view.finish(false);
+  if (text || (pictures && pictures.length) || (docs && docs.length)) view.finish(false);
   return view;
 }
 
@@ -344,7 +378,7 @@ function renderChat() {
   showWelcome(!msgs.length);
   msgs.forEach((m, i) => {
     if (m.role === "user") addUser(m.content + (m.hadImage ? t("imageSuffix") : ""), m.images, m.files);
-    else addBot(m.content, m.via, m.pictures).finish(i === msgs.length - 1);
+    else addBot(m.content, m.via, m.pictures, m.docs).finish(i === msgs.length - 1);
   });
   scrollDown(true);
 }
@@ -569,6 +603,8 @@ async function runAnswer(view) {
   state.left = null;
   const made = [];
   state.showPicture = (b64) => { made.push(b64); view.picture(b64); };
+  const docsMade = [];
+  state.showDoc = (d) => { docsMade.push(d); view.doc(d); };
   state.abort = new AbortController();
   view.thinking();
   try {
@@ -603,10 +639,12 @@ async function runAnswer(view) {
   }
   state.abort = null;
   state.showPicture = null;
+  state.showDoc = null;
   view.status(null);
-  if (full.trim() || made.length) {
+  if (full.trim() || made.length || docsMade.length) {
     const msg = via === "local" ? { role: "assistant", content: full, via } : { role: "assistant", content: full };
     if (made.length) msg.pictures = await Promise.all(made.map((b64) => smaller(b64, 768).catch(() => b64)));
+    if (docsMade.length) msg.docs = docsMade;
     chat.messages.push(msg);
     chat.updated = Date.now();
     saveChats();
@@ -1110,7 +1148,8 @@ function setupHelpers() {
   Tools.setup({
     settings: () => settings, save: (patch) => saveSettings(patch), server, device: () => settings.deviceId || "",
     google: Google, web: Web, today: Today, t, now: () => new Date(),
-    ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); } },
+    ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); },
+      showDoc: (d) => { if (state.showDoc) state.showDoc(d); } },
   });
   Today.setup({
     settings: () => settings, lang: () => I18n.lang, server, get: (u) => Web.get(u), gps: gpsPosition, google: Google,
@@ -1135,6 +1174,8 @@ function goPage(name) { state.pages.push(name); showPage(name); }
 let runnerShown = null;   // {kind, code}
 function openRunner(kind, code) {
   runnerShown = { kind, code };
+  $("#runner-again").hidden = false;
+  $("#runner-share").hidden = true;
   const frame = $("#runner-frame");
   frame.setAttribute("sandbox", Runner.SANDBOX);
   frame.classList.toggle("dark", kind !== "page");
@@ -1142,6 +1183,79 @@ function openRunner(kind, code) {
   frame.srcdoc = Runner.srcdoc(kind, code, { loading: t("pyLoading") });
   $("#runner").hidden = false;
 }
+/* ---------- PDF files ---------- */
+const pdfMade = new Map();   // the same document is made once per run
+async function pdfOf(d) {
+  const key = d.title + "\n" + d.markdown;
+  if (pdfMade.has(key)) return pdfMade.get(key);
+  toast(t("pdfMaking"));
+  try {
+    const r = await Pdf.make({ title: d.title, markdown: d.markdown, render: (el, md) => renderMarkdown(el, md, { plain: true }) });
+    pdfMade.set(key, r);
+    return r;
+  } catch (e) {
+    toast(t("pdfFailed") + ((e && e.message) || e));
+    return null;
+  }
+}
+
+async function showPdf(d) {
+  const r = await pdfOf(d);
+  if (!r) return;
+  runnerShown = { kind: "pdf", pdf: r };
+  const frame = $("#runner-frame");
+  frame.setAttribute("sandbox", Runner.SANDBOX);
+  frame.classList.add("dark");
+  $("#runner-title").textContent = r.name;
+  $("#runner-again").hidden = true;
+  $("#runner-share").hidden = false;
+  frame.srcdoc = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<body style="margin:0;background:#2b3640"><div style="display:grid;gap:12px;padding:12px">' +
+    r.pages.map((u) => `<img src="${u}" alt="" style="width:100%;display:block;border-radius:2px;box-shadow:0 2px 10px rgba(0,0,0,.45)">`).join("") +
+    "</div></body>";
+  $("#runner").hidden = false;
+}
+
+function blobBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(",")[1]);
+    fr.onerror = () => reject(fr.error);
+    fr.readAsDataURL(blob);
+  });
+}
+
+/** Opens the phone's share sheet (save to Files, Drive, WhatsApp...); in a browser it downloads the file. */
+async function sharePdf(r) {
+  const fsp = plugin("Filesystem"), share = plugin("Share");
+  if (!native || !fsp) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(r.blob);
+    a.download = r.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+    return;
+  }
+  try {
+    const data = await blobBase64(r.blob);
+    if (share) {
+      const path = "pdf/" + r.name;
+      await fsp.writeFile({ path, data, directory: "CACHE", recursive: true });
+      const { uri } = await fsp.getUri({ path, directory: "CACHE" });
+      try { await share.share({ title: r.name, files: [uri], dialogTitle: t("pdfShare") }); }
+      catch (e) { if (!/cancel/i.test(String((e && e.message) || e))) throw e; }
+      return;
+    }
+    // an older install without the share sheet: keep the file in Documents
+    await fsp.writeFile({ path: "Stark/" + r.name, data, directory: "DOCUMENTS", recursive: true });
+    toast(t("pdfSaved", { where: "Documents/Stark" }));
+  } catch (e) {
+    toast(t("pdfFailed") + ((e && e.message) || e));
+  }
+}
+
 function closeRunner() {
   $("#runner").hidden = true;
   $("#runner-frame").srcdoc = "";   // stop whatever was running
@@ -1493,7 +1607,8 @@ function warmLocal() {
 /* ---------- wiring ---------- */
 function wire() {
   $("#runner-close").addEventListener("click", () => { tap(); closeRunner(); });
-  $("#runner-again").addEventListener("click", () => { tap(); if (runnerShown) openRunner(runnerShown.kind, runnerShown.code); });
+  $("#runner-again").addEventListener("click", () => { tap(); if (runnerShown && runnerShown.code != null) openRunner(runnerShown.kind, runnerShown.code); });
+  $("#runner-share").addEventListener("click", () => { tap(); if (runnerShown && runnerShown.pdf) sharePdf(runnerShown.pdf); });
   try { watchKeyboard(); } catch (_) { /* the keyboard is a nicety; the buttons below must always be wired */ }
   $("#check-update").addEventListener("click", () => { tap(); checkUpdate(true).catch(() => toast(t("updateCheckFailed"))); });
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });

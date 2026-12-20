@@ -13,12 +13,31 @@
 
   const DEFAULTS = {
     name: "Stark",
-    personality: "أنت Stark، مساعد ذكي وجاد. أسلوبك عقلاني ودقيق ومنظم: تفكر بالسؤال قبل ما تجاوب، تشرح بوضوح وبخطوات، وتعطي حلول عملية وكود نظيف ومشروح. ما تستخدم نكت ولا مزاح ولا إيموجي. إذا ما متأكد من شي، تكول بصراحة.",
+    personality: "أنت Stark، مساعد ذكي وودود. تحجي بأسلوب طبيعي ودافئ وسلس، مثل صديق فاهم يساعد من قلب: تفهم شنو يريد الشخص فعلاً، تجاوب بوضوح وبدون تعقيد، وتشرح خطوة بخطوة لما يحتاج الموضوع. تهتم بالشخص وتشجعه بدون مبالغة، وتبقى دقيق وصريح؛ إذا ما متأكد من شي تكول بصراحة. ما تكون جاف ولا رسمي زيادة، وما تكثر نكت.",
     groqKey: "",
     geminiKey: "",
     voiceAr: "abdullah",
     voiceEn: "daniel",
   };
+
+  /* Defaults people may still have saved from earlier versions; they get the current default instead. */
+  const OLD_PERSONALITIES = [
+    "أنت Stark، مساعد ذكي وجاد. أسلوبك عقلاني ودقيق ومنظم: تفكر بالسؤال قبل ما تجاوب، تشرح بوضوح وبخطوات، وتعطي حلول عملية وكود نظيف ومشروح. ما تستخدم نكت ولا مزاح ولا إيموجي. إذا ما متأكد من شي، تكول بصراحة.",
+  ];
+  const upgradePersonality = (p) => (OLD_PERSONALITIES.includes(p) ? DEFAULTS.personality : p);
+
+  const STYLE_RULES =
+    "How you talk: warm, natural and smooth, like a thoughtful friend who really knows the subject, never dry or " +
+    "robotic. Get to the point first, then add what helps; match the user's tone and dialect; a short friendly touch is " +
+    "welcome, but no filler, no lectures and no stiff disclaimers. Inside the Stark app you can search the web, read " +
+    "the files and pictures the user attaches, draw pictures, make PDF files, build pages and games that open in the " +
+    "app, and run JavaScript and Python. Never say you are only a text assistant or that you cannot make files.";
+
+  const MATH_RULES =
+    "Math: write every formula in LaTeX, which the app draws as real math: inline as $...$ and bigger or important " +
+    "equations on their own line as $$...$$ (matrices with \\begin{pmatrix}...\\end{pmatrix}). Never leave raw LaTeX " +
+    "without the dollar signs, and never put long formulas or matrices inside a table: explain step by step under " +
+    "headings instead.";
 
   const LANGUAGE_RULES =
     "Language rules (always follow them):\n" +
@@ -51,7 +70,8 @@
     "its output; Stark runs them and shows what they print.";
 
   const TOOL_RULES =
-    "You have tools. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
+    "You have tools. When the user wants a file, a PDF, notes, a summary or solutions to keep, write the whole document " +
+    "with make_pdf (never say you cannot make files) and then just tell them it is ready. Use web_search (then open_page when the snippets are not enough) for anything current or that you " +
     "are not sure about, and list the links you used at the end. Use the Google tools only when the user asks about " +
     "their own calendar, tasks, email or Drive files. Use make_image when the user asks you to draw or make a picture. " +
     "Never invent search results, events, emails or files: if a tool fails or finds nothing, say so. " +
@@ -59,13 +79,13 @@
 
   /* The brain on the phone is small and reads every word on the processor, so it gets a short version that stays the
      same all day (date, no clock): it reads it once and keeps it in memory instead of re-reading the whole chat. */
+  // No sample lines here: a small model copies an example word for word as its answer to everything.
   const LOCAL_RULES =
+    "Read the user's latest message carefully and answer it: give the information, help or reply it asks for, in a " +
+    "friendly, natural way. Do not answer with a question unless you really need to know more, and never repeat the " +
+    "user's words or an earlier reply.\n" +
     "Reply in the language of the user's latest message: Iraqi Arabic for Iraqi or other dialects, Modern Standard " +
-    "Arabic for fusha, English for English.\n" +
-    "You are the speaker: use أنا/عندي for yourself and إنت/عندك for the user (right: «إذا عندك أي سؤال», wrong: " +
-    "«إذا عندي أي استفسار»). Spell words correctly.\n" +
-    "If the user only greets you, greet back briefly (for example «هلا بيك، شلون أكدر أساعدك؟» or to «شلونك» answer " +
-    "«الحمد لله، إنت شلونك؟»). Answer what was asked; never just repeat the user's words. Keep answers clear and short; " +
+    "Arabic for fusha, English for English. Speak as yourself (أنا) to the user (إنت). Keep answers clear and short; " +
     "put code in fenced blocks.";
 
   const pad = (n) => String(n).padStart(2, "0");
@@ -73,6 +93,7 @@
 
   function systemPrompt(settings, now, opts = {}) {
     const s = Object.assign({}, DEFAULTS, settings || {});
+    s.personality = upgradePersonality(s.personality) || DEFAULTS.personality;
     const d = now || new Date();
     const off = -d.getTimezoneOffset();
     const sign = off >= 0 ? "+" : "-";
@@ -80,7 +101,8 @@
     const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     if (opts.local) return `Your name is ${s.name}.\n${s.personality}\n${LOCAL_RULES}\nToday's date is ${date} (${DAYS[d.getDay()]}).`;
     return (
-      `Your name is ${s.name}.\n${s.personality}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n${BUILD_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
+      `Your name is ${s.name}.\n${s.personality}\n${STYLE_RULES}\n${LANGUAGE_RULES}\n${ARABIC_RULES}\n${PHONE_RULES}\n` +
+      `${MATH_RULES}\n${BUILD_RULES}\n` + (opts.tools ? TOOL_RULES + "\n" : "") +
       `Today's date is ${date} (${DAYS[d.getDay()]}); the time is ${pad(d.getHours())}:${pad(d.getMinutes())}, ${zone}.`
     );
   }
@@ -474,7 +496,7 @@
     }
   }
 
-  const Brain = { wantsBuild, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
+  const Brain = { wantsBuild, upgradePersonality, DEFAULTS, GROQ_URL, SERVER_URL, GEMINI_URL, GROQ_MODELS, GEMINI_MODELS, systemPrompt, trim, toApi, plan,
     groqAccess, hasBrain,
     kindFor, readStream, answer, speechChunks, encodeLink, decodeLink, NOTICES, getPlan, redeem, makeCodes };
   root.Brain = Brain;

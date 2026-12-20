@@ -64,7 +64,7 @@ async def run(p, name, viewport, ua):
     check(not await page.locator("#setup-card").is_visible(), f"[{name}] works straight away, no linking needed")
     await page.fill("#input", "مرحبا")
     await page.click("#send")
-    await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 3", timeout=6000)
+    await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 4", timeout=6000)
     check("أهلين من السيرفر" in await page.locator(".msg.bot .body").last.inner_text(), f"[{name}] answered through Stark's server")
     check(server_seen and server_seen[0]["device"] and len(server_seen[0]["device"]) >= 16 and not server_seen[0]["auth"],
           f"[{name}] the server gets only the phone's random id, no key")
@@ -88,7 +88,7 @@ async def run(p, name, viewport, ua):
     }""")
     await page.fill("#input", "هلو")
     await page.click("#send")
-    await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 3", timeout=6000)
+    await page.wait_for_function("document.querySelectorAll('.msg.bot .acts button').length === 4", timeout=6000)
     answer = await page.locator(".msg.bot .body").inner_text()
     check(answer.strip() == "هلا بيك. شلون أكدر أساعدك؟", f"[{name}] online answer, complete")
     seen_draw = await page.evaluate("window.__seen")

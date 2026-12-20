@@ -73,7 +73,8 @@ async def main_flow(p):
             u = last["content"] if isinstance(last["content"], str) else last["content"][0]["text"]
             tools = {"ابحث": ("web_search", {"query": "سعر الذهب"}), "ارسم": ("make_image", {"prompt": "a red apple"}),
                      "مواعيدي": ("calendar_events", {}), "ملفاتي": ("drive_search", {"query": "report"}),
-                     "ضيف موعد": ("calendar_add_event", {"title": "Dentist", "start": "2026-12-22T15:00"})}
+                     "ضيف موعد": ("calendar_add_event", {"title": "Dentist", "start": "2026-12-22T15:00"}),
+                     "ملف pdf": ("make_pdf", {"title": "ملخص المصفوفات", "content": "# ملخص\n\nالمحددة $\\det A = 0$"})}
             hit = next((v for k, v in tools.items() if k in u), None)
             if hit:
                 await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", **CORS}, body=sse_tool(*hit))
@@ -191,6 +192,13 @@ async def main_flow(p):
     stored = await page.evaluate("JSON.parse(localStorage.getItem('stark.chats'))[0].messages.at(-1).pictures.length")
     check(stored == 1, "[picture] kept with the chat")
     await page.screenshot(path=str(HERE / "tests" / "tools-picture.png"))
+
+    answer = await ask("سويلي ملف pdf ملخص")
+    check(await page.locator(".msg.bot .doc-card").count() == 1, "[pdf] the brain's PDF shows as a card in the answer")
+    check("ملخص المصفوفات" in await page.locator(".msg.bot .doc-card").last.inner_text(), "[pdf] the card has the file's name")
+    stored = await page.evaluate("JSON.parse(localStorage.getItem('stark.chats'))[0].messages.at(-1).docs")
+    check(stored and stored[0]["title"] == "ملخص المصفوفات", "[pdf] kept with the chat")
+    check("make_pdf" in [t["function"]["name"] for t in seen["groq"][-2]["tools"]], "[pdf] the brain was offered PDF making")
 
     answer = await ask("شنو مواعيدي اليوم")
     check(await page.locator("#sheet").is_hidden(), "[google] calendar already allowed: no question")

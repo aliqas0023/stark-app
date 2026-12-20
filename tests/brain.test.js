@@ -37,11 +37,50 @@ test("the brain on the phone gets a short prompt that stays the same all day, so
   assert.equal(morning, night);
   assert.match(morning, /2026-12-19 \(Saturday\)/);
   assert.match(morning, /Your name is Stark/);
-  assert.match(morning, /إذا عندك أي سؤال/);           // still told who is "I" and who is "you"
+  assert.match(morning, /أنا/);                          // still told who is "I" and who is "you"
+  assert.match(morning, /إنت/);
   assert.match(morning, /Iraqi Arabic/);
   assert.ok(morning.length < full.length * 0.7, `${morning.length} vs ${full.length}`);
   const msgs = Brain.toApi(Brain.DEFAULTS, [{ role: "user", content: "هلا" }], new Date(2026, 11, 19, 9, 0), { local: true });
   assert.equal(msgs[0].content, morning);
+});
+
+test("the brain on the phone is given no sample replies: a small model copies them word for word", () => {
+  const p = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 20, 9, 0), { local: true });
+  assert.doesNotMatch(p, /[«»]/, "no quoted Arabic sample lines");
+  assert.doesNotMatch(p, /شلونك|هلا بيك/);
+  assert.match(p, /answer it|Answer the/i);
+});
+
+test("Stark's own manner is warm and easy-going, not dry", () => {
+  const p = Brain.DEFAULTS.personality;
+  assert.doesNotMatch(p, /جاد|ما تستخدم نكت/);
+  assert.match(p, /ودود|دافئ/);
+  const full = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 20, 9, 0));
+  assert.match(full, /warm/i);
+});
+
+test("a personality saved before still being the old default is brought up to the new one; their own words are kept", () => {
+  const OLD = "أنت Stark، مساعد ذكي وجاد. أسلوبك عقلاني ودقيق ومنظم: تفكر بالسؤال قبل ما تجاوب، تشرح بوضوح وبخطوات، وتعطي حلول عملية وكود نظيف ومشروح. ما تستخدم نكت ولا مزاح ولا إيموجي. إذا ما متأكد من شي، تكول بصراحة.";
+  assert.equal(Brain.upgradePersonality(OLD), Brain.DEFAULTS.personality);
+  assert.equal(Brain.upgradePersonality("كون مختصر"), "كون مختصر");
+  assert.equal(Brain.upgradePersonality(""), "");
+  const p = Brain.systemPrompt({ personality: OLD }, new Date(2026, 11, 20, 9, 0));
+  assert.ok(p.includes(Brain.DEFAULTS.personality));
+});
+
+test("the brain is told to write math as LaTeX the app draws, and never to cram it into tables", () => {
+  const full = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 20, 9, 0));
+  assert.match(full, /LaTeX/);
+  assert.match(full, /\$\$/);
+  assert.match(full, /table/i);
+});
+
+test("the brain knows what Stark can do in the app, so it never says it cannot make a file", () => {
+  const full = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 20, 9, 0), { tools: true });
+  assert.match(full, /make_pdf/);
+  assert.match(full, /PDF/);
+  assert.match(full, /never (say|claim)/i);
 });
 
 test("streams Groq's answer and names the source", async () => {

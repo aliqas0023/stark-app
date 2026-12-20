@@ -14,7 +14,7 @@ public class StarkWebPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     /// Raise when web updates start needing native code this version does not have.
-    static let nativeApi = 3
+    static let nativeApi = 4   // 4: share sheet (@capacitor/share) for PDF files
 
     private var controller: CAPBridgeViewController? { bridge?.viewController as? CAPBridgeViewController }
 

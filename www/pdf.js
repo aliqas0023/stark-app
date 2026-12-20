@@ -1,0 +1,204 @@
+"use strict";
+
+/* PDF files made on the phone. The document is laid out like a printed A4 page (Arabic, tables, equations and all),
+   cut into pages between lines, each page drawn to a picture (html2canvas-pro, MIT) and the pictures written into a
+   small PDF file by the code below, so it looks exactly as it does in the app on every phone. */
+const Pdf = (() => {
+  const A4 = { w: 794, h: 1123, pt: [595.28, 841.89] };      // CSS pixels and PDF points
+  const MARGIN = { x: 56, top: 60, bottom: 74 };
+  const SCALE = 2;
+
+  /** Where pages end: the lowest point on each page that cuts through no line. rects: [{top, bottom}] */
+  function cuts(rects, total, pageH) {
+    const sorted = rects.filter((r) => r.bottom > r.top).sort((a, b) => a.top - b.top);
+    const safe = (y) => !sorted.some((r) => r.top < y - 0.5 && r.bottom > y + 0.5);
+    const ends = [...new Set(sorted.map((r) => r.bottom))].sort((a, b) => a - b);
+    const out = [];
+    let top = 0;
+    while (total - top > pageH) {
+      const limit = top + pageH;
+      let cut = 0;
+      for (let i = ends.length - 1; i >= 0; i--) {
+        const y = ends[i];
+        if (y > limit || y <= top + pageH * 0.3) continue;   // keep pages reasonably full
+        const roomy = Math.min(y + 2, limit);
+        if (safe(roomy)) { cut = roomy; break; }
+        if (safe(y)) { cut = y; break; }
+      }
+      if (!cut) cut = limit;                                  // taller than a page: cut where we must
+      out.push([top, cut]);
+      top = cut;
+    }
+    out.push([top, Math.max(top, total)]);
+    return out;
+  }
+
+  /* ---------- the PDF file ---------- */
+  const latin = (s) => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; };
+  function utf16hex(s) {
+    let h = "FEFF";
+    for (const ch of String(s)) {
+      const c = ch.codePointAt(0);
+      if (c > 0xffff) {
+        const v = c - 0x10000;
+        h += (0xd800 + (v >> 10)).toString(16).padStart(4, "0") + (0xdc00 + (v & 0x3ff)).toString(16).padStart(4, "0");
+      } else h += c.toString(16).padStart(4, "0");
+    }
+    return "<" + h.toUpperCase() + ">";
+  }
+
+  /** One A4 page per JPEG picture. pages: [{jpeg: Uint8Array, w, h}] → the file's bytes. */
+  function build(pages, { title = "Stark" } = {}) {
+    const [W, H] = A4.pt;
+    const chunks = [], offsets = [];
+    let size = 0;
+    const put = (b) => { const bytes = typeof b === "string" ? latin(b) : b; chunks.push(bytes); size += bytes.length; };
+    const obj = (n, body) => { offsets[n] = size; put(`${n} 0 obj\n`); body(); put("\nendobj\n"); };
+    put("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    const first = 4, kids = pages.map((_, i) => `${first + i * 3} 0 R`).join(" ");
+    obj(1, () => put("<< /Type /Catalog /Pages 2 0 R >>"));
+    obj(2, () => put(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`));
+    obj(3, () => put(`<< /Title ${utf16hex(title)} /Producer (Stark) /Creator (Stark) >>`));
+    pages.forEach((p, i) => {
+      const n = first + i * 3;
+      obj(n, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`));
+      const draw = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+      obj(n + 1, () => put(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`));
+      obj(n + 2, () => {
+        put(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`);
+        put(p.jpeg);
+        put("\nendstream");
+      });
+    });
+    const count = first + pages.length * 3;
+    const xref = size;
+    let table = `xref\n0 ${count}\n0000000000 65535 f \n`;
+    for (let n = 1; n < count; n++) table += String(offsets[n]).padStart(10, "0") + " 00000 n \n";
+    put(table + `trailer\n<< /Size ${count} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const out = new Uint8Array(size);
+    let at = 0;
+    for (const c of chunks) { out.set(c, at); at += c.length; }
+    return out;
+  }
+
+  /** A name that works on every phone: letters of any language, digits, spaces, . _ - */
+  function fileName(title) {
+    const base = String(title || "").replace(/\.pdf$/i, "").replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim()
+      .slice(0, 60).trim();
+    return (base || "Stark") + ".pdf";
+  }
+
+  /** The document's title: its first heading, or its first line. */
+  function titleOf(markdown) {
+    const text = String(markdown || "");
+    const h = text.match(/^\s{0,3}#{1,3}\s+(.+?)\s*#*\s*$/m);
+    const line = (h ? h[1] : text.split("\n").find((l) => l.trim()) || "").replace(/[*_`#>$\\]/g, "").trim();
+    return line.slice(0, 50) || "Stark";
+  }
+
+  /* ---------- making it in the page ---------- */
+  let loading = null;
+  function loadDrawer() {
+    if (typeof window !== "undefined" && window.html2canvas) return Promise.resolve();
+    if (!loading) {
+      loading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "vendor/html2canvas-pro.min.js";
+        s.onload = () => resolve();
+        s.onerror = () => { loading = null; reject(new Error("drawer")); };
+        document.head.appendChild(s);
+      });
+    }
+    return loading;
+  }
+
+  const arabicShare = (t) => {
+    const ar = (t.match(/[\u0600-\u06FF]/g) || []).length, en = (t.match(/[A-Za-z]/g) || []).length;
+    return ar >= en * 0.5 && ar > 0;
+  };
+
+  function lineRects(root, base) {
+    const out = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const n = walker.currentNode;
+      if (!n.nodeValue.trim()) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.height > 0) out.push({ top: r.top - base, bottom: r.bottom - base });
+    }
+    root.querySelectorAll("img, svg, hr, .katex, .katex-display, tr").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) out.push({ top: r.top - base, bottom: r.bottom - base });
+    });
+    return out;
+  }
+
+  const jpegBytes = (dataUrl) => {
+    const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    const b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return b;
+  };
+
+  /** Lays the document out on A4 pages and makes the PDF. render(target, markdown) formats it like the chat does.
+      → {blob, name, pages: [picture of each page]} */
+  async function make({ title, markdown, render, onPage }) {
+    await loadDrawer();
+    let text = String(markdown || "");
+    if (!/^\s{0,3}#\s/.test(text) && title) text = "# " + title + "\n\n" + text;
+    if (window.MathText && MathText.has(text)) await MathText.load();
+    const host = document.createElement("div");
+    host.className = "pdf-host";
+    const view = document.createElement("div");
+    view.className = "pdf-view";
+    const doc = document.createElement("div");
+    doc.className = "pdf-doc";
+    doc.dir = arabicShare(text) ? "rtl" : "ltr";
+    render(doc, text);
+    view.appendChild(doc);
+    host.appendChild(view);
+    document.body.appendChild(host);
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const base = doc.getBoundingClientRect().top;
+      const total = Math.ceil(doc.getBoundingClientRect().height);
+      const pageH = A4.h - MARGIN.top - MARGIN.bottom;
+      const slices = cuts(lineRects(doc, base), total, pageH);
+      const pictures = [], pages = [];
+      for (let i = 0; i < slices.length; i++) {
+        const [a, b] = slices[i];
+        view.style.height = Math.max(1, Math.ceil(b - a)) + "px";
+        doc.style.marginTop = -a + "px";
+        const shot = await window.html2canvas(view, {
+          scale: SCALE, backgroundColor: "#ffffff", logging: false,
+          onclone: (copy) => { const h = copy.querySelector(".pdf-host"); if (h) h.style.left = "0px"; },
+        });
+        const page = document.createElement("canvas");
+        page.width = A4.w * SCALE;
+        page.height = A4.h * SCALE;
+        const ctx = page.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, page.width, page.height);
+        ctx.drawImage(shot, MARGIN.x * SCALE, MARGIN.top * SCALE);
+        ctx.fillStyle = "#8a96a0";
+        ctx.font = `${11 * SCALE}px "Plex Arabic", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText(`${i + 1} / ${slices.length}`, (A4.w / 2) * SCALE, (A4.h - 34) * SCALE);
+        const url = page.toDataURL("image/jpeg", 0.9);
+        pictures.push(url);
+        pages.push({ jpeg: jpegBytes(url), w: page.width, h: page.height });
+        if (onPage) onPage(i + 1, slices.length);
+      }
+      const bytes = build(pages, { title: title || titleOf(text) });
+      return { blob: new Blob([bytes], { type: "application/pdf" }), name: fileName(title || titleOf(text)), pages: pictures };
+    } finally {
+      host.remove();
+    }
+  }
+
+  return { cuts, build, fileName, titleOf, make, A4 };
+})();
+if (typeof window !== "undefined") window.Pdf = Pdf;
+if (typeof module !== "undefined" && module.exports) module.exports = Pdf;

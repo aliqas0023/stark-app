@@ -121,6 +121,50 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .body table { border-collapse: collapse; display: block; overflow-x: auto; margin: 0 0 .7rem; font-size: .9rem; }
 .body th, .body td { border: 1px solid var(--line); padding: .35rem .55rem; }
 .body code { font-family: var(--mono); font-size: .86em; background: var(--code); padding: .1rem .35rem; border-radius: .35rem; direction: ltr; unicode-bidi: isolate; }
+/* a PDF Stark made, in the answer */
+.doc-card { display: flex; align-items: center; gap: .6rem; margin: 0 0 .6rem; padding: .6rem .7rem; border-radius: .9rem;
+  border: 1px solid var(--line); background: var(--raise); }
+.doc-card > svg { width: 1.6rem; height: 1.6rem; color: var(--brass); flex: none; }
+.doc-card span { flex: 1; min-width: 0; display: grid; }
+.doc-card b { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-card small { color: var(--muted); font-size: .75rem; }
+.doc-card button { border: 1px solid var(--line); background: none; color: var(--text); font-family: var(--body); font-size: .8rem;
+  padding: .35rem .7rem; border-radius: .6rem; }
+.doc-card .doc-open { background: var(--accent, #5fd4e8); color: #06121c; border-color: transparent; font-weight: 600; }
+/* the printed page a PDF is drawn from: off screen, A4 width without margins */
+.pdf-host { position: fixed; left: -10000px; top: 0; width: 682px; pointer-events: none; }
+.pdf-view { width: 682px; overflow: hidden; background: #fff; }
+.pdf-doc { width: 682px; background: #fff; color: #17222c; font-family: var(--body); font-size: 15px; line-height: 1.75; }
+.pdf-doc > :first-child { margin-top: 0; }
+.pdf-doc h1 { font-size: 26px; line-height: 1.4; margin: 0 0 16px; color: #0d3347; padding-bottom: 10px; border-bottom: 2px solid #0d3347; }
+.pdf-doc h2 { font-size: 20px; line-height: 1.45; margin: 22px 0 8px; color: #0d3347; }
+.pdf-doc h3 { font-size: 17px; margin: 16px 0 6px; color: #1d4357; }
+.pdf-doc p { margin: 0 0 9px; }
+/* list marks drawn as text: the page-to-picture step does not draw the browser's own bullets */
+.pdf-doc ul, .pdf-doc ol { margin: 0 0 10px; padding-inline-start: 26px; list-style: none; }
+.pdf-doc ol { counter-reset: n; }
+.pdf-doc li { margin: 0 0 4px; position: relative; }
+.pdf-doc ol > li { counter-increment: n; }
+.pdf-doc ul > li::before { content: "•"; position: absolute; inset-inline-start: -17px; color: #0d3347; font-weight: 600; }
+.pdf-doc ol > li::before { content: counter(n) "."; position: absolute; inset-inline-start: -24px; color: #0d3347; font-weight: 600; }
+.pdf-doc table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 14px; }
+.pdf-doc th, .pdf-doc td { border: 1px solid #c9d4db; padding: 6px 9px; text-align: start; vertical-align: top; }
+.pdf-doc th { background: #eaf1f5; }
+.pdf-doc pre { margin: 0 0 12px; padding: 10px 12px; background: #f3f6f8; border: 1px solid #dfe6eb; border-radius: 6px; direction: ltr;
+  white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.55; }
+.pdf-doc code { font-family: var(--mono); font-size: .9em; }
+.pdf-doc :not(pre) > code { background: #eef2f5; padding: 1px 5px; border-radius: 4px; direction: ltr; unicode-bidi: isolate; }
+.pdf-doc blockquote { margin: 0 0 12px; padding-inline-start: 12px; border-inline-start: 3px solid #9cb3c1; color: #3b4a55; }
+.pdf-doc hr { border: 0; border-top: 1px solid #d5dee4; margin: 16px 0; }
+.pdf-doc a { color: #0b6c8f; text-decoration: none; }
+.pdf-doc img { max-width: 100%; }
+.pdf-doc .math-block { overflow: visible; }
+/* equations: always left to right, even inside Arabic; a wide one scrolls instead of spilling */
+.math { direction: ltr; unicode-bidi: isolate; }
+.math .katex { font-size: 1.12em; }
+.math-block { display: block; overflow-x: auto; overflow-y: hidden; margin: .2rem 0 .6rem; padding: .15rem 0; }
+.math-block .katex-display { margin: .3rem 0; }
+.math-raw { font-family: var(--mono); font-size: .86em; }
 .code { margin: 0 0 .8rem; border-radius: .9rem; overflow: hidden; border: 1px solid var(--line); background: var(--code); direction: ltr; }
 .code pre { margin: 0; padding: .8rem .9rem; overflow-x: auto; font-size: .82rem; line-height: 1.55; }
 .code pre code { background: none; padding: 0; font-size: inherit; }

@@ -17,6 +17,10 @@ const Tools = (() => {
     make_image: ["Draw a picture, only when the user asks for an image or drawing. Write the prompt in English, detailed " +
       "(subject, style, colours, light). The picture is shown to the user automatically. Never draw sexual content, real " +
       "people, or copyrighted characters and logos.", obj({ prompt: S }, ["prompt"])],
+    make_pdf: ["Make a PDF file for the user: notes, a summary, solutions, a report, a CV, a letter. Write the WHOLE document " +
+      "in content as Markdown (headings, lists, tables) with math in LaTeX ($...$ inline, $$...$$ on its own line). " +
+      "Arabic and right-to-left are handled. The app lays it out on A4 pages and shows the user a card to open and share " +
+      "it. title is a short name for the file.", obj({ title: S, content: S }, ["title", "content"])],
     today_brief: ["The user's day: today's events, open tasks and important unread mail (when Google is linked), weather and " +
       "news for where they are.", obj({})],
     calendar_events: ["List the user's Google Calendar events. from_date YYYY-MM-DD (default today), days 1-31 (default 1).",
@@ -35,21 +39,22 @@ const Tools = (() => {
   };
   const GOOGLE_TOOLS = ["calendar_events", "calendar_add_event", "tasks_list", "tasks_add", "gmail_search", "gmail_read",
     "drive_search", "drive_read"];
-  const STATUS = { web_search: "toolSearching", open_page: "toolReading", make_image: "toolDrawing", today_brief: "toolToday",
+  const STATUS = { web_search: "toolSearching", open_page: "toolReading", make_image: "toolDrawing", make_pdf: "toolPdf",
+    today_brief: "toolToday",
     calendar_events: "toolCalendar", calendar_add_event: "toolCalendar", tasks_list: "toolTasks", tasks_add: "toolTasks",
     gmail_search: "toolMail", gmail_read: "toolMail", drive_search: "toolDrive", drive_read: "toolDrive" };
 
   let deps = {
     settings: () => ({}), save: () => {}, server: () => "", device: () => "", fetch: (u, o) => fetch(u, o),
     google: null, web: null, today: null,
-    ui: { ask: async () => "no", confirm: async () => false, showImage: () => {} },
+    ui: { ask: async () => "no", confirm: async () => false, showImage: () => {}, showDoc: () => {} },
     t: (k, v) => k, now: () => new Date(),
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
 
   /** Which tools the brain is offered right now. */
   function specs() {
-    const names = ["web_search", "open_page", "today_brief"];
+    const names = ["web_search", "open_page", "today_brief", "make_pdf"];
     if (deps.device()) names.push("make_image");
     if (deps.google && deps.google.linked()) names.push(...GOOGLE_TOOLS);
     return names.map((name) => ({ type: "function", function: { name, description: SPECS[name][0], parameters: SPECS[name][1] } }));
@@ -102,6 +107,13 @@ const Tools = (() => {
       case "web_search": return deps.web.search(args.query, { signal });
       case "open_page": return deps.web.openPage(args.url, { signal });
       case "make_image": return image(String(args.prompt || ""));
+      case "make_pdf": {
+        const content = String(args.content || "");
+        if (!content.trim()) return { error: "content is empty: write the whole document in content." };
+        deps.ui.showDoc({ title: String(args.title || "").trim() || "Stark", markdown: content });
+        return { ok: true, note: "The PDF is ready: the user sees a card to open and share it. Tell them in one short line " +
+          "that the file is ready; do not paste the document again." };
+      }
       case "today_brief": return deps.today.brief({ forBrain: true });
       default: break;
     }

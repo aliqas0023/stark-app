@@ -32,6 +32,10 @@
 	<string>لترسل صوراً إلى Stark. / So you can send photos to Stark.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>يستخدم Stark موقعك لطقس مدينتك فقط، عندما تطلب ذلك. / Stark uses your location only for your city's weather, when you ask.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

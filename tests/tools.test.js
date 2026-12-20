@@ -13,7 +13,7 @@ function fakeGoogle(linked = true) {
 }
 function setup({ answers = [], confirm = true, perms = {}, google = fakeGoogle(), device = "dev-1234567890abcdef", fetch } = {}) {
   let settings = { perms };
-  const asked = [], confirmed = [], shown = [];
+  const asked = [], confirmed = [], shown = [], docs = [];
   Tools.setup({
     settings: () => settings, save: (p) => { settings = { ...settings, ...p }; },
     server: () => "https://s/v1", device: () => device, google,
@@ -21,16 +21,17 @@ function setup({ answers = [], confirm = true, perms = {}, google = fakeGoogle()
     today: { brief: async () => ({ weather: "sunny" }) },
     fetch: fetch || (async () => new Response("{}", { status: 500 })),
     ui: { ask: async (q) => { asked.push(q.group); return answers.shift() || "no"; },
-      confirm: async (q) => { confirmed.push(q); return confirm; }, showImage: (b64) => shown.push(b64) },
+      confirm: async (q) => { confirmed.push(q); return confirm; }, showImage: (b64) => shown.push(b64),
+      showDoc: (d) => docs.push(d) },
     t: (k) => k, now: () => new Date(2026, 11, 20, 9, 0),
   });
-  return { asked, confirmed, shown, settings: () => settings, google };
+  return { asked, confirmed, shown, docs, settings: () => settings, google };
 }
 const names = () => Tools.specs().map((s) => s.function.name);
 
 test("Google tools are offered only when Google is linked; pictures only with Stark's server", () => {
   setup({ google: fakeGoogle(false) });
-  assert.deepEqual(names(), ["web_search", "open_page", "today_brief", "make_image"]);
+  assert.deepEqual(names(), ["web_search", "open_page", "today_brief", "make_pdf", "make_image"]);
   setup();
   assert.ok(names().includes("gmail_search") && names().includes("calendar_add_event"));
   setup({ device: "" });
@@ -117,4 +118,22 @@ test("a picture is drawn by Stark's server and shown in the chat", async () => {
 test("when today's pictures are used up, the brain is told to say so", async () => {
   setup({ fetch: async () => new Response(JSON.stringify({ error: { code: "daily_limit", limit: 5 } }), { status: 429 }) });
   assert.match((await Tools.run("make_image", { prompt: "x y z" })).error, /\(5\) are used up/);
+});
+
+test("Stark can always make a PDF: no permission and no internet needed; the card appears in the answer", async () => {
+  const { docs, asked } = setup({ google: fakeGoogle(false), device: "" });
+  assert.ok(names().includes("make_pdf"));
+  const r = await Tools.run("make_pdf", { title: "ملخص الفصل", content: "# ملخص\n\n$x^2$" });
+  assert.equal(r.ok, true);
+  assert.match(r.note, /ready/i);
+  assert.deepEqual(docs, [{ title: "ملخص الفصل", markdown: "# ملخص\n\n$x^2$" }]);
+  assert.deepEqual(asked, []);
+  assert.equal(Tools.statusKey("make_pdf"), "toolPdf");
+});
+
+test("an empty document is not made; the brain is told to write it", async () => {
+  const { docs } = setup();
+  const r = await Tools.run("make_pdf", { title: "x", content: "  " });
+  assert.ok(r.error);
+  assert.equal(docs.length, 0);
 });
