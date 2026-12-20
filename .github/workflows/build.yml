@@ -197,8 +197,10 @@ jobs:
             echo "test question: $(echo "$reply" | tail -1), answer: $(echo "$reply" | head -n -1 | jq -r '.choices[0].message.content // .error.message // "?"' 2>/dev/null | head -c 120)"
             coder=$(curl -s -D /tmp/coder.h -o /tmp/coder.b -w '%{http_code}' -X POST https://stark.$sub.workers.dev/v1/chat/completions \
               -H 'Content-Type: application/json' -H 'Origin: https://localhost' -H 'X-Stark-Device: ci-check-0000000000000001' \
-              -d '{"model":"stark/coder","messages":[{"role":"user","content":"Reply with the single word: ready"}],"stream":true,"max_completion_tokens":60}')
-            echo "coder (Cloudflare): HTTP $coder, $(grep -i '^x-stark-backup' /tmp/coder.h | tr -d '\r'), answer: $(grep -o '"content":"[^"]*"' /tmp/coder.b | head -5 | tr '\n' ' ')"
+              -d '{"model":"stark/coder","messages":[{"role":"user","content":"Write one line of JavaScript that prints 6*7. Code only."}],"stream":true,"max_completion_tokens":1500}')
+            said=$(sed -n 's/^data: //p' /tmp/coder.b | grep -v '^\[DONE\]' | jq -rj '.choices[0].delta.content // empty' 2>/dev/null)
+            thought=$(sed -n 's/^data: //p' /tmp/coder.b | grep -v '^\[DONE\]' | jq -rj '.choices[0].delta.reasoning_content // .choices[0].delta.reasoning // empty' 2>/dev/null | wc -c)
+            echo "coder (Cloudflare): HTTP $coder, $(grep -i '^x-stark-backup' /tmp/coder.h | tr -d '\r'), thinking chars: $thought, answer (${#said} chars): $(printf '%s' "$said" | head -c 160 | tr '\n' ' ')"
             echo "plan: $(curl -s -H 'Origin: https://localhost' -H 'X-Stark-Device: ci-check-0000000000000001' https://stark.$sub.workers.dev/v1/plan | jq -c '{plan, used, limit}' 2>/dev/null)"
             echo "google start: HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://stark.$sub.workers.dev/google/start?state=abcdefghijklmnop1234&challenge=$(printf 'a%.0s' $(seq 43))")  (302 = ready, 503 = no Google client yet)"
           ) 2>&1 | tee ci/server.log
@@ -211,7 +213,8 @@ jobs:
 
   release:
     needs: [android, ios]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.android.result == 'success' || needs.ios.result == 'success') }}
+    # "[no release]" in the commit message: build and check only, phones get nothing new
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[no release]') && (needs.android.result == 'success' || needs.ios.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
