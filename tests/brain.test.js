@@ -450,7 +450,7 @@ test("a brain that says nothing for too long is let go, and the next one answers
   };
   const started = Date.now();
   const events = await collect(Brain.answer({ settings: keys, messages: [{ role: "user", content: "اشرحلي المصفوفات بالتفصيل مع أمثلة" }],
-    fetchFn, waits: { first: 60 } }));
+    fetchFn, waits: { first: 60, long: 60 } }));
   assert.ok(Date.now() - started < 2000, "moved on quickly");
   assert.deepEqual(seen, ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
   assert.equal(events.filter((e) => e.type === "text").map((e) => e.text).join(""), "تمام");
@@ -485,4 +485,10 @@ test("what the person asked Stark to remember is in its instructions", () => {
   assert.match(p, /remember/i);
   assert.ok(p.includes("- يدرس هندسة") && p.includes("- يحب الشرح المختصر"));
   assert.doesNotMatch(Brain.systemPrompt({}, new Date(2026, 11, 20, 9, 0)), /asked you to remember/);
+});
+
+test("Iraqi stays Iraqi: the brain is told which Gulf and Egyptian words to avoid", () => {
+  const p = Brain.systemPrompt(Brain.DEFAULTS, new Date(2026, 11, 20, 9, 0));
+  assert.match(p, /وش/);
+  assert.match(p, /شنو/);
 });

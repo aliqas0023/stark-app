@@ -447,3 +447,6 @@ a.primary { text-decoration: none; color: inherit; }
 .memory-list li { grid-template-columns: 1fr auto auto; }
 .memory-list li span { color: var(--text); }
 .row-x { border: 0; background: none; color: var(--muted); font-size: .9rem; padding: .2rem .4rem; border-radius: .4rem; }
+.doc-card.writing small { color: var(--brass); animation: doc-writing 1.6s ease-in-out infinite; }
+@keyframes doc-writing { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .doc-card.writing small { animation: none; } }

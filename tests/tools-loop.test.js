@@ -151,3 +151,61 @@ test("a long PDF written in parts: every part is added, parts do not use up the 
   assert.equal(kept.title, "حلول");
   assert.equal(kept.part, 1);
 });
+
+const pdfSpecs = [{ type: "function", function: { name: "make_pdf", description: "pdf", parameters: { type: "object" } } }];
+const geminiFirst = { ...Brain.DEFAULTS, geminiKey: "AIza", groqKey: "gsk_x" };
+// like a real network: nothing for a while, and a stop (abort) ends the wait with an error
+const later = (ms, resp, signal) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => resolve(resp), ms);
+  signal.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("stopped", "AbortError")); });
+});
+
+test("Gemini gets time to write a long file: it sends nothing until its whole tool call is ready, and is not let go", async () => {
+  Brain.resetRest();
+  const asked = [];
+  const replies = [(sig) => later(150, askFor("make_pdf", { title: "حلول", content: "## 1. a" }), sig), () => stream([text("تم"), end("stop")])];
+  const events = await collect(Brain.answer({ settings: geminiFirst, messages: [{ role: "user", content: "حل كل الأسئلة بملف pdf" }],
+    tools: { specs: pdfSpecs, run: async () => ({ ok: true }) }, waits: { first: 50, long: 2000 },
+    fetchFn: async (u, o) => { asked.push(JSON.parse(o.body).model); return replies.shift()(o.signal); } }));
+  assert.deepEqual(asked, ["gemini-4-hydrogen", "gemini-4-hydrogen"], "the same brain wrote it");
+  assert.ok(events.some((e) => e.type === "tool" && e.name === "make_pdf"));
+});
+
+test("switching brains half way keeps the chat valid: another Gemini gets the bypass signature, Groq gets no Gemini fields", async () => {
+  Brain.resetRest();
+  const bodies = [];
+  const extra = { extra_content: { google: { thought_signature: "sig-hydrogen" } } };
+  const replies = [askFor("web_search", { query: "x" }, "g1", extra), new Response("{}", { status: 429 }),
+    new Response("{}", { status: 429 }), new Response("{}", { status: 429 }), stream([text("تمام."), end("stop")])];
+  await collect(Brain.answer({ settings: geminiFirst, messages: [{ role: "user", content: "دورلي على مصادر واشرح" }],
+    tools: { specs, run: async () => "r" }, fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return replies.shift(); } }));
+  Brain.resetRest();
+  assert.deepEqual(bodies.map((b) => b.model), ["gemini-4-hydrogen", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "qwen/qwen3.8-27b"]);
+  const callIn = (b) => b.messages.find((m) => m.tool_calls).tool_calls[0];
+  assert.equal(callIn(bodies[1]).extra_content.google.thought_signature, "sig-hydrogen", "the same model gets its own signature");
+  assert.equal(callIn(bodies[2]).extra_content.google.thought_signature, "skip_thought_signature_validator");
+  assert.equal(callIn(bodies[4]).extra_content, undefined, "Groq is not sent Gemini's fields");
+  assert.ok(!JSON.stringify(bodies[4].messages).includes("_by"), "nothing of Stark's own bookkeeping is sent");
+});
+
+test("earlier PDF parts are replaced by their section titles, so the next round knows where it stopped", async () => {
+  const bodies = [];
+  const replies = [askFor("make_pdf", { title: "حلول", content: "# حلول\n\n## 1. المصفوفة\nطويل\n\n## 2. المحدد\nطويل", part: 1, total: 4 }),
+    stream([text("ok"), end("stop")])];
+  await collect(Brain.answer({ settings, messages: [{ role: "user", content: "حل كل الأسئلة بملف" }],
+    tools: { specs: pdfSpecs, run: async () => ({ ok: true }) }, fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return replies.shift(); } }));
+  const kept = JSON.parse(bodies[1].messages.find((m) => m.tool_calls).tool_calls[0].function.arguments);
+  assert.match(kept.content, /## 1\. المصفوفة/);
+  assert.match(kept.content, /## 2\. المحدد/);
+  assert.doesNotMatch(kept.content, /طويل/);
+});
+
+test("when the PDF is finished the answer ends at once, without asking the brain again", async () => {
+  let n = 0;
+  const events = await collect(Brain.answer({ settings, messages: [{ role: "user", content: "سويلي ملف pdf" }],
+    tools: { specs: pdfSpecs, run: async () => ({ ok: true, finished: true, note: "ready" }) },
+    fetchFn: async () => { n += 1; return askFor("make_pdf", { title: "a", content: "# a" }); } }));
+  assert.equal(n, 1, "one request");
+  assert.ok(events.filter((e) => e.type === "text").map((e) => e.text).join("").length > 0, "a short line says it is ready");
+  assert.equal(events.at(-1).type, "done");
+});

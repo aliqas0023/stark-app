@@ -24,11 +24,13 @@ const Tools = (() => {
       "list, math in LaTeX: $...$ inline, $$...$$ on its own line, Arabic words outside the math), a box '> [!RESULT]' " +
       "with the final answer, and when useful '> [!TIP]', '> [!WARNING]' (a common mistake) or '> [!EXAMPLE]'. End with " +
       "'## الخلاصة' (or '## Summary'): a table of every question and its answer. Use the user's language and simple, " +
-      "clear sentences. A long document is written in parts: call make_pdf again with the same title and part 2, 3, ... " +
-      "(about 5 questions or 1500 words per part) and last=true on the final part; the user gets one PDF. If the user asks " +
+      "clear sentences. Number each section with the question's own number ('## 7. ...'). A long document is written in " +
+      "parts: part 1 with total = how many questions or sections the whole file will have, then make_pdf again with part " +
+      "2, 3, ... (about 6 questions or 2000 words per part, in order, none skipped) and last=true on the final part; the " +
+      "user gets one PDF. If the user asks " +
       "for colours, set accent (headings, boxes, title band) and paper (a light page colour) as hex, e.g. bronze #9c6b30 " +
       "on #fffaf3. The app lays it out on A4 pages and shows a card to open and share it.",
-      obj({ title: S, content: S, part: { type: "integer" }, last: { type: "boolean" },
+      obj({ title: S, content: S, part: { type: "integer" }, total: { type: "integer" }, last: { type: "boolean" },
         accent: S, paper: S }, ["title", "content"])],
     make_file: ["Make a Word (docx), Excel (xlsx) or PowerPoint (pptx) file for the user. docx: content is the whole " +
       "document in Markdown (headings, lists, tables, math in LaTeX). xlsx: sheets is a list of {name, columns: header " +
@@ -85,34 +87,95 @@ const Tools = (() => {
     ui: { ask: async () => "no", confirm: async () => false, showImage: () => {}, showDoc: () => {} },
     t: (k, v) => k, now: () => new Date(),
   };
-  function setup(over) { deps = Object.assign({}, deps, over); drafts.clear(); }
+  function setup(over) { deps = Object.assign({}, deps, over); newAnswer(); }
 
-  /* PDFs being written in parts, by title: each part is added to the same document (and its card). */
-  const drafts = new Map();
+  /* One answer makes one PDF: every make_pdf call in the answer adds to the open document until it is finished,
+     whatever title or part number the brain gives (brains sometimes rename the parts, or a new brain starts again). */
+  let open = null, openTotal = 0, openChecks = 0;
+  function newAnswer() { open = null; openTotal = 0; openChecks = 0; }
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c || "").trim()) ? String(c).trim().toLowerCase() : null);
   const light = (c) => { const n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+
+  /* Sections are '## ' headings; a numbered one ('## 7. ...', '## سؤال ٧:') is that question. */
+  const western = (s) => String(s).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  function numberOf(line) {
+    const m = western(line).match(/^##\s*(?:Q|Question|Problem|سؤال|السؤال|س)?\s*(\d{1,3})\s*[.):\-–]/i);
+    return m ? Number(m[1]) : null;
+  }
+  function sections(md) {
+    const head = [], secs = [];
+    let cur = null, fence = false;
+    for (const line of md.split("\n")) {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      if (!fence && /^##\s/.test(line)) { cur = { n: numberOf(line), lines: [line] }; secs.push(cur); continue; }
+      (cur ? cur.lines : head).push(line);
+    }
+    return { head, secs };
+  }
+  const numbers = (md) => [...new Set(sections(md).secs.map((s) => s.n).filter((n) => n !== null))].sort((a, b) => a - b);
+  function ranges(nums) {
+    const out = [];
+    for (let i = 0; i < nums.length; i++) {
+      let j = i;
+      while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
+      out.push(i === j ? String(nums[i]) : `${nums[i]}–${nums[j]}`);
+      i = j;
+    }
+    return out.join(", ");
+  }
+  /** Questions in order (one copy each: the fuller one), sections before the first question stay first, the rest last. */
+  function tidy(md) {
+    const { head, secs } = sections(md);
+    const first = secs.findIndex((s) => s.n !== null);
+    if (first < 0) return md;
+    const text = (s) => s.lines.join("\n").trim();
+    const byNum = new Map();
+    for (const s of secs) {
+      if (s.n === null) continue;
+      const had = byNum.get(s.n);
+      if (!had || text(s).length > had.length) byNum.set(s.n, text(s));
+    }
+    const order = [...byNum.keys()].sort((a, b) => a - b).map((n) => byNum.get(n));
+    return [head.join("\n").trim(), ...secs.slice(0, first).map(text), ...order,
+      ...secs.slice(first).filter((s) => s.n === null).map(text)].filter(Boolean).join("\n\n");
+  }
+
   function pdfPart(args) {
     const content = String(args.content || "");
     if (!content.trim()) return { error: "content is empty: write the document (or this part of it) in content." };
-    const title = String(args.title || "").trim() || "Stark";
     const part = Number(args.part) || 1;
-    let doc = part > 1 ? drafts.get(title) : null;
+    let doc = open;
     if (doc) doc.markdown += "\n\n" + content;
     else {
-      doc = { title, markdown: content };
+      doc = { title: String(args.title || "").trim() || "Stark", markdown: content };
       const accent = hex(args.accent), paper = hex(args.paper);
       if (accent && light(accent) < 0.75) doc.accent = accent;        // must stand out on a light page
       if (paper && light(paper) > 0.85) doc.paper = paper;            // pages stay light and easy on the eyes
-      drafts.set(title, doc);
+      doc.writing = true;
+      open = doc;
       deps.ui.showDoc(doc);
     }
-    if (args.last || !args.part) {
-      drafts.delete(title);
-      return { ok: true, note: "The PDF is ready: the user sees a card to open and share it. Tell them in one short line " +
-        "that the file is ready; do not paste the document again." };
+    if (Number(args.total) > 0) openTotal = Math.max(openTotal, Math.min(500, Number(args.total)));
+    const nums = numbers(doc.markdown);
+    if (!args.last && args.part) {
+      const have = nums.length ? ` The PDF now has sections ${ranges(nums)}${openTotal ? ` (of ${openTotal})` : ""}.` +
+        ` Carry on from question ${nums[nums.length - 1] + 1} in the next part (part ${part + 1}).` : ` Write the next part (part ${part + 1}).`;
+      return { ok: true, note: `Part ${part} is added.${have} Use make_pdf (same title); set last=true on the final part.` };
     }
-    return { ok: true, note: `Part ${part} is added. Write the next part now with make_pdf (same title, part ${part + 1}); ` +
-      "set last=true on the final part." };
+    const max = Math.max(openTotal, nums.length ? nums[nums.length - 1] : 0);
+    const missing = [];
+    if (nums.length) for (let i = 1; i <= max; i++) if (!nums.includes(i)) missing.push(i);
+    if (missing.length && openChecks < 2) {
+      openChecks += 1;
+      return { error: `Not finished: question${missing.length > 1 ? "s" : ""} ${missing.slice(0, 40).join(", ")}` +
+        `${missing.length > 40 ? ", …" : ""} ${missing.length > 1 ? "are" : "is"} missing from the PDF. Write ` +
+        `${missing.length > 1 ? "them" : "it"} now with make_pdf (part ${part + 1}, numbered '## N.'), then set last=true.` };
+    }
+    doc.markdown = tidy(doc.markdown);
+    doc.writing = false;
+    newAnswer();
+    return { ok: true, finished: true, note: "The PDF is ready: the user sees a card to open and share it. Tell them in one " +
+      "short line that the file is ready; do not paste the document again." };
   }
 
   /** Which tools the brain is offered right now. */
@@ -284,7 +347,7 @@ const Tools = (() => {
 
   const statusKey = (name) => STATUS[name] || "toolWorking";
 
-  return { setup, specs, run, statusKey, GOOGLE_TOOLS, GROUPS };
+  return { setup, newAnswer, specs, run, statusKey, GOOGLE_TOOLS, GROUPS, tidy };
 })();
 if (typeof window !== "undefined") window.Tools = Tools;
 if (typeof module !== "undefined" && module.exports) module.exports = Tools;

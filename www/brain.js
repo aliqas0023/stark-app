@@ -57,6 +57,8 @@
     "only for yourself and the second person (إنت، عندك، تريد، تحتاج) for the user. " +
     "Wrong: «إذا عندي أي استفسار». Right: «إذا عندك أي سؤال».\n" +
     "- Spell every word correctly and keep one dialect in a reply; re-read each sentence before you finish.\n" +
+    "- In Iraqi, use Iraqi words (شنو، شلون، ليش، هسه، أريد، هواي، ماكو، هيچ), never Gulf or Egyptian ones (وش، ايش، " +
+    "الحين، أبغى، وايد، إزاي، عايز، دلوقتي).\n" +
     "- When the user only greets you, greet back briefly and naturally (for example «هلا بيك، شلون أكدر أساعدك؟») " +
     "without listing what you can do.";
 
@@ -274,6 +276,7 @@
     get net() { return t("nNet"); },
     get nokey() { return t("nNoKey"); },
     get all() { return t("nAll"); },
+    get pdfReady() { return t("pdfReadyLine"); },
   };
 
   const MAX_ROUNDS = 5;        // tool rounds before the brain must answer with what it has
@@ -312,12 +315,37 @@
   };
   const recent = () => tried.slice();
 
+  /* Which brain wrote each tool request in this answer. Gemini signs its own tool requests; another Gemini model
+     can't read that signature (it gets Google's bypass value instead) and Groq refuses fields it doesn't know. */
+  const madeBy = new WeakMap();
+  const SKIP_SIGNATURE = { google: { thought_signature: "skip_thought_signature_validator" } };
+  function forBrain(convo, t) {
+    return convo.map((m) => {
+      if (!m.tool_calls) return m;
+      const own = t.provider === "gemini" && madeBy.get(m) === t.model;
+      const tool_calls = m.tool_calls.map((c, i) => {
+        if (own) return c;
+        const plain = { id: c.id, type: c.type || "function", function: c.function };
+        return t.provider === "gemini" && i === 0 ? { ...plain, extra_content: SKIP_SIGNATURE } : plain;
+      });
+      return { ...m, tool_calls };
+    });
+  }
+  /** What stays of a PDF part in later rounds: its size and its section titles, so the brain knows where it stopped. */
+  function outline(content) {
+    let heads = content.split("\n").filter((l) => /^#{1,3}\s/.test(l)).map((l) => l.trim().slice(0, 80)).join("\n");
+    if (heads.length > 1500) heads = heads.slice(0, 1500) + "\n…";
+    return `(${content.length} characters, already added to the PDF.${heads ? " Its sections:\n" + heads : ""})`;
+  }
+
   async function* answer({ settings, messages, hasImages = false, fetchFn, signal, tools, waits }) {
     const go = fetchFn || ((u, o) => fetch(u, o));
     const building = !hasImages && wantsBuild(messages);
     const light = !hasImages && isLight(messages);
     // how long a brain may stay silent before the next one is asked
     const firstWait = (waits && waits.first) || (light ? 20000 : 60000);
+    // Gemini thinks first and sends a tool call (a whole PDF part) only when it is complete: it needs longer
+    const longWait = (waits && waits.long) || 180000;
     const tries = plan(settings, hasImages, building, light);
     if (!tries.length) { yield { type: "error", message: NOTICES.nokey }; return; }
     const offered = tools && tools.specs && tools.specs.length ? tools : null;
@@ -332,7 +360,7 @@
       let attempt = 0;
       while (attempt < 2) {
         // calmer than the default (1.0): fewer slips in the dialect, same substance
-        const body = { model: t.model, messages: convo, stream: true, temperature: 0.6, top_p: 0.9 };
+        const body = { model: t.model, messages: forBrain(convo, t), stream: true, temperature: 0.6, top_p: 0.9 };
         if (!gemini && t.model.startsWith("qwen/")) body.reasoning_effort = "none";
         if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = building ? "medium" : "low";
         if (t.model === "stark/coder") body.max_completion_tokens = 8192;      // room for a whole app
@@ -348,7 +376,7 @@
         const stop = () => ac.abort();
         if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener("abort", stop, { once: true }); }
         let slow = false;
-        let timer = setTimeout(() => { slow = true; ac.abort(); }, firstWait);
+        let timer = setTimeout(() => { slow = true; ac.abort(); }, gemini && !light ? longWait : firstWait);
         const settle = () => { clearTimeout(timer); timer = null; if (signal) signal.removeEventListener("abort", stop); };
         yield { type: "trying", provider: t.provider, model: t.model };
         try {
@@ -413,14 +441,16 @@
           wanted.forEach((c, i) => { if (!c.id) c.id = `call_${rounds}_${i}`; });
           const asked = { role: "assistant", tool_calls: wanted };
           if (said.trim()) asked.content = said;
+          madeBy.set(asked, t.model);
           convo.push(asked);
+          let finished = 0;
           if (wanted.every((c) => c.function.name === "make_pdf")) pdfRounds += 1;   // parts of one long file
           for (const c of wanted) {
             let args = null;
             try { args = JSON.parse(c.function.arguments || "{}"); } catch (_) { args = null; }
             // the brain needn't read the document again in every later round: it is already in the file
             if (args && c.function.name === "make_pdf" && typeof args.content === "string") {
-              const short = { ...args, content: `(${args.content.length} characters, already added to the PDF)` };
+              const short = { ...args, content: outline(args.content) };
               c.function = { ...c.function, arguments: JSON.stringify(short) };
             }
             yield { type: "tool", name: c.function.name, args: args || {} };
@@ -432,9 +462,17 @@
                 result = { error: String((e && e.message) || e) };
               }
             }
+            if (result && result.finished) finished += 1;
             const out = typeof result === "string" ? result : JSON.stringify(result);
             convo.push({ role: "tool", tool_call_id: c.id, content: String(out).slice(0, MAX_TOOL_TEXT) });
             yield { type: "tool_done", name: c.function.name };
+          }
+          if (finished === wanted.length) {
+            // the file is done: one short line, no extra round (that would only repeat it, and cost time)
+            const before = said.trim().length > 200 ? said.trim() + "\n\n" : "";
+            yield { type: "text", text: before + NOTICES.pdfReady };
+            yield { type: "done", provider: t.provider, model: t.model };
+            return;
           }
           continue;   // same brain, next round
         }

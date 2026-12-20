@@ -2,12 +2,12 @@
  "native": 5,
  "files": {
   "app.js": {
-   "sha256": "a93bd9202f454a55f5b6171b89b94f335d32612c67a65b7d809a2590b9f577de",
-   "size": 86815
+   "sha256": "e4d0b2d8de59ba9e616386b433a371536e52ce476d69e3b3eb454da039f72a54",
+   "size": 88098
   },
   "brain.js": {
-   "sha256": "5a578e504484cd612ca58f531e31cdb036a5c74212a921a61b9958be9fafbde3",
-   "size": 33203
+   "sha256": "287375dba6d46e0625e95a6ab72a290396fc8030ee429d2e880d5e5c495399b0",
+   "size": 35505
   },
   "files.js": {
    "sha256": "f4e49772ca35fa283e115547090b573cce1e15b787711e195a6dab0194379ea5",
@@ -50,8 +50,8 @@
    "size": 21472
   },
   "i18n.js": {
-   "sha256": "d17a09ec43ab9afce634e624aa06ea940da42a7737fd5b07b2e73def53a27e53",
-   "size": 37150
+   "sha256": "ba61c951b87489b970ef0cd24a1da8486f1c93177fecdcabbac91468e5944ca7",
+   "size": 37443
   },
   "index.html": {
    "sha256": "76ecb6fd8fb6bab606368eef39700c164c3eb9481aa81cfb94787d19ca953116",
@@ -90,16 +90,16 @@
    "size": 4584
   },
   "style.css": {
-   "sha256": "3ef1eb7ff4f8dd0eed7e9cb74264f8d3c23a3278ca865c5070205982d3096d94",
-   "size": 35644
+   "sha256": "e7c6d8d7d44dad0ac3496d05dbd7117255c1d8889d19113b76ff052540b8d930",
+   "size": 35881
   },
   "today.js": {
    "sha256": "8040c79f66b70d947f8e7f47f74b57c9a5ab1cd3fa4a02e6195d11b6e9c8a4d1",
    "size": 8607
   },
   "tools.js": {
-   "sha256": "8e48b2505fddeab547f3b1d26c3ac7e3e754dfd1b48caced4bc3b06233086323",
-   "size": 19374
+   "sha256": "04b1f97817596e113d8c55f2981d1ed15860339168dd0e0b74a9adf73a7c1a38",
+   "size": 22817
   },
   "update.js": {
    "sha256": "8174e1670c0a38cc8d7b89a10a03fdb273dd45d850ba1a3c874fd18afd6a21fb",

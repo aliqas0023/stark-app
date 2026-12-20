@@ -126,7 +126,7 @@ test("Stark can always make a PDF: no permission and no internet needed; the car
   const r = await Tools.run("make_pdf", { title: "ملخص الفصل", content: "# ملخص\n\n$x^2$" });
   assert.equal(r.ok, true);
   assert.match(r.note, /ready/i);
-  assert.deepEqual(docs, [{ title: "ملخص الفصل", markdown: "# ملخص\n\n$x^2$" }]);
+  assert.deepEqual(docs, [{ title: "ملخص الفصل", markdown: "# ملخص\n\n$x^2$", writing: false }]);
   assert.deepEqual(asked, []);
   assert.equal(Tools.statusKey("make_pdf"), "toolPdf");
 });
@@ -231,4 +231,48 @@ test("reminders: set for a time to come, listed, and cancelled; a past time is r
   assert.equal(set.length, 0);
   Tools.setup({ remind: null });
   assert.ok(!names().includes("set_reminder"), "no reminders without the phone app");
+});
+
+test("one answer makes one PDF: parts join even if the brain changes the title or starts again", async () => {
+  const { docs } = setup();
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "الجبر الخطي - الجزء الأول", content: "# الجبر الخطي\n\n## 1. أ\nx\n\n## 2. ب\ny", part: 1, total: 4 });
+  const b = await Tools.run("make_pdf", { title: "الجبر الخطي - الجزء الثاني", content: "## 3. ج\nz", part: 2 });
+  assert.equal(docs.length, 1, "one card");
+  assert.equal(docs[0].title, "الجبر الخطي - الجزء الأول");
+  assert.match(b.note, /1–3/, "the brain is told what is already written");
+  assert.match(b.note, /question 4/i, "and where to carry on");
+  assert.equal(docs[0].writing, true, "the card shows it is still being written");
+  await Tools.run("make_pdf", { title: "x", content: "## 4. د\nw", part: 1, last: true });
+  assert.equal(docs.length, 1, "starting again at part 1 still joins the open PDF");
+  assert.equal(docs[0].writing, false);
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "ملف ثاني", content: "## 1. a", part: 2 });
+  assert.equal(docs.length, 2, "a new answer starts a new PDF");
+});
+
+test("a PDF with missing questions is not finished: the brain is told which to write, and they land in order", async () => {
+  const { docs } = setup();
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "حلول", content: "# حلول\n\n## 1. أ\na\n\n## ٢. ب\nb", part: 1, total: 7 });
+  let r = await Tools.run("make_pdf", { title: "حلول", content: "## 5. هـ\ne\n\n## 6. و\nf\n\n## الخلاصة\n| س | ج |", part: 2, last: true });
+  assert.ok(r.error, "not finished while questions are missing");
+  assert.match(r.error, /3, 4, 7/);
+  assert.equal(docs[0].writing, true);
+  r = await Tools.run("make_pdf", { title: "حلول", content: "## 3. ج\nc\n\n## 4. د\nd\n\n## 7. ز\ng\n\n## 2. ب\nlonger b answer", part: 3, last: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.finished, true);
+  const heads = docs[0].markdown.split("\n").filter((l) => l.startsWith("#"));
+  assert.deepEqual(heads, ["# حلول", "## 1. أ", "## 2. ب", "## 3. ج", "## 4. د", "## 5. هـ", "## 6. و", "## 7. ز", "## الخلاصة"]);
+  assert.ok(docs[0].markdown.includes("longer b answer") && !docs[0].markdown.includes("\nb\n"), "a question written twice keeps the fuller copy");
+});
+
+test("the missing-questions check gives up after two tries, so it can never loop", async () => {
+  setup();
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "t", content: "## 1. a\nx", part: 1, total: 3 });
+  assert.ok((await Tools.run("make_pdf", { title: "t", content: "## 3. c\nx", part: 2, last: true })).error);
+  assert.ok((await Tools.run("make_pdf", { title: "t", content: "## 3. c\nxx", part: 3, last: true })).error);
+  const r = await Tools.run("make_pdf", { title: "t", content: "## 3. c\nxxx", part: 4, last: true });
+  assert.equal(r.finished, true);
 });

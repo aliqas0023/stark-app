@@ -67,6 +67,15 @@ async def main_flow(p):
         body = json.loads(route.request.post_data or "{}")
         seen["groq"].append(body)
         last = body["messages"][-1]
+        if last["role"] == "tool" and "Part 1 is added" in last["content"]:
+            # a brain that renames the second part and skips question 2
+            await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", **CORS}, body=sse_tool(
+                "make_pdf", {"title": "حلول - الجزء الثاني", "content": "## 3. ثالث\nج\n\n## الخلاصة\n| س | ج |", "part": 2, "last": True}))
+            return
+        if last["role"] == "tool" and "Not finished" in last["content"]:
+            await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", **CORS}, body=sse_tool(
+                "make_pdf", {"title": "حلول", "content": "## 2. ثاني\nب", "part": 3, "last": True}))
+            return
         if last["role"] == "tool":
             text = "النتيجة: " + last["content"][:80]
         else:
@@ -74,7 +83,8 @@ async def main_flow(p):
             tools = {"ابحث": ("web_search", {"query": "سعر الذهب"}), "ارسم": ("make_image", {"prompt": "a red apple"}),
                      "مواعيدي": ("calendar_events", {}), "ملفاتي": ("drive_search", {"query": "report"}),
                      "ضيف موعد": ("calendar_add_event", {"title": "Dentist", "start": "2026-12-22T15:00"}),
-                     "ملف pdf": ("make_pdf", {"title": "ملخص المصفوفات", "content": "# ملخص\n\nالمحددة $\\det A = 0$"})}
+                     "ملف pdf": ("make_pdf", {"title": "ملخص المصفوفات", "content": "# ملخص\n\nالمحددة $\\det A = 0$"}),
+                     "كل الأسئلة": ("make_pdf", {"title": "حلول - الجزء الأول", "content": "# حلول\n\n## 1. أول\nأ", "part": 1, "total": 3})}
             hit = next((v for k, v in tools.items() if k in u), None)
             if hit:
                 await route.fulfill(status=200, headers={"Content-Type": "text/event-stream", **CORS}, body=sse_tool(*hit))
@@ -198,7 +208,16 @@ async def main_flow(p):
     check("ملخص المصفوفات" in await page.locator(".msg.bot .doc-card").last.inner_text(), "[pdf] the card has the file's name")
     stored = await page.evaluate("JSON.parse(localStorage.getItem('stark.chats'))[0].messages.at(-1).docs")
     check(stored and stored[0]["title"] == "ملخص المصفوفات", "[pdf] kept with the chat")
-    check("make_pdf" in [t["function"]["name"] for t in seen["groq"][-2]["tools"]], "[pdf] the brain was offered PDF making")
+    check("make_pdf" in [t["function"]["name"] for t in seen["groq"][-1]["tools"]], "[pdf] the brain was offered PDF making")
+    check("جهّزتلك الملف" in answer, f"[pdf] a finished file ends the answer with one short line ({answer[:60]})")
+
+    answer = await ask("حل كل الأسئلة بملف")
+    cards = page.locator(".msg.bot").last.locator(".doc-card")
+    check(await cards.count() == 1, "[pdf parts] renamed parts still make one file")
+    check("يكتب" not in await cards.last.inner_text(), "[pdf parts] the card no longer says it is writing")
+    md = await page.evaluate("JSON.parse(localStorage.getItem('stark.chats'))[0].messages.at(-1).docs[0].markdown")
+    heads = [l for l in md.split("\n") if l.startswith("#")]
+    check(heads == ["# حلول", "## 1. أول", "## 2. ثاني", "## 3. ثالث", "## الخلاصة"], f"[pdf parts] the skipped question was written and put in order {heads}")
 
     answer = await ask("شنو مواعيدي اليوم")
     check(await page.locator("#sheet").is_hidden(), "[google] calendar already allowed: no question")

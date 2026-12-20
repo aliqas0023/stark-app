@@ -310,6 +310,8 @@ function addBot(text, via, pictures, docs) {
     gallery.appendChild(img);
   };
   (pictures || []).forEach(picture);
+  const cards = [];
+  const kindLabel = (d) => ({ docx: "Word", xlsx: "Excel", pptx: "PowerPoint" }[d.kind] || "PDF");
   const docCard = (d) => {
     const card = document.createElement("div");
     card.className = "doc-card";
@@ -317,7 +319,10 @@ function addBot(text, via, pictures, docs) {
       `<button type="button" class="doc-open"></button><button type="button" class="doc-share"></button>`;
     const office = d.kind && d.kind !== "pdf";
     card.querySelector("b").textContent = office ? Office.fileName(d.title, d.kind) : Pdf.fileName(d.title);
-    card.querySelector("small").textContent = { docx: "Word", xlsx: "Excel", pptx: "PowerPoint" }[d.kind] || "PDF";
+    const small = card.querySelector("small");
+    small.textContent = d.writing ? `${kindLabel(d)} · ${t("pdfWriting")}` : kindLabel(d);
+    card.classList.toggle("writing", !!d.writing);
+    cards.push({ d, small, card });
     card.querySelector(".doc-open").textContent = office ? t("fileOpen") : t("pdfOpen");
     card.querySelector(".doc-share").textContent = t("pdfShare");
     if (office) card.querySelector(".doc-open").hidden = !native;   // in a browser the one button downloads it
@@ -372,6 +377,12 @@ function addBot(text, via, pictures, docs) {
     },
     picture(b64) { picture(b64); scrollDown(); },
     doc(d) { docCard(d); scrollDown(); },
+    docsChanged() {
+      for (const c of cards) {
+        c.small.textContent = c.d.writing ? `${kindLabel(c.d)} · ${t("pdfWriting")}` : kindLabel(c.d);
+        c.card.classList.toggle("writing", !!c.d.writing);
+      }
+    },
     badge(textLabel) {
       const b = document.createElement("span");
       b.className = "badge";
@@ -660,20 +671,32 @@ async function runAnswer(view) {
   state.showPicture = (b64) => { made.push(b64); view.picture(b64); };
   const docsMade = [];
   state.showDoc = (d) => { docsMade.push(d); view.doc(d); };
+  Tools.newAnswer();      // one answer, one PDF: parts join the file this answer is writing
   state.abort = new AbortController();
+  // while a brain works on something long, the status counts the seconds, so it never looks stuck
+  let askedAt = 0, askedName = "";
+  const clock = setInterval(() => {
+    const s = Math.round((Date.now() - askedAt) / 1000);
+    if (askedAt && s >= 5) view.status(`${t("askingBrain", { name: askedName })} · ${t("secs", { n: s })}`);
+  }, 1000);
   view.thinking();
   try {
     for (;;) {
       let round = "", truncated = false, failed = null, asking = false;
       for await (const ev of brainStream(messages, hasImages, state.abort.signal, view)) {
         if (ev.type === "source" && ev.provider === "local") via = "local";
-        else if (ev.type === "text") { if (asking) { view.status(null); asking = false; } round += ev.text; view.set(full + round); }
+        else if (ev.type === "text") { if (asking) { view.status(null); asking = false; askedAt = 0; } round += ev.text; view.set(full + round); }
         else if (ev.type === "reset") { round = ""; view.set(full); }
         else if (ev.type === "truncated") truncated = true;
         else if (ev.type === "left") state.left = ev;
-        else if (ev.type === "trying") { view.status(t("askingBrain", { name: brainName(ev.model) })); asking = true; }
-        else if (ev.type === "tool") view.status(t(Tools.statusKey(ev.name)));
-        else if (ev.type === "tool_done") view.status(null);
+        else if (ev.type === "trying") {
+          askedName = brainName(ev.model);
+          askedAt = Date.now();
+          view.status(t("askingBrain", { name: askedName }));
+          asking = true;
+        }
+        else if (ev.type === "tool") { askedAt = 0; view.status(t(Tools.statusKey(ev.name))); }
+        else if (ev.type === "tool_done") { view.status(null); view.docsChanged(); }
         else if (ev.type === "limited") offerSubscribe = true;
         else if (ev.type === "error") { failed = ev.message; if (ev.limit) offerSubscribe = true; }
       }
@@ -693,6 +716,11 @@ async function runAnswer(view) {
   } catch (e) {
     if (!(state.abort && state.abort.signal.aborted)) view.note(t("errorPrefix") + (e.message || e), true);
   }
+  clearInterval(clock);
+  // a file the brain didn't finish keeps what it wrote, in order
+  for (const d of docsMade) if (d.writing) { d.markdown = Tools.tidy(d.markdown); d.writing = false; }
+  Tools.newAnswer();
+  view.docsChanged();
   state.abort = null;
   state.showPicture = null;
   state.showDoc = null;
