@@ -9,10 +9,29 @@ const Files = (() => {
   const ACCEPT = ".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.xml,.html,.htm,.log,.js,.ts,.py,.java,.kt,.swift,.c,.cpp,.h,.cs,.go,.rs,.php,.rb,.sql,.yaml,.yml,.ini,.srt";
   const TEXT_EXT = /\.(txt|md|csv|tsv|json|xml|html?|log|js|ts|py|java|kt|swift|c|cpp|h|cs|go|rs|php|rb|sql|ya?ml|ini|srt)$/i;
 
+  /* pdf.js is loaded as plain scripts (made by scripts/pdfjs-classic.js): the iPhone refuses module scripts from an
+     updated copy of the app. Its helper runs inside the page, so no background worker is needed either. */
+  const loaded = new Map();
+  function script(src) {
+    if (!loaded.has(src)) {
+      loaded.set(src, new Promise((ok, fail) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.onload = ok;
+        s.onerror = () => { loaded.delete(src); fail(new Error("could not load " + src)); };
+        document.head.appendChild(s);
+      }));
+    }
+    return loaded.get(src);
+  }
+  const WORKER = "vendor/pdfjs/pdf.worker.classic.js";
   let deps = {
     pdf: async () => {
-      const lib = await import("./vendor/pdfjs/pdf.min.js");
-      lib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.js", document.baseURI).toString();
+      await script(WORKER);
+      await script("vendor/pdfjs/pdf.classic.js");
+      const lib = globalThis.pdfjsLib;
+      if (!lib || !lib.getDocument) throw new Error("pdf.js did not start");
+      lib.GlobalWorkerOptions.workerSrc = new URL(WORKER, document.baseURI).toString();
       return lib;
     },
     mammoth: async () => {
@@ -27,7 +46,7 @@ const Files = (() => {
     },
     office: () => window.Office,
     // pdf.js's helper, run inside the page: used when the phone won't start it in the background
-    pdfHelper: async () => { globalThis.pdfjsWorker = await import("./vendor/pdfjs/pdf.worker.min.js"); },
+    pdfHelper: async () => { await script(WORKER); },
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
   const fail = (code, reason) => Object.assign(new Error(code), reason ? { reason: String(reason).slice(0, 120) } : {});

@@ -115,3 +115,12 @@ test("with a big brain (Gemini) much more of a long file goes with the message",
   assert.equal(big.cut, false);
   assert.equal(big.text.length, long.trim().length);
 });
+
+test("the plain-script copies of pdf.js are up to date with pdf.js itself", () => {
+  const { classic } = require("../scripts/pdfjs-classic.js");
+  for (const [from, to, name] of [["pdf.min.js", "pdf.classic.js", "pdfjsLib"], ["pdf.worker.min.js", "pdf.worker.classic.js", "pdfjsWorker"]]) {
+    const made = classic(fs.readFileSync(path.join(VENDOR, "pdfjs", from), "utf8"), name);
+    assert.equal(fs.readFileSync(path.join(VENDOR, "pdfjs", to), "utf8"), made, `${to}: run node scripts/pdfjs-classic.js`);
+    assert.ok(!/import\.meta/.test(made), "no module-only syntax");
+  }
+});

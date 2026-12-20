@@ -1495,6 +1495,7 @@ function back() {
   if (!els.sheet.hidden) { closeSheet(); return true; }
   if (scanning) { stopScan(); return true; }
   if (state.voiceMode) { stopVoiceMode(); return true; }
+  if (!$("#explore").hidden) { closeExplore(); return true; }
   if (!els.settings.hidden) {
     state.pages.pop();
     if (state.pages.length) showPage(state.pages[state.pages.length - 1]);
@@ -1503,6 +1504,103 @@ function back() {
   }
   if (els.app.classList.contains("side-open")) { closeSide(); return true; }
   return false;
+}
+
+/* ---------- Explore ---------- */
+let exploreTopic = 0;
+function openExplore() {
+  closeSide();
+  renderExplore();
+  $("#explore").hidden = false;
+  $("#explore-body").scrollTop = 0;
+}
+function closeExplore() { $("#explore").hidden = true; }
+/** An idea from Explore: a new chat that sends it, or waits for the rest (or a file) first. */
+function useIdea(it) {
+  tap();
+  closeExplore();
+  newChat();
+  if (it.how === "send") { send(it.text); return; }
+  els.input.value = it.text;
+  els.input.dispatchEvent(new Event("input"));
+  if (it.how === "file") $("#file-doc").click();
+  else { els.input.focus(); try { els.input.setSelectionRange(it.text.length, it.text.length); } catch (_) {} }
+}
+function exEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function renderExplore() {
+  const box = $("#explore-body");
+  const lang = I18n.lang;
+  const { quick, groups, topics } = Explore.ideas(lang);
+  box.innerHTML = "";
+  box.appendChild(exEl("p", "ex-lead", t("exploreLead")));
+  const row = exEl("div", "ex-quick");
+  for (const q of quick) {
+    const b = exEl("button", "ex-q");
+    b.type = "button";
+    b.append(exEl("span", "ex-emoji", q.icon), exEl("span", "", q.label));
+    b.addEventListener("click", () => useIdea(q));
+    row.appendChild(b);
+  }
+  box.appendChild(row);
+  for (const g of groups) {
+    const sec = exEl("section", "ex-group");
+    sec.appendChild(exEl("h3", "", `${g.icon}  ${g.title}`));
+    for (const it of g.items) {
+      const b = exEl("button", "ex-idea");
+      b.type = "button";
+      b.append(exEl("span", "", it.how === "fill" ? it.text.trim().replace(/[:：]$/, "") + "…" : it.text.trim()),
+        exEl("small", "", t(it.how === "send" ? "exSend" : it.how === "file" ? "exFile" : "exFill")));
+      b.addEventListener("click", () => useIdea(it));
+      sec.appendChild(b);
+    }
+    box.appendChild(sec);
+  }
+  // the day's news: tap to read, or ask Stark to explain it
+  const news = exEl("section", "ex-group ex-news");
+  news.appendChild(exEl("h3", "", `📰  ${t("exNews")}`));
+  const tabs = exEl("div", "ex-tabs");
+  const list = exEl("div", "ex-list");
+  topics.forEach((tp, i) => {
+    const b = exEl("button", "ex-tab" + (i === exploreTopic ? " on" : ""), tp.label);
+    b.type = "button";
+    b.addEventListener("click", () => { tap(); exploreTopic = i; tabs.querySelectorAll(".ex-tab").forEach((x, j) => x.classList.toggle("on", j === i)); loadNews(); });
+    tabs.appendChild(b);
+  });
+  news.append(tabs, list);
+  box.appendChild(news);
+  async function loadNews() {
+    const tp = topics[exploreTopic];
+    list.innerHTML = "";
+    list.appendChild(exEl("p", "muted", t("exLoading")));
+    let items = [];
+    try {
+      if (tp.country) {
+        const p = await Today.place();
+        items = p ? await Today.news(p.country, 6) : [];
+      } else items = await Today.search(tp.query, 6);
+    } catch (_) { items = null; }
+    if (topics[exploreTopic] !== tp) return;
+    list.innerHTML = "";
+    if (!items || !items.length) { list.appendChild(exEl("p", "muted", t(items ? "exNoNews" : "exNewsFailed"))); return; }
+    for (const n of items) {
+      const item = exEl("div", "ex-item");
+      const read = exEl("button", "ex-headline");
+      read.type = "button";
+      read.append(exEl("span", "", n.title), exEl("small", "", n.source || ""));
+      read.addEventListener("click", () => openOutside(n.link));
+      const ask = exEl("button", "ex-ask", t("exExplain"));
+      ask.type = "button";
+      ask.addEventListener("click", () => useIdea({ text: Explore.explainNews(n, lang), how: "send" }));
+      item.append(read, ask);
+      list.appendChild(item);
+    }
+  }
+  loadNews();
 }
 
 function fillSelect(select, values, current) {
@@ -1844,6 +1942,8 @@ function wire() {
   $("#open-side").addEventListener("click", () => { tap(); openSide(); });
   els.scrim.addEventListener("click", closeSide);
   $("#side-new").addEventListener("click", () => { newChat(); closeSide(); els.input.focus(); });
+  $("#open-explore").addEventListener("click", () => { tap(); openExplore(); });
+  $("#explore-back").addEventListener("click", () => { tap(); closeExplore(); });
   $("#new-chat").addEventListener("click", () => { tap(); newChat(); });
   els.search.addEventListener("input", renderSide);
   $("#open-settings").addEventListener("click", () => openSettings());

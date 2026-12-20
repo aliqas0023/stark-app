@@ -112,6 +112,16 @@ const Today = (() => {
     return parseNews(r.text, limit);
   }
 
+  /** The day's headlines on any topic (Explore), in the app's language. */
+  async function search(query, limit = 6) {
+    if (!query || !deps.get) return [];
+    const lang = deps.lang();
+    const edition = lang === "ar" ? { hl: "ar", gl: "EG", ceid: "EG:ar" } : { hl: "en-US", gl: "US", ceid: "US:en" };
+    const r = await deps.get(`${NEWS}?` + new URLSearchParams({ q: query + " when:1d", ...edition }));
+    if (r.status !== 200) throw new Error("news " + r.status);
+    return parseNews(r.text, limit);
+  }
+
   const pad = (n) => String(n).padStart(2, "0");
 
   async function google(forBrain) {
@@ -152,7 +162,7 @@ const Today = (() => {
 
   const clockOf = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-  return { setup, brief, place, weather, news, parseNews, sky, clockOf, countryName };
+  return { setup, brief, place, weather, news, search, parseNews, sky, clockOf, countryName };
 })();
 if (typeof window !== "undefined") window.Today = Today;
 if (typeof module !== "undefined" && module.exports) module.exports = Today;

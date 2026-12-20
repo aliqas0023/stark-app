@@ -2,16 +2,20 @@
  "native": 5,
  "files": {
   "app.js": {
-   "sha256": "b04fca919f0d3fd3e056913167d2ad5205e4aa1be39cdfd320e6e9e332cdb63f",
-   "size": 90798
+   "sha256": "9631cff63052486748226fc37365bcdac58afb08d799bbc590ca31aa0d7af432",
+   "size": 94780
   },
   "brain.js": {
    "sha256": "86514bf493430c5ea063733d122e9586d344625925ab8f1b17fcd5cef7ae2db2",
    "size": 36228
   },
+  "explore.js": {
+   "sha256": "a19340b52446afb40fc3df19d04c1201915e38f2c0d206caea34ab77f5975b7a",
+   "size": 7035
+  },
   "files.js": {
-   "sha256": "52fcad941c0e8d849bdfcf54c4015ba6b0633b08f56d90fe0ea01fe00ee7f77a",
-   "size": 6828
+   "sha256": "db50dec6fb04cc3b875ff8c1290c6c5ba7bdb4fd0fd63805a8a01dc007a8d019",
+   "size": 7568
   },
   "fonts/OFL-ibm-plex-sans-arabic.txt": {
    "sha256": "1c32ddc3fc6efd167cdcbe475195287f2dc26ed1a4c92fbe31c87ceaffe44f98",
@@ -50,12 +54,12 @@
    "size": 21472
   },
   "i18n.js": {
-   "sha256": "dc873afd6574241c0b5d8db5ca226b6d5d2156f7c020b81aa329601a42c74cf7",
-   "size": 38157
+   "sha256": "5b6100944c584fef8572204d1cc0e1bc4289ce03b84d6450f919617a48792d78",
+   "size": 38896
   },
   "index.html": {
-   "sha256": "76ecb6fd8fb6bab606368eef39700c164c3eb9481aa81cfb94787d19ca953116",
-   "size": 29314
+   "sha256": "1c181ef45958a4bb237876af4baeb35d90da204fdcc68d69fc3155300b64cf52",
+   "size": 30038
   },
   "local.js": {
    "sha256": "11ecb3971d1565db139a119451a5caa39d458006cc72ce1234437aeb8f57c1f7",
@@ -90,12 +94,12 @@
    "size": 4584
   },
   "style.css": {
-   "sha256": "388f4c88ccc6228ec011b725e03ed3919d6e0e7b439ceb2b0bf1ebc12de862c9",
-   "size": 36442
+   "sha256": "aebef360a2ad8e1cc637ccb16e8efed6628c67e534861562af38f0031a274fd4",
+   "size": 38497
   },
   "today.js": {
-   "sha256": "8040c79f66b70d947f8e7f47f74b57c9a5ab1cd3fa4a02e6195d11b6e9c8a4d1",
-   "size": 8607
+   "sha256": "9fd630d25593a72d0fa0dbf7c30ff826924e44bb6e61a900e561252e2a271e8c",
+   "size": 9131
   },
   "tools.js": {
    "sha256": "2231944b1aed8799ac63039cacbf5737c6c03c25113c7bc86cda16357b5e4b55",
@@ -285,9 +289,17 @@
    "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
    "size": 10174
   },
+  "vendor/pdfjs/pdf.classic.js": {
+   "sha256": "d80faef8ba666c17ced22150d6ec13960ee051445da5abcddb5fc2ee1230086f",
+   "size": 538645
+  },
   "vendor/pdfjs/pdf.min.js": {
    "sha256": "522ad2c83bc8a0010e7f0cc60d0892b77c8d2bf2c9702dc12288311d94270f42",
    "size": 537769
+  },
+  "vendor/pdfjs/pdf.worker.classic.js": {
+   "sha256": "f3c7999f2e6bb2bc03cb04901a04ab0cf8c0f8d012aac99ff59b0147e6642114",
+   "size": 1327851
   },
   "vendor/pdfjs/pdf.worker.min.js": {
    "sha256": "b4c8353ded0d88d2e2009574a29eb4e0c3ff7e942ecdf51ef5f71566a9667f31",

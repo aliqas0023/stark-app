@@ -104,3 +104,12 @@ test("opening the app twice in a row does not fetch everything again", async () 
   await Today.brief({ refresh: true });
   assert.ok(urls.length > n);
 });
+
+test("Explore can ask for the day's news on any topic, in the app's language", async () => {
+  const { urls } = setup();
+  const items = await Today.search("تكنولوجيا");
+  assert.equal(items.length, 2);
+  const u = new URL(urls.at(-1));
+  assert.equal(u.searchParams.get("q"), "تكنولوجيا when:1d");
+  assert.equal(u.searchParams.get("hl"), "ar");
+});

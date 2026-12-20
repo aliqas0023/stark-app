@@ -88,6 +88,7 @@
         <span id="side-name">Stark</span>
       </div>
       <button class="side-new" id="side-new"><svg><use href="#i-compose"/></svg><span data-i18n="newChat">محادثة جديدة</span></button>
+      <button class="side-new side-explore" id="open-explore"><svg><use href="#i-star"/></svg><span data-i18n="explore">استكشف</span></button>
       <label class="side-search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="ابحث في المحادثات" data-i18n-ph="searchChats" autocomplete="off"></label>
       <div class="side-list" id="side-list"></div>
       <button class="profile" id="open-settings">
@@ -137,6 +138,16 @@
         <input id="file-camera" type="file" accept="image/*" capture="environment" hidden>
         <input id="file-doc" type="file" hidden>
       </footer>
+    </section>
+
+    <!-- explore: things to try, and the day's news to ask about -->
+    <section id="explore" class="settings explore" hidden aria-label="استكشف" data-i18n-aria="explore">
+      <header class="page-top">
+        <button class="icon-btn" id="explore-back" aria-label="رجوع" data-i18n-aria="back"><svg><use href="#i-back"/></svg></button>
+        <h2 data-i18n="explore">استكشف</h2>
+        <span class="icon-btn ghost"></span>
+      </header>
+      <div class="pages explore-body" id="explore-body"></div>
     </section>
 
     <!-- settings -->
@@ -368,6 +379,7 @@
   <script src="pdf.js"></script>
   <script src="pyrun.js"></script>
   <script src="office.js"></script>
+  <script src="explore.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

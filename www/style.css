@@ -457,3 +457,28 @@ a.primary { text-decoration: none; color: inherit; }
 .doc-card.writing small { color: var(--brass); animation: doc-writing 1.6s ease-in-out infinite; }
 @keyframes doc-writing { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .doc-card.writing small { animation: none; } }
+
+/* Explore */
+.side-explore { margin-top: .35rem; background: transparent; border: 1px solid var(--line); }
+.explore-body { padding-top: .2rem; }
+.ex-lead { margin: .2rem .2rem 1rem; color: var(--muted); font-size: .98rem; }
+.ex-quick { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; margin-bottom: 1.2rem; }
+.ex-q { display: flex; align-items: center; gap: .55rem; padding: .85rem .8rem; border-radius: 1rem; border: 1px solid var(--line);
+  background: var(--panel, rgba(255,255,255,.04)); color: var(--text); font: inherit; font-weight: 600; text-align: start; }
+.ex-emoji { font-size: 1.3rem; }
+.ex-group { margin-bottom: 1.2rem; }
+.ex-group h3 { margin: 0 .2rem .5rem; font-size: 1rem; font-weight: 700; }
+.ex-idea { display: flex; align-items: center; justify-content: space-between; gap: .7rem; width: 100%; margin-bottom: .45rem;
+  padding: .75rem .85rem; border-radius: .9rem; border: 1px solid var(--line); background: transparent; color: var(--text);
+  font: inherit; text-align: start; }
+.ex-idea small { flex: none; color: var(--brass); font-size: .78rem; }
+.ex-q:active, .ex-idea:active, .ex-headline:active { background: var(--line); }
+.ex-tabs { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .5rem; scrollbar-width: none; }
+.ex-tab { flex: none; padding: .4rem .85rem; border-radius: 999px; border: 1px solid var(--line); background: transparent;
+  color: var(--muted); font: inherit; font-size: .88rem; }
+.ex-tab.on { color: var(--bg); background: var(--brass); border-color: var(--brass); }
+.ex-item { display: flex; align-items: center; gap: .5rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.ex-headline { flex: 1; display: grid; gap: .2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; }
+.ex-headline small { color: var(--muted); font-size: .8rem; }
+.ex-ask { flex: none; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--brass); background: transparent;
+  color: var(--brass); font: inherit; font-size: .82rem; }
