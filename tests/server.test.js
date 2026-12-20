@@ -478,3 +478,18 @@ test("the phone can learn roughly where it is, for weather and news", async () =
   const res = await worker.fetch(req, env());
   assert.deepEqual(await res.json(), { country: "TR", city: "Ankara", region: "", lat: 39.93, lon: 32.86, tz: "Europe/Istanbul" });
 });
+
+test("Stark has a public home page, privacy policy and terms (Google needs them before anyone can link)", async () => {
+  for (const [path, words] of [["/", ["Stark", "privacy"]], ["/privacy", ["Calendar", "Gmail", "Drive", "idarb333@gmail.com", "الخصوصية"]],
+    ["/terms", ["Stark", "الشروط"]]]) {
+    const res = await worker.fetch(new Request("https://stark.idarb333.workers.dev" + path), env());
+    assert.equal(res.status, 200, path);
+    assert.match(res.headers.get("Content-Type"), /text\/html/);
+    const html = await res.text();
+    for (const w of words) assert.ok(html.includes(w), `${path} mentions ${w}`);
+    assert.match(res.headers.get("Content-Security-Policy"), /default-src 'none'/);
+  }
+  const privacy = await (await worker.fetch(new Request("https://stark.idarb333.workers.dev/privacy"), env())).text();
+  assert.match(privacy, /not sell|لا (?:نبيع|يبيع)/i);
+  assert.match(privacy, /Limited Use/);   // Google's API Services User Data Policy wording
+});

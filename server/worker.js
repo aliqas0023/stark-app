@@ -410,7 +410,66 @@ async function makeCodes(request, env, origin, now) {
 }
 
 // addresses opened in the phone's browser while linking Google (no app origin, no phone id)
-const BROWSER_PAGES = { "/google/start": googleStart, "/oauth/google": googleBack };
+/* Public pages: Google shows the home page and privacy policy on its sign-in screen, and needs them before anyone
+   outside the test list can link an account. */
+const CONTACT_EMAIL = "idarb333@gmail.com";
+function doc(title, body) {
+  return new Response(`<!doctype html><html lang="ar"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<body style="font-family:system-ui,sans-serif;background:#071723;color:#e8f4fa;max-width:46rem;margin:0 auto;padding:1.5rem;line-height:1.7">
+<style>a{color:#5fd4e8}h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.6rem}section{margin-bottom:2rem}[dir=ltr]{text-align:left}</style>
+${body}
+<p style="opacity:.7;margin-top:2rem"><a href="/">Stark</a> · <a href="/privacy">الخصوصية / Privacy</a> · <a href="/terms">الشروط / Terms</a> · ${CONTACT_EMAIL}</p>
+</body></html>`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+}
+
+const home = () => doc("Stark", `
+<section dir="rtl"><h1>Stark</h1>
+<p>مساعد ذكاء اصطناعي للأندرويد والآيفون يحجي عربي وإنجليزي، ويشتغل حتى بدون إنترنت بعقل على التلفون نفسه.
+يكدر يربط بحساب Google حتى يقرا مواعيدك ومهامك وبريدك وملفاتك لما تطلب.</p>
+<p><a href="https://github.com/aliqas0023/stark-app/releases/latest">تنزيل Stark</a></p></section>
+<section dir="ltr"><p>Stark is an AI assistant for Android and iPhone that speaks Arabic and English and keeps working offline with a
+brain that runs on the phone. It can link a Google account to read your calendar, tasks, mail and Drive files when you ask.
+See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p></section>`);
+
+const privacy = () => doc("Stark – الخصوصية / Privacy", `
+<section dir="rtl"><h1>سياسة الخصوصية</h1>
+<h2>شنو يوصل للسيرفر</h2>
+<p>رسائلك تمر عبر سيرفر Stark إلى خدمة الذكاء الاصطناعي (Groq أو Cloudflare) فقط حتى يطلع الجواب. السيرفر ما يحفظ الرسائل.
+يحسب عدد الرسائل باليوم لكل جهاز برقم عشوائي، بدون اسمك أو حسابك.</p>
+<h2>حساب Google</h2>
+<p>إذا ربطت حسابك، Stark يقرا تقويم Google والمهام وبريد Gmail وملفات Drive (قراءة فقط)، ويضيف موعد أو مهمة بس لما تطلب وتوافق.
+مفتاح الربط يبقى على تلفونك، وسيرفر Stark ما يحتفظ بيه. اللي يقراه Stark يروح للعقل بس حتى يجاوبك، وما يستخدم لأي شي ثاني.
+تكدر تفك الربط بأي وقت من الإعدادات ← حساب Google، أو من myaccount.google.com/permissions.</p>
+<h2>الموقع</h2><p>للطقس والأخبار يستخدم مدينتك التقريبية، والموقع الدقيق بس إذا سمحت.</p>
+<h2>اللي ما نسويه</h2><p>لا نبيع بياناتك، ولا إعلانات، ولا تتبّع.</p>
+<p>للتواصل: ${CONTACT_EMAIL}</p></section>
+<section dir="ltr"><h1>Privacy policy</h1>
+<h2>What reaches the server</h2>
+<p>Your messages pass through Stark's server to the AI service (Groq or Cloudflare) only to produce an answer. The server does
+not store them. It counts messages per day for each device using a random device number, not your name or account.</p>
+<h2>Google account</h2>
+<p>If you link Google, Stark reads your Google Calendar, Tasks, Gmail and Drive files (read-only), and adds an event or task only
+when you ask and confirm. The link key stays on your phone; Stark's server does not keep it. What Stark reads is sent to the AI
+only to answer you and is used for nothing else. You can unlink at any time in Settings → Google account, or at
+myaccount.google.com/permissions.</p>
+<p>Stark's use and transfer of information received from Google APIs adheres to the
+<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+including the Limited Use requirements.</p>
+<h2>Location</h2><p>Weather and news use your approximate city; precise location only if you allow it.</p>
+<h2>What we don't do</h2><p>We do not sell your data, show ads or track you.</p>
+<p>Contact: ${CONTACT_EMAIL}</p></section>`);
+
+const terms = () => doc("Stark – الشروط / Terms", `
+<section dir="rtl"><h1>شروط الاستخدام</h1>
+<p>Stark مجاني بحدود يومية، ويُقدَّم مثل ما هو. الذكاء الاصطناعي ممكن يغلط، فتأكد من المعلومات المهمة.
+لا تستخدمه لأذية أحد أو لشي مخالف للقانون. ممكن نغيّر الخدمة أو حدودها بأي وقت.</p></section>
+<section dir="ltr"><h1>Terms of use</h1>
+<p>Stark is free within daily limits and provided as is. AI can make mistakes, so check anything important. Don't use it to
+harm anyone or to break the law. The service and its limits may change at any time. Contact: ${CONTACT_EMAIL}</p></section>`);
+
+const BROWSER_PAGES = { "/google/start": googleStart, "/oauth/google": googleBack, "/": home, "/privacy": privacy, "/terms": terms };
 // what the app asks for; METERED ones count against the phone's day
 const APP_GET = new Set(["/v1/plan", "/v1/where"]);
 const APP_POST = new Set(["/v1/chat/completions", "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/image", "/v1/redeem",
