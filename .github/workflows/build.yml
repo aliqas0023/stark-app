@@ -29,6 +29,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # keep Gradle's downloads between runs, so a busy Maven Central (429) cannot stop the build
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/**/gradle-wrapper.properties
       - name: Get llama.cpp
         run: git clone --quiet --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp plugins/stark-llama/vendor/llama.cpp
       - name: Build the Android app
