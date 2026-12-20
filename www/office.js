@@ -8,6 +8,7 @@ const Office = (() => {
   const loading = {};
   function load(file, global) {
     if (window[global]) return Promise.resolve(window[global]);
+    if (window.Loader) return window.Loader.script(base + file, { ready: () => window[global] }).then(() => window[global]);
     if (!loading[file]) {
       loading[file] = new Promise((resolve, reject) => {
         const s = document.createElement("script");

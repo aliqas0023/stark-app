@@ -482,3 +482,12 @@ a.primary { text-decoration: none; color: inherit; }
 .ex-headline small { color: var(--muted); font-size: .8rem; }
 .ex-ask { flex: none; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--brass); background: transparent;
   color: var(--brass); font: inherit; font-size: .82rem; }
+
+/* a delete button beside every chat in the side list */
+.side-row { display: flex; align-items: center; gap: .2rem; }
+.side-row .side-item { flex: 1; min-width: 0; }
+.side-del { flex: none; display: grid; place-items: center; min-width: 2.4rem; height: 2.4rem; padding: 0 .5rem; border: 0;
+  border-radius: .8rem; background: transparent; color: var(--muted); }
+.side-del svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-del:active { background: var(--raise-2); }
+.side-del.sure { background: #c0392b; color: #fff; font-size: .82rem; font-weight: 600; }

@@ -15,7 +15,9 @@ const els = {
 };
 
 const VERSION = "1.0.0";
-const VOICES = { ar: ["abdullah", "fahad", "sultan", "lulwa", "noura", "aisha"], en: ["daniel", "austin", "troy", "autumn", "diana", "hannah"] };
+// "stark": Stark's own voice (a deep voice, made deeper and calmer with a light digital touch)
+const VOICES = { ar: ["abdullah", "fahad", "sultan", "lulwa", "noura", "aisha", "stark"],
+  en: ["daniel", "austin", "troy", "autumn", "diana", "hannah", "stark"] };
 const cap = window.Capacitor;
 const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
 const plugin = (name) => (native && cap.Plugins && cap.Plugins[name]) || null;
@@ -28,6 +30,15 @@ const Store = {
 
 const hadSettings = !!Store.get("settings", null);
 let settings = Object.assign({ userName: "", mode: "auto" }, Brain.DEFAULTS, Store.get("settings", {}));
+// Stark's voice used to be a switch over the chosen voice; now it is one of the voices (the default)
+if (!settings.voiceV2) {
+  if (settings.voiceStyle !== "plain") {
+    if (!settings.voiceAr || settings.voiceAr === "abdullah") settings.voiceAr = "stark";
+    if (!settings.voiceEn || settings.voiceEn === "daniel") settings.voiceEn = "stark";
+  }
+  settings.voiceV2 = true;
+  Store.set("settings", settings);
+}
 // an old default manner saved from an earlier version becomes the new, warmer one; their own words stay
 if (settings.personality !== Brain.upgradePersonality(settings.personality)) {
   settings.personality = Brain.upgradePersonality(settings.personality);
@@ -502,8 +513,37 @@ function renderSide() {
     b.addEventListener("touchend", (e) => { if (press === "done") e.preventDefault(); clearTimeout(press); press = null; });
     ["touchmove", "touchcancel"].forEach((ev) => b.addEventListener(ev, () => { clearTimeout(press); press = null; }, { passive: true }));
     b.addEventListener("contextmenu", (e) => { e.preventDefault(); chatActions(c); });
-    els.sideList.appendChild(b);
+    // a delete button on every chat: the first tap asks to be sure (it turns red), the second deletes
+    const row = document.createElement("div");
+    row.className = "side-row";
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "side-del";
+    del.setAttribute("aria-label", t("deleteChat"));
+    del.innerHTML = icon("trash");
+    let sure = null;
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      tap();
+      if (!sure) {
+        del.classList.add("sure");
+        del.innerHTML = `<span>${t("deleteSure")}</span>`;
+        sure = setTimeout(() => { sure = null; del.classList.remove("sure"); del.innerHTML = icon("trash"); }, 3000);
+        return;
+      }
+      clearTimeout(sure);
+      deleteChat(c);
+    });
+    row.append(b, del);
+    els.sideList.appendChild(row);
   });
+}
+
+function deleteChat(c) {
+  chats = chats.filter((x) => x.id !== c.id);
+  saveChats();
+  if (state.chat && state.chat.id === c.id) newChat();
+  renderSide();
 }
 
 function openSide() { renderSide(); els.app.classList.add("side-open"); els.scrim.hidden = false; }
@@ -517,10 +557,7 @@ function chatActions(c) {
     } },
     { icon: "trash", label: t("deleteChat"), danger: true, run: () => {
       if (!confirm(t("confirmDelete", { title: c.title }))) return;
-      chats = chats.filter((x) => x.id !== c.id);
-      saveChats();
-      if (state.chat && state.chat.id === c.id) newChat();
-      renderSide();
+      deleteChat(c);
     } },
   ]);
 }
@@ -1608,7 +1645,7 @@ function fillSelect(select, values, current) {
   values.forEach((v) => {
     const o = document.createElement("option");
     o.value = v;
-    o.textContent = v[0].toUpperCase() + v.slice(1);
+    o.textContent = v === "stark" ? "Stark" : v[0].toUpperCase() + v.slice(1);
     o.selected = v === current;
     select.appendChild(o);
   });
@@ -1700,7 +1737,6 @@ function fillPages() {
   fillMemory();
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
-  $("#voice-style").checked = settings.voiceStyle !== "plain";
   $("#data-count").textContent = t("dataCount", { n: chats.length });
   $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   renderModels();
@@ -2058,10 +2094,10 @@ function wire() {
   });
   $("#voice-ar").addEventListener("change", (e) => saveSettings({ voiceAr: e.target.value }));
   $("#voice-en").addEventListener("change", (e) => saveSettings({ voiceEn: e.target.value }));
-  $("#voice-style").addEventListener("change", (e) => {
-    saveSettings({ voiceStyle: e.target.checked ? "stark" : "plain" });
-    if (e.target.checked) { Voice.unlock(); Voice.speak(t("voiceSample")); }
-  });
+  // hear a voice as soon as it is chosen
+  const sample = (lang) => { Voice.unlock(); Voice.speak(t(lang === "ar" ? "voiceSampleAr" : "voiceSampleEn")); };
+  $("#voice-ar").addEventListener("change", () => sample("ar"));
+  $("#voice-en").addEventListener("change", () => sample("en"));
   $("#local-remove").addEventListener("click", async () => {
     const gone = Local.model(Local.installedId());
     if (!gone || !confirm(t("confirmRemoveLocal", { title: gone.title }))) return;
@@ -2153,7 +2189,12 @@ function boot() {
   step(() => { if (wide.matches) renderSide(); });
   wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
   clearTimeout(window.__starkBoot);
+  // if a library can't be loaded from the app's own files, the same files of this release come from the CDN
+  const cdnFor = () => [`https://cdn.jsdelivr.net/gh/aliqas0023/stark-app@v${runningVersion()}/www/`,
+    "https://cdn.jsdelivr.net/gh/aliqas0023/stark-app@main/www/"];
+  Loader.setCdn(cdnFor());
   readVersion().then(settleWebState).then(() => {
+    Loader.setCdn(cdnFor());
     $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   }).catch(() => {});
   const app = plugin("App");

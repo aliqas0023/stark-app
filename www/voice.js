@@ -5,6 +5,7 @@
 const Voice = (() => {
   const t = (key) => (typeof I18n !== "undefined" ? I18n.t(key) : key);
   const TTS_MODELS = { ar: "canopylabs/orpheus-arabic-saudi", en: "canopylabs/orpheus-v1-english" };
+  const STARK_BASE = { ar: "abdullah", en: "daniel" };
   const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
   let settings = () => ({});
   let onNote = () => {};
@@ -29,6 +30,7 @@ const Voice = (() => {
 
   async function openMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(t("noMic"));
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (_) {}
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
@@ -121,7 +123,8 @@ const Voice = (() => {
 
   function fetchChunk(chunk) {
     const s = settings();
-    const voice = chunk.lang === "ar" ? s.voiceAr || "abdullah" : s.voiceEn || "daniel";
+    const chosen = chunk.lang === "ar" ? s.voiceAr || "stark" : s.voiceEn || "stark";
+    const voice = chosen === "stark" ? STARK_BASE[chunk.lang] : chosen;     // Stark's voice is built on a deep one
     const access = Brain.groqAccess(s);
     const p = fetch(access.url + "/audio/speech", {
       method: "POST",
@@ -135,13 +138,21 @@ const Voice = (() => {
     return p;
   }
 
-  /** Stark's own voice unless the person chose the plain one (or the sound system isn't ready yet). */
-  async function playBlob(blob, session) {
-    if (window.VoiceFx && settings().voiceStyle !== "plain" && await VoiceFx.play(blob, session)) return;
+  /** Stark's voice when it is the one chosen (made ahead into a sound file), any other voice as it is. */
+  async function playBlob(blob, session, lang) {
+    const s = settings();
+    const chosen = lang === "ar" ? s.voiceAr || "stark" : s.voiceEn || "stark";
+    if (window.VoiceFx && chosen === "stark") {
+      const made = await VoiceFx.toWav(blob);
+      if (session.stopped) return;
+      if (made) return playPlain(made, session);
+    }
     return playPlain(blob, session);
   }
 
   function playPlain(blob, session) {
+    // speak out loud (not the earpiece), also after the mic was used and with the phone on silent
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {}
     return new Promise((resolve) => {
       const url = URL.createObjectURL(blob);
       const end = () => { player.onended = player.onerror = null; URL.revokeObjectURL(url); resolve(); };
@@ -166,7 +177,7 @@ const Voice = (() => {
         next = !usePhone && i + 1 < chunks.length ? fetchChunk(chunks[i + 1]) : null;
       }
       if (session.stopped) break;
-      if (blob) await playBlob(blob, session);
+      if (blob) await playBlob(blob, session, chunks[i].lang);
       else await speakWithPhone(chunks[i], session);
     }
     if (playing === session) playing = null;

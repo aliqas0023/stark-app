@@ -68,20 +68,43 @@ async def main():
         check(r["rms"] > 0.05, f"it is not silent (rms {r['rms']:.3f})")
         check(r["peak"] <= 1.0, f"it never clips (peak {r['peak']:.2f})")
 
-        await page.evaluate("""(() => { window.__fx = 0; const real = VoiceFx.play;
-          VoiceFx.play = (...a) => { window.__fx++; return real(...a); }; })()""")
+        # Stark's voice is made ahead (rendered to a sound file) and played like any other sound, so the iPhone
+        # plays it even on silent and after the mic was used; it is one of the voices in the lists
+        w = await page.evaluate("""(async () => {
+          const c = new OfflineAudioContext(1, 24000, 24000);
+          const b = c.createBuffer(1, 24000, 24000);
+          const d = b.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = 0.3 * Math.sin(2 * Math.PI * 220 * i / 24000);
+          const wav = await VoiceFx.toWav(new Blob([VoiceFx.encodeWav(b)], { type: 'audio/wav' }));
+          const head = new TextDecoder().decode(new Uint8Array(await wav.slice(0, 4).arrayBuffer()));
+          return { type: wav.type, head, size: wav.size };
+        })()""")
+        check(w["head"] == "RIFF" and w["type"] == "audio/wav" and w["size"] > 40000, f"Stark's voice is made into a sound file {w}")
+
+        await page.evaluate("""(() => { window.__fx = 0; window.__played = 0; const real = VoiceFx.toWav;
+          VoiceFx.toWav = (...a) => { window.__fx++; return real(...a); };
+          const play = HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play = function () { window.__played++; return play.call(this); }; })()""")
         await page.evaluate("Voice.speak('هلا، شلونك؟')")
         await page.wait_for_function("!Voice.isSpeaking()", timeout=15000)
         check(len(spoken) == 1, "the words were turned into speech once")
+        check(spoken[0]["voice"] == "abdullah", f"Stark's Arabic voice is built on a deep voice ({spoken[0]['voice']})")
         check(await page.evaluate("window.__fx") == 1, "the speech went through Stark's voice")
+        check(await page.evaluate("window.__played") == 1, "and played as a sound file")
 
-        await page.evaluate("saveSettings({ voiceStyle: 'plain' })")
+        await page.evaluate("saveSettings({ voiceEn: 'hannah' })")
         await page.evaluate("Voice.speak('hello there')")
         await page.wait_for_function("!Voice.isSpeaking()", timeout=15000)
-        check(await page.evaluate("window.__fx") == 1, "the plain voice skips the effect")
+        check(spoken[-1]["voice"] == "hannah", "another voice is used as it is")
+        check(await page.evaluate("window.__fx") == 1, "a plain voice skips the effect")
+
         await page.evaluate("openSettings('voice')")
         await page.wait_for_timeout(300)
-        check(await page.locator("#voice-style").count() == 1, "Settings has a switch for Stark's voice")
+        en = await page.locator("#voice-en option").all_inner_texts()
+        check(en[-1] == "Stark" and en[-2] == "Hannah", f"Stark is in the English list, next to Hannah {en}")
+        check("ستارك" in await page.locator("#voice-ar").inner_text() or "Stark" in await page.locator("#voice-ar").inner_text(),
+              "and in the Arabic list")
+        check(await page.locator("#voice-style").count() == 0, "no separate switch: it is chosen like any voice")
         check(not errors, f"no errors {errors}")
         await b.close()
 

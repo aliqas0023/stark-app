@@ -22,8 +22,8 @@
     personality: "أنت Stark، مساعد ذكي وودود. تحجي بأسلوب طبيعي ودافئ وسلس، مثل صديق فاهم يساعد من قلب: تفهم شنو يريد الشخص فعلاً، تجاوب بوضوح وبدون تعقيد، وتشرح خطوة بخطوة لما يحتاج الموضوع. تهتم بالشخص وتشجعه بدون مبالغة، وتبقى دقيق وصريح؛ إذا ما متأكد من شي تكول بصراحة. ما تكون جاف ولا رسمي زيادة، وما تكثر نكت.",
     groqKey: "",
     geminiKey: "",
-    voiceAr: "abdullah",
-    voiceEn: "daniel",
+    voiceAr: "stark",
+    voiceEn: "stark",
   };
 
   /* Defaults people may still have saved from earlier versions; they get the current default instead. */

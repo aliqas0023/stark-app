@@ -11,42 +11,24 @@ const Files = (() => {
 
   /* pdf.js is loaded as plain scripts (made by scripts/pdfjs-classic.js): the iPhone refuses module scripts from an
      updated copy of the app. Its helper runs inside the page, so no background worker is needed either. */
-  const loaded = new Map();
-  function script(src) {
-    if (!loaded.has(src)) {
-      loaded.set(src, new Promise((ok, fail) => {
-        const s = document.createElement("script");
-        s.src = src;
-        s.onload = ok;
-        s.onerror = () => { loaded.delete(src); fail(new Error("could not load " + src)); };
-        document.head.appendChild(s);
-      }));
-    }
-    return loaded.get(src);
-  }
   const WORKER = "vendor/pdfjs/pdf.worker.classic.js";
+  const script = (src, ready) => window.Loader.script(src, { ready });
   let deps = {
     pdf: async () => {
-      await script(WORKER);
-      await script("vendor/pdfjs/pdf.classic.js");
+      await script(WORKER, () => globalThis.pdfjsWorker && globalThis.pdfjsWorker.WorkerMessageHandler);
+      await script("vendor/pdfjs/pdf.classic.js", () => globalThis.pdfjsLib && globalThis.pdfjsLib.getDocument);
       const lib = globalThis.pdfjsLib;
       if (!lib || !lib.getDocument) throw new Error("pdf.js did not start");
       lib.GlobalWorkerOptions.workerSrc = new URL(WORKER, document.baseURI).toString();
       return lib;
     },
     mammoth: async () => {
-      if (window.mammoth) return window.mammoth;
-      await new Promise((ok, fail) => {
-        const s = document.createElement("script");
-        s.src = "vendor/mammoth/mammoth.browser.min.js";
-        s.onload = ok; s.onerror = () => fail(new Error("mammoth"));
-        document.head.appendChild(s);
-      });
+      await script("vendor/mammoth/mammoth.browser.min.js", () => window.mammoth);
       return window.mammoth;
     },
     office: () => window.Office,
     // pdf.js's helper, run inside the page: used when the phone won't start it in the background
-    pdfHelper: async () => { await script(WORKER); },
+    pdfHelper: async () => { await script(WORKER, () => globalThis.pdfjsWorker && globalThis.pdfjsWorker.WorkerMessageHandler); },
   };
   function setup(over) { deps = Object.assign({}, deps, over); }
   const fail = (code, reason) => Object.assign(new Error(code), reason ? { reason: String(reason).slice(0, 120) } : {});

@@ -111,6 +111,13 @@ async def run(p, name, viewport, ua):
     await page.wait_for_timeout(350)
     check(await page.locator(".side-group").first.inner_text() == "اليوم", f"[{name}] sidebar groups by day")
     check(await page.locator(".side-item").count() == 2, f"[{name}] sidebar lists both chats")
+    check(await page.locator(".side-del").count() == 2, f"[{name}] every chat has its own delete button")
+    await page.locator(".side-del").last.click()
+    check(await page.locator(".side-item").count() == 2 and await page.locator(".side-del.sure").count() == 1,
+          f"[{name}] the first tap asks to be sure, nothing is deleted yet")
+    await page.locator(".side-del.sure").click()
+    await page.wait_for_timeout(200)
+    check(await page.locator(".side-item").count() == 1, f"[{name}] the second tap deletes that chat")
     await page.screenshot(path=str(HERE / "tests" / f"{name}-side.png"))
     await page.click("#open-settings")
     await page.wait_for_timeout(300)

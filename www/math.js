@@ -110,6 +110,11 @@ const MathText = (() => {
       css.rel = "stylesheet";
       css.href = base + "katex/katex.min.css";
       document.head.appendChild(css);
+      if (window.Loader) {
+        window.Loader.script(base + "katex/katex.min.js", { ready: () => window.katex })
+          .then(() => resolve(true), () => { loading = null; resolve(false); });
+        return;
+      }
       const js = document.createElement("script");
       js.src = base + "katex/katex.min.js";
       js.onload = () => resolve(true);

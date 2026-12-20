@@ -121,6 +121,39 @@ const VoiceFx = (() => {
     return off.startRendering();
   }
 
-  return { RATE, unlock, play, render };
+  /** A sound as a WAV file (16-bit, all channels mixed to one). */
+  function encodeWav(buffer) {
+    const n = buffer.length, rate = buffer.sampleRate, chans = buffer.numberOfChannels;
+    const out = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(out);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    const data = [];
+    for (let c = 0; c < chans; c++) data.push(buffer.getChannelData(c));
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let c = 0; c < chans; c++) s += data[c][i];
+      s = Math.max(-1, Math.min(1, s / chans));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return out;
+  }
+
+  /** Stark's voice made ahead into a sound file, played like any other sound: the iPhone plays it even on silent,
+      after the mic was used, and with no sound system to wake first. null if it can't be made here. */
+  async function toWav(blob) {
+    const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!C) return null;
+    try {
+      const decoder = new C(1, 1, 24000);
+      const buffer = await decoder.decodeAudioData(await blob.arrayBuffer());
+      const out = await render(buffer);
+      return new Blob([encodeWav(out)], { type: "audio/wav" });
+    } catch (_) { return null; }
+  }
+
+  return { RATE, unlock, play, render, toWav, encodeWav };
 })();
 if (typeof window !== "undefined") window.VoiceFx = VoiceFx;

@@ -102,6 +102,7 @@ const Pdf = (() => {
   const setBase = (b) => { base = b; };
   function loadDrawer() {
     if (typeof window !== "undefined" && window.html2canvas) return Promise.resolve();
+    if (typeof window !== "undefined" && window.Loader) return window.Loader.script(base + "html2canvas-pro.min.js", { ready: () => window.html2canvas });
     if (!loading) {
       loading = new Promise((resolve, reject) => {
         const s = document.createElement("script");
