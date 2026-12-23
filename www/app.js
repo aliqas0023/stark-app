@@ -62,12 +62,13 @@ const hasKey = () => Brain.hasBrain(settings);
 const ownKey = () => !!((settings.groqKey || "").trim() || (settings.geminiKey || "").trim());
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function saveChats() {
+function saveChats(fromLaptop) {
   const slim = chats.slice(0, 300).map((c) => Object.assign({}, c, {
     messages: c.messages.map((m) => (m.images ? { role: m.role, content: m.content, hadImage: true, via: m.via } : m)),
   }));
   if (!Store.set("chats", slim)) toast(t("memoryFull"));
   if (wide.matches) renderSide();
+  if (!fromLaptop && window.Sync) Sync.changed();   // the laptop gets the change in a moment
 }
 
 /* On a tablet the list of chats stays open beside the conversation, like Claude's tablet app. */
@@ -77,8 +78,7 @@ function saveSettings(patch) {
   const langChanged = patch.uiLang && patch.uiLang !== settings.uiLang;
   settings = Object.assign({}, settings, patch);
   Store.set("settings", settings);
-  if ((patch.mode === "laptop" || patch.mode === "auto") && settings.remote) Remote.start(settings.remote).catch(() => {});
-  else if (patch.mode && patch.mode !== "laptop" && patch.mode !== "auto") Remote.stop();
+  if (settings.remote) Remote.start(settings.remote).catch(() => {});   // linked: chats stay the same on both
   if (langChanged) relabel();
   applySettings();
 }
@@ -549,6 +549,7 @@ function renderSide() {
 
 function deleteChat(c) {
   chats = chats.filter((x) => x.id !== c.id);
+  Sync.deleted(c);   // gone from the laptop too
   saveChats();
   if (state.chat && state.chat.id === c.id) newChat();
   renderSide();
@@ -872,7 +873,7 @@ async function runOnLaptop(view) {
       end();
     });
     awake();
-    Remote.send({ type: "chat", chat_id: chat.laptopChat || null, text: last.content || "", images: (last.images || []).slice(0, 2) })
+    Remote.send({ type: "chat", chat_id: chat.laptopChat || null, sid: chat.id, text: last.content || "", images: (last.images || []).slice(0, 2) })
       .then((id) => { rid = id; })
       .catch(() => end(t("laptopAway"), true));
   });
@@ -1209,7 +1210,7 @@ function renderPremium() {
   const p = state.planInfo, own = !!ownKey();
   const pro = !!(p && p.plan === "pro");
   const pill = $("#premium-open");
-  pill.hidden = own;
+  pill.hidden = false;   // always there; with your own key the offer says you already have everything
   pill.classList.toggle("on", pro);
   $("#premium-pill-text").textContent = pro ? "Premium ✓" : "Premium";
   if ($("#premium").hidden) return;
@@ -2561,8 +2562,20 @@ function boot() {
   step(warmLocal);
   step(renderPremium);
   step(() => { if (!ownKey()) refreshPlan().catch(() => {}); });   // the Premium pill shows the plan from the start
-  step(() => {   // with the laptop chosen, its line opens at once so the first message goes straight through
-    if ((settings.mode === "laptop" || settings.mode === "auto") && settings.remote) Remote.start(settings.remote).catch(() => {});
+  step(() => {   // linked to the laptop: its line opens at once (the first message goes straight through, chats sync)
+    Sync.init({
+      chats: () => chats,
+      replace: (list) => { chats = list; },
+      save: () => saveChats(true),
+      busy: (id) => !!(state.busy && state.chat && state.chat.id === id),
+      changed: (id, removed) => {
+        renderSide();
+        if (!state.chat || state.chat.id !== id) return;
+        if (removed) newChat();
+        else if (!state.busy) { state.chat = chats.find((c) => c.id === id) || state.chat; renderChat(); }
+      },
+    }, Remote);
+    if (settings.remote) Remote.start(settings.remote).catch(() => {});
     Remote.on((ev) => { if (ev.type === "status") showBrain(); });
   });
   step(() => { if (wide.matches) renderSide(); });
@@ -2590,7 +2603,7 @@ function boot() {
       checkUpdate(false).catch(() => {});
     });
     listen(app, "resume", () => {
-      if ((settings.mode === "laptop" || settings.mode === "auto") && settings.remote) Remote.start(settings.remote).catch(() => {});
+      if (settings.remote) Remote.start(settings.remote).catch(() => {});
       // back after a long time away counts as opening the app again
       if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
       if (leftAt && Date.now() - leftAt > 60e3) launchedAt = Date.now();
