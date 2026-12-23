@@ -772,7 +772,7 @@ async function runAnswer(view) {
       if (left && left.plan === "free" && left.left > 0 && left.left <= 3) view.note(t("leftFew", { n: left.left }));
       break;
     }
-    if (offerSubscribe && !ownKey()) view.action(t("subscribe"), () => openSettings("sub"));
+    if (offerSubscribe && !ownKey()) view.action(t("subscribe"), () => openPremium());
   } catch (e) {
     if (!(state.abort && state.abort.signal.aborted)) view.note(t("errorPrefix") + (e.message || e), true);
   }
@@ -1152,6 +1152,7 @@ async function refreshPlan() {
   const p = await Brain.getPlan(settings);
   state.planInfo = p;
   renderPlan();
+  renderPremium();
   const row = $("#row-sub");
   if (row) row.textContent = planRowText();
 }
@@ -1179,8 +1180,9 @@ function renderPlan() {
     $("#plan-name").textContent = p.plan === "pro" ? t("subPro") : t("subFree");
     $("#plan-detail").textContent = p.plan === "pro" ? t("subProDetail", { n: p.limit, date: fmtDate(p.until) })
       : t("subFreeDetail", { n: p.limit });
-    $("#plan-used").textContent = t("subUsed", { used: p.used, limit: p.limit });
-    $("#plan-bar").style.width = Math.min(100, Math.round((p.used / Math.max(1, p.limit)) * 100)) + "%";
+    // Premium has no daily count to show (it is unlimited for normal use)
+    $("#plan-used").textContent = p.plan === "pro" ? "" : t("subUsed", { used: p.used, limit: p.limit });
+    $("#plan-bar").style.width = p.plan === "pro" ? "100%" : Math.min(100, Math.round((p.used / Math.max(1, p.limit)) * 100)) + "%";
   }
   $("#sub-pitch").textContent = t("subPitch", { n: (p && p.pro) || 200 });
   const price = $("#sub-price");
@@ -1190,6 +1192,61 @@ function renderPlan() {
   const link = p && SAFE_LINK.test(p.contact || "") ? p.contact : "";
   contact.hidden = !link;
   contact.dataset.href = link;
+}
+
+/* ---------- Premium: the offer, one tap from the top bar ---------- */
+function renderPremium() {
+  const p = state.planInfo, own = !!ownKey();
+  const pro = !!(p && p.plan === "pro");
+  const pill = $("#premium-open");
+  pill.hidden = own;
+  pill.classList.toggle("on", pro);
+  $("#premium-pill-text").textContent = pro ? "Premium ✓" : "Premium";
+  if ($("#premium").hidden) return;
+  $("#pm-free-n").textContent = (p && p.free) || 40;
+  $("#pm-active").hidden = !pro && !own;
+  $("#pm-active").textContent = own ? t("pmOwnKey") : pro ? t("pmActive", { date: fmtDate(p.until) }) : "";
+  $("#pm-buy").hidden = pro || own;
+  $("#pm-now").hidden = !p || own || pro;
+  if (p) {
+    $("#pm-used").textContent = t("pmUsed", { used: p.used, limit: p.limit });
+    $("#pm-bar").style.width = Math.min(100, Math.round((p.used / Math.max(1, p.limit)) * 100)) + "%";
+  }
+  const price = $("#pm-price");
+  price.hidden = !(p && p.price) || pro;
+  if (p && p.price) price.textContent = t("subPrice", { price: p.price });
+  const link = p && SAFE_LINK.test(p.contact || "") ? p.contact : "";
+  $("#pm-contact").hidden = !link;
+  $("#pm-contact").dataset.href = link;
+  $("#pm-how").textContent = t("pmHow");
+}
+function openPremium() {
+  closeSide();
+  $("#premium").hidden = false;
+  requestAnimationFrame(() => $("#premium").classList.add("on"));
+  renderPremium();
+  refreshPlan().then(renderPremium).catch(() => {});
+}
+function closePremium() {
+  const el = $("#premium");
+  el.classList.remove("on");
+  setTimeout(() => { if (!el.classList.contains("on")) el.hidden = true; }, 260);
+}
+const premiumOpen = () => $("#premium").classList.contains("on");
+
+async function redeemCode(input, btn) {
+  if (!input.value.trim()) { toast(t("codeBad")); return; }
+  btn.disabled = true;
+  const r = await Brain.redeem(settings, input.value);
+  btn.disabled = false;
+  if (!r.ok) { toast(r.message); return; }
+  tap();
+  input.value = "";
+  state.planInfo = r.plan;
+  renderPlan();
+  renderPremium();
+  $("#row-sub").textContent = planRowText();
+  toast(t("subActivated", { date: fmtDate(r.plan.until) }));
 }
 
 function renderOwner() {
@@ -1636,6 +1693,7 @@ function back() {
   if (!els.sheet.hidden) { closeSheet(); return true; }
   if (scanning) { stopScan(); return true; }
   if (state.voiceMode) { stopVoiceMode(); return true; }
+  if (premiumOpen()) { closePremium(); return true; }
   if (exploreOpen()) { closeExplore(); return true; }
   if (!els.settings.hidden) {
     state.pages.pop();
@@ -2278,20 +2336,15 @@ function wire() {
     const link = e.currentTarget.dataset.href;
     if (link) window.open(link, "_blank");
   });
-  $("#sub-redeem").addEventListener("click", async () => {
-    const input = $("#sub-code");
-    if (!input.value.trim()) { toast(t("codeBad")); return; }
-    const btn = $("#sub-redeem");
-    btn.disabled = true;
-    const r = await Brain.redeem(settings, input.value);
-    btn.disabled = false;
-    if (!r.ok) { toast(r.message); return; }
-    tap();
-    input.value = "";
-    state.planInfo = r.plan;
-    renderPlan();
-    $("#row-sub").textContent = planRowText();
-    toast(t("subActivated", { date: fmtDate(r.plan.until) }));
+  $("#sub-redeem").addEventListener("click", () => redeemCode($("#sub-code"), $("#sub-redeem")));
+  $("#pm-redeem").addEventListener("click", () => redeemCode($("#pm-code"), $("#pm-redeem")));
+  $("#premium-open").addEventListener("click", () => { tap(); openPremium(); });
+  $("#premium-close").addEventListener("click", () => { tap(); closePremium(); });
+  $("#premium").addEventListener("click", (e) => { if (e.target.id === "premium") closePremium(); });
+  $("#pm-contact").addEventListener("click", (e) => {
+    e.preventDefault();
+    const link = e.currentTarget.dataset.href;
+    if (link) window.open(link, "_blank");
   });
   $("#owner-open").addEventListener("click", () => { tap(); goPage("owner"); });
   $("#google-link").addEventListener("click", () => { tap(); linkGoogle(); });
@@ -2464,6 +2517,8 @@ function boot() {
   step(updateSend);
   step(nativeLook);
   step(warmLocal);
+  step(renderPremium);
+  step(() => { if (!ownKey()) refreshPlan().catch(() => {}); });   // the Premium pill shows the plan from the start
   step(() => {   // with the laptop chosen, its line opens at once so the first message goes straight through
     if (settings.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
     Remote.on((ev) => { if (ev.type === "status") showBrain(); });

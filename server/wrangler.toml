@@ -60,6 +60,6 @@ binding = "AI"
 # what the app shows on its Subscription page; change these and push to update them
 [vars]
 FREE_DAILY = "40"
-PRO_DAILY = "200"
+PRO_DAILY = "1000"   # Premium is shown as unlimited: this is only a fair-use cap against automated abuse
 PRICE = ""
 CONTACT = ""

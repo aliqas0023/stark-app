@@ -109,7 +109,10 @@
           <span id="title">Stark</span>
           <span class="brain-chip" id="brain-chip"><i class="dot" id="brain-dot"></i><span id="brain-label">تلقائي</span><svg><use href="#i-down"/></svg></span>
         </button>
-        <button class="icon-btn" id="new-chat" aria-label="محادثة جديدة" data-i18n-aria="newChat"><svg><use href="#i-compose"/></svg></button>
+        <span class="top-end">
+          <button class="premium-pill" id="premium-open" type="button"><svg><use href="#i-star"/></svg><span id="premium-pill-text">Premium</span></button>
+          <button class="icon-btn" id="new-chat" aria-label="محادثة جديدة" data-i18n-aria="newChat"><svg><use href="#i-compose"/></svg></button>
+        </span>
       </header>
 
       <main id="log" class="log" aria-live="polite">
@@ -149,6 +152,45 @@
         <p class="ex-date" id="explore-date"></p>
       </header>
       <div class="explore-body" id="explore-body"></div>
+    </section>
+
+    <!-- Premium: the subscription offer, one tap from the top bar -->
+    <section id="premium" class="premium" hidden aria-label="Premium" role="dialog" aria-modal="true">
+      <div class="pm-card">
+        <button class="icon-btn pm-close" id="premium-close" aria-label="سد" data-i18n-aria="close"><svg><use href="#i-close"/></svg></button>
+        <div class="pm-hero">
+          <svg class="welcome-mark" aria-hidden="true"><use href="#s-logo"/></svg>
+          <h2>Stark <em>Premium</em></h2>
+          <p id="pm-lead" data-i18n="pmLead">.</p>
+        </div>
+        <div class="pm-plans">
+          <div class="pm-plan">
+            <b data-i18n="subFree">مجاني</b>
+            <strong id="pm-free-n">40</strong><small data-i18n="pmPerDay">رسالة باليوم</small>
+          </div>
+          <div class="pm-plan pro">
+            <span class="pm-best" data-i18n="pmBest">الأفضل</span>
+            <b>Premium</b>
+            <strong class="pm-unl" data-i18n="pmUnlimited">Unlimited</strong><small data-i18n="pmUnlimitedSub">رسائل بلا حد</small>
+          </div>
+        </div>
+        <ul class="pm-perks">
+          <li data-i18n="pmPerk1">.</li><li data-i18n="pmPerk2">.</li><li data-i18n="pmPerk3">.</li>
+        </ul>
+        <p class="pm-fair" data-i18n="pmFair">.</p>
+        <div class="pm-now" id="pm-now">
+          <small id="pm-used"></small>
+          <div class="bar-track"><div class="bar-fill" id="pm-bar"></div></div>
+        </div>
+        <p class="pm-price" id="pm-price" hidden></p>
+        <div id="pm-buy">
+          <a class="primary wide" id="pm-contact" href="#" target="_blank" rel="noopener" hidden data-i18n="subContact">تواصل للاشتراك</a>
+          <label class="field"><span data-i18n="subCode">كود الاشتراك</span><input id="pm-code" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" placeholder="STARK-XXXX-XXXX-XXXX"></label>
+          <button class="primary wide" id="pm-redeem" type="button" data-i18n="subRedeem">فعّل الكود</button>
+          <p class="hint pm-how" id="pm-how"></p>
+        </div>
+        <p class="pm-active" id="pm-active" hidden></p>
+      </div>
     </section>
 
     <!-- the two tabs at the bottom: the chat and Explore -->
