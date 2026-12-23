@@ -108,7 +108,7 @@ async def phone(p, name, w, h, scale, agent, lang):
     await page.evaluate("openSettings(); goPage('profile')")
     await page.wait_for_selector("#peek-pick button")
     count = await page.locator("#peek-pick button").count()
-    check(count == 15, f"[{name}] fourteen characters and none to choose from ({count})")
+    check(count == 32, f"[{name}] thirty-one characters and none to choose from ({count})")
     await page.locator("#peek-pick").scroll_into_view_if_needed()
     await page.wait_for_timeout(300); await shot("7-settings")
     await page.locator("[data-peek=goth]").tap()

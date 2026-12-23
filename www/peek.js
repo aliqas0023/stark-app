@@ -4,7 +4,9 @@
    eyes, thinks while Stark thinks, watches the answer being written, and is happy when it is done.
    It moves with transforms and by changing its picture only, so the keyboard stays smooth. */
 const Peek = (() => {
-  const KINDS = ["goth", "soft", "oldmoney", "inventor", "boy", "girl", "hijab", "astro", "cat", "bunny", "panda", "dino", "ghost", "robot"];
+  const PEOPLE = ["goth", "soft", "oldmoney", "gothboy", "anime", "princess", "witch", "gamer", "cool", "curly", "girl", "boy", "hijab", "noir", "shemagh", "inventor", "astro"];
+  const PETS = ["blackcat", "bunny", "cat", "fox", "bear", "panda", "koala", "penguin", "frog", "axolotl", "unicorn", "dino", "ghost", "robot"];
+  const KINDS = PEOPLE.concat(PETS);   // the order of the hands and faces in their pictures
   const WATCH = 2600, WAIT = 14000, CHEER = 1900;   // how long it looks at the words, at the person, and stays happy
 
   /** What it should be doing now. `s`: off, busy, writing, typedAgo, focused, hasText, doneAgo, failed. */
@@ -173,7 +175,7 @@ const Peek = (() => {
 
   /** A small face of one of them, for the choice in Settings. */
   const picture = (k) => (KINDS.includes(k) ? `<span class="pk-face" style="background-position:${place(KINDS.indexOf(k), KINDS.length, 1)}"></span>` : "");
-  return { KINDS, LOOKS, setup, choose, answer, hide, update, picture, moodFor, gaze, step, get mood() { return mood; } };
+  return { KINDS, PEOPLE, PETS, LOOKS, setup, choose, answer, hide, update, picture, moodFor, gaze, step, get mood() { return mood; } };
 })();
 if (typeof window !== "undefined") window.Peek = Peek;
 if (typeof module !== "undefined" && module.exports) module.exports = Peek;

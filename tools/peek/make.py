@@ -11,6 +11,6 @@ with sync_playwright() as p:
         pg.set_viewport_size({"width": size * cols, "height": size * -(-len(svgs) // cols)})
         pg.set_content(f"<style>*{{margin:0}}body{{background:transparent;display:grid;grid-template-columns:repeat({cols},{size}px)}}div,svg{{width:{size}px;height:{size}px;display:block;overflow:hidden}}</style>" + "".join(f"<div>{s}</div>" for s in svgs))
         f = f"{TO}/{name}.webp"; Image.open(io.BytesIO(pg.screenshot(omit_background=True))).save(f, quality=q, alpha_quality=92, method=6); tot += os.path.getsize(f); print(name, os.path.getsize(f))
-    for k in A["K"]: grid(A["L"][k], 360, 4, k, 88)
-    grid(A["H"], 96, len(A["K"]), "hands", 92); grid([A["L"][k][5] for k in A["K"]], 220, len(A["K"]), "faces", 88); b.close()
+    for k in A["K"]: grid(A["L"][k], 360, 4, k, 80)
+    grid(A["H"], 96, len(A["K"]), "hands", 92); grid([A["L"][k][5] for k in A["K"]], 220, len(A["K"]), "faces", 84); b.close()
 print("total", tot)

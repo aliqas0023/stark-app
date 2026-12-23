@@ -2042,8 +2042,9 @@ function fillPages() {
 /* The characters that can peek over the typing box: tap one and it is chosen at once. */
 function fillPeek() {
   const box = $("#peek-pick");
-  box.innerHTML = Peek.KINDS.concat("off").map((k) => `<button type="button" role="radio" data-peek="${k}" aria-checked="${k === settings.peek}"` +
-    ` class="${k === settings.peek ? "on" : ""}">${Peek.picture(k) || `<span class="none">${icon("close")}</span>`}<span>${t("peek_" + k)}</span></button>`).join("");
+  const one = (k) => `<button type="button" role="radio" data-peek="${k}" aria-checked="${k === settings.peek}"` +
+    ` class="${k === settings.peek ? "on" : ""}">${Peek.picture(k) || `<span class="none">${icon("close")}</span>`}<span>${t("peek_" + k)}</span></button>`;
+  box.innerHTML = `<h5>${t("peekPeople")}</h5>` + Peek.PEOPLE.map(one).join("") + `<h5>${t("peekPets")}</h5>` + Peek.PETS.concat("off").map(one).join("");
 }
 
 function applySettings() {

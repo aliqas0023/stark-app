@@ -2,8 +2,8 @@
  "native": 5,
  "files": {
   "app.js": {
-   "sha256": "cad9587ad968563ba20981e12df9a6cc5cbeb9376d95b2972e23bbd97dad8bdd",
-   "size": 117242
+   "sha256": "2f976ab030c4eeacc52f1ebd357541ef813d017ea2d70c34a4e27cf4a57d444c",
+   "size": 117354
   },
   "brain.js": {
    "sha256": "a0bf330956d0b16e75db23b4239521c015c12c1d4cbcd94c37d7ea9c8efc17e9",
@@ -54,8 +54,8 @@
    "size": 22508
   },
   "i18n.js": {
-   "sha256": "0cb0b2cfe6b5d5bec8efd833f42df6aae64950fe0dfe5a86b36a49880f913bab",
-   "size": 46253
+   "sha256": "bbeb62b13f7e7d8a5cd8986e5cd875300c262e4de92e0391d0b34696a3154169",
+   "size": 47238
   },
   "index.html": {
    "sha256": "95521866eab3037aedbbb4d86fbc4455c1c3ef7e7285db51dc83521cea27ae14",
@@ -85,73 +85,141 @@
    "sha256": "ff30cf791755233ead3d99dbd06367e2a783f2028932914bddcecdcca0e437de",
    "size": 13728
   },
+  "peek/anime.webp": {
+   "sha256": "1c321c9aa6a79044e12d0c45322bd30c5ae66ed7476455da153c9b27aab4c518",
+   "size": 180572
+  },
   "peek/astro.webp": {
-   "sha256": "2e952262d75456bcc8d33327c206db1e855cc511c6192fd4db11ca17623687cc",
-   "size": 282106
+   "sha256": "a11692630b027ef4c021c2f665e36fda9066e16afadfce72370eb5f672d593c7",
+   "size": 218684
+  },
+  "peek/axolotl.webp": {
+   "sha256": "854d8cc50a4c16e61845420112b24783806e37e1202ee9b5e52dcfd8f917d15c",
+   "size": 140458
+  },
+  "peek/bear.webp": {
+   "sha256": "3b855cd514324dde5d311b56ab04f2999c3f26b746424014b37aed45487f65a3",
+   "size": 115760
+  },
+  "peek/blackcat.webp": {
+   "sha256": "f7d223be99fbca4769a1f52896849144eb557b11bce710e81180f026b44a13dd",
+   "size": 118510
   },
   "peek/boy.webp": {
-   "sha256": "f12aef74e606676e973abb3a94f5543d6571d3c8c440ca1722994409de433d79",
-   "size": 179488
+   "sha256": "f1dd829e3976a65b7f8fa72cf3f2d2b15e91e5cbb3f0679becceb84278528361",
+   "size": 139772
   },
   "peek/bunny.webp": {
-   "sha256": "6d8f006a986359a0e6eda7a502bde157d84844817a0fae5fa5a8253a2175b032",
-   "size": 148040
+   "sha256": "0280a587f918efaa6dd164d1023ed4a9db25cc3d94a16dd2c1e17d65f8c080ac",
+   "size": 122480
   },
   "peek/cat.webp": {
-   "sha256": "e7245f059446b109579fe359b5c21a6d8e44cd36e775f0e141eaf3863c9f5f88",
-   "size": 187938
+   "sha256": "7be1f2150d10cf874c8252bbdb5a302e67b3abcd8b5a5b5432b45ef257008749",
+   "size": 153284
+  },
+  "peek/cool.webp": {
+   "sha256": "5dd971a57622f9ffb8af3751f0a506a259a4fdf036c089017f7c489302979352",
+   "size": 170726
+  },
+  "peek/curly.webp": {
+   "sha256": "4342369da20d7a579c1bbf6b122bb8d276fae035f6fba6723885ede12d934c1b",
+   "size": 195614
   },
   "peek/dino.webp": {
-   "sha256": "106a48fc0ebc22ea42b0ba3512a5a2cd0b64ed5a2614dcf50512c6e4cf1316f0",
-   "size": 160360
+   "sha256": "ef9746e5525fd30c1b6ef19befe929a4fdbb460eaa62d8c74750b5ee810bb5f0",
+   "size": 130196
   },
   "peek/faces.webp": {
-   "sha256": "c3429c1122a649e75e6bb106e84822e1741dd72d174ea1eda7b46618714f1a24",
-   "size": 96148
+   "sha256": "5d7416cce86ee410acd2503be73e3e05feb65622817824181e9ade46462220be",
+   "size": 186708
+  },
+  "peek/fox.webp": {
+   "sha256": "8d41c8d6ae26cfb91fe49e53d411ea1469301d4f4c8db51b3dae12423e7955ff",
+   "size": 156866
+  },
+  "peek/frog.webp": {
+   "sha256": "6e3f1a018b68a539390f6338c360741fa5b2a3a3835990b37d36d8c9adc63f33",
+   "size": 116110
+  },
+  "peek/gamer.webp": {
+   "sha256": "4531d78dc9e23e9b80b6ac9100b393808c0416282511f9b146670ce47556841c",
+   "size": 156104
   },
   "peek/ghost.webp": {
-   "sha256": "32b666c2f2f9f3029467fcf6c3c7d10b26c5000043977e62bad8b0cb907ddcc2",
-   "size": 117448
+   "sha256": "c345b1b8074eccad6282b7350e9e8230a56ac341842cc136995980c5af8c1131",
+   "size": 96216
   },
   "peek/girl.webp": {
-   "sha256": "30f7c420f8812225a9ffece4f992fa15f8c01f3b454d9d93236f88ff8f69446b",
-   "size": 209870
+   "sha256": "fabf9c1612008fa86b03477d3fa3fbd1697d7c708cc1f206b6ea66984110e738",
+   "size": 163144
   },
   "peek/goth.webp": {
-   "sha256": "01ea119ce9adeca07d51c39d5079e165fd35c95acc6f5b6e86eecbe68299b761",
-   "size": 200168
+   "sha256": "0b6d5776aa28a7f22526156431432a2167c3b6def8c242914eaf436cb4091e64",
+   "size": 154196
+  },
+  "peek/gothboy.webp": {
+   "sha256": "2f831dc62a6bccc4408a747b0a161ce29f1c89693fd5f78cd014f4a28c742b61",
+   "size": 122584
   },
   "peek/hands.webp": {
-   "sha256": "361ceb93f9f9d896997cc56c35879a75587418d63427e85cc195feba9bb8fe0e",
-   "size": 17718
+   "sha256": "231cad5b016a7f231fa595d4894bb37e9ea9828250b9fed767de3cd0d279647f",
+   "size": 37034
   },
   "peek/hijab.webp": {
-   "sha256": "81d812677dc95e5cd74a2c2ae1cd44f913213df31b49f6a28cb337041d5492ca",
-   "size": 211160
+   "sha256": "ea0a62a0dd7f670bd83eef0826b83fb1847d97b8b07b4ec8cc2b69b950cf8ba1",
+   "size": 164762
   },
   "peek/inventor.webp": {
-   "sha256": "f45e1ade2a4c031df7eed8c5be19a5a46489b81feb10dc05af4b23ed35e9e5c4",
-   "size": 237244
+   "sha256": "3adc7795997e042a8d51a58d1f4031ea5bb765f69241851f2cd975903d24d3b3",
+   "size": 186664
+  },
+  "peek/koala.webp": {
+   "sha256": "5b27563a6626b4144aa84846f68501b1fb7e3094dfff7bbcd9d8ec9f6ce630ce",
+   "size": 115564
+  },
+  "peek/noir.webp": {
+   "sha256": "6c75dd9d6a36a56eaa5cf8f45ca6d5707ba72bc444bcd3f9e0bc4d09f585de6b",
+   "size": 126496
   },
   "peek/oldmoney.webp": {
-   "sha256": "92df3d73bf29edc54ae0564442a4fcbf09853a0c53526bea695e9e6ee129f4db",
-   "size": 192232
+   "sha256": "953ecf68bcc19a6730ac3cc1327ab3d599d9936f64450e317300ce3fbd1e39aa",
+   "size": 144650
   },
   "peek/panda.webp": {
-   "sha256": "5da432a2dd24423976a9b3ea00d67b6a06dfb423f4e877f2547a35736726f425",
-   "size": 132634
+   "sha256": "4ee917f3be42c2c0452edd5bf0c3823349e0801e19ebea5833c39a6c87398aa4",
+   "size": 107326
+  },
+  "peek/penguin.webp": {
+   "sha256": "4fd2616abba8c1ecdca1a8dda2d0604db87aa7f6774d8794221415290c29960c",
+   "size": 117268
+  },
+  "peek/princess.webp": {
+   "sha256": "42dca724ff7d9f062495b17e27c5f2c9578f69e188459156f65a513f9d71c4d1",
+   "size": 195662
   },
   "peek/robot.webp": {
-   "sha256": "0ba5b015e3d07e54a95124cd892dc1611693b92225ff5740b9983cbaae0ce70c",
-   "size": 162220
+   "sha256": "1803b0d9c30e840c9a31b4601e051a5595c273a83a467b666b5f8367e3105c8a",
+   "size": 129136
+  },
+  "peek/shemagh.webp": {
+   "sha256": "b97016f8f714bfffce804cd56c1f1256a752bcce5df98ddf4b1a77b676aca940",
+   "size": 293336
   },
   "peek/soft.webp": {
-   "sha256": "0ec68b3cdf73002338267ecec4719fba789d75978203b4671c1df4497d7b44e7",
-   "size": 237274
+   "sha256": "38b2a0ab46d23bfe59138578aef7dfed262315c1c4618c9b8334f1426dbf2b71",
+   "size": 187854
+  },
+  "peek/unicorn.webp": {
+   "sha256": "1d6f52a7d9a4a9ad3927237ba5f25fb8c7a022b5f1403912a57eae98474c1dd5",
+   "size": 134192
+  },
+  "peek/witch.webp": {
+   "sha256": "bd72a3825f4424aa958eb845caf6e745a27390c9bfc10aa47f423c5546de17c2",
+   "size": 184310
   },
   "peek.js": {
-   "sha256": "2254b4ee4a2bcdea72755f82c86fca9d90472cece82914862f5d4333584df93e",
-   "size": 9243
+   "sha256": "b8683fa871cb86e30e6887cb22a71e3df35c8e7eb79aef8b562cc8e2493f0d29",
+   "size": 9531
   },
   "pyrun.js": {
    "sha256": "94f8b0d0a01d6df7af13c8ee1cbc5b0ade9ebb9dd5d83289ee736597db983fa0",
@@ -170,8 +238,8 @@
    "size": 4584
   },
   "style.css": {
-   "sha256": "63e9e0a53b987f5de2f5e256b0016f0375d6945af0d10af0d025bd4c2db79936",
-   "size": 66475
+   "sha256": "02d8734a22f92db711f6918ca4f5e795a81a8edd04522b7a8727b8846394b796",
+   "size": 66595
   },
   "sync.js": {
    "sha256": "8474ff4669434466460d7ca8c51a98127ca768aa9e9c60208d7dbf6fa5cddb62",
