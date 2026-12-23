@@ -449,7 +449,8 @@ test("linking Google starts at Google's own page with this server as the way bac
   assert.equal(to.searchParams.get("code_challenge_method"), "S256");
   assert.equal(to.searchParams.get("state"), STATE);
   assert.equal(to.searchParams.get("access_type"), "offline");
-  assert.match(to.searchParams.get("scope"), /gmail\.readonly/);
+  assert.match(to.searchParams.get("scope"), /calendar\.events/);
+  assert.doesNotMatch(to.searchParams.get("scope"), /gmail|drive/, "only what Google lets every app ask for once it is verified");
   assert.ok(!res.headers.get("Location").includes("gsecret"));
 });
 
@@ -513,7 +514,7 @@ test("the phone can learn roughly where it is, for weather and news", async () =
 });
 
 test("Stark has a public home page, privacy policy and terms (Google needs them before anyone can link)", async () => {
-  for (const [path, words] of [["/", ["Stark", "privacy"]], ["/privacy", ["Calendar", "Gmail", "Drive", "idarb333@gmail.com", "الخصوصية"]],
+  for (const [path, words] of [["/", ["Stark", "privacy"]], ["/privacy", ["Calendar", "Tasks", "idarb333@gmail.com", "الخصوصية", "delete"]],
     ["/terms", ["Stark", "الشروط"]]]) {
     const res = await worker.fetch(new Request("https://stark.idarb333.workers.dev" + path), env());
     assert.equal(res.status, 200, path);

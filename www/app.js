@@ -1308,7 +1308,7 @@ function renderGoogle() {
   list.hidden = !on;
   list.innerHTML = "";
   const perms = settings.perms || {};
-  Object.keys(PERM_NAMES).forEach((group) => {
+  Object.keys(PERM_NAMES).filter((group) => Google.can(group)).forEach((group) => {   // only what this account gave
     const always = perms[group] === "always";
     const row = document.createElement("button");
     row.type = "button";

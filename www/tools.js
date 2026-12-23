@@ -65,7 +65,7 @@ const Tools = (() => {
       "with sympy, matrices with numpy or sympy, statistics and tables with pandas. print() what you need to see. Use it " +
       "for every math result you are not completely sure of, and to check solutions before make_pdf. No internet or files.",
       obj({ code: S }, ["code"])],
-    today_brief: ["The user's day: today's events, open tasks and important unread mail (when Google is linked), weather and " +
+    today_brief: ["The user's day: today's events and open tasks (when Google is linked), weather and " +
       "news for where they are.", obj({})],
     calendar_events: ["List the user's Google Calendar events. from_date YYYY-MM-DD (default today), days 1-31 (default 1).",
       obj({ from_date: S, days: { type: "integer" } })],
@@ -197,7 +197,11 @@ const Tools = (() => {
     if (deps.lastDoc) names.push("restyle_pdf");
     if (deps.python) names.push("run_python");
     if (deps.device()) names.push("make_image");
-    if (deps.google && deps.google.linked()) names.push(...GOOGLE_TOOLS);
+    if (deps.google && deps.google.linked()) {
+      // mail and Drive only for an account that gave Google permission for them (new links give the calendar and tasks)
+      const part = { gmail: "gmail", drive: "drive" };
+      names.push(...GOOGLE_TOOLS.filter((n) => { const k = part[n.split("_")[0]]; return !k || deps.google.can(k); }));
+    }
     return names.map((name) => ({ type: "function", function: { name, description: SPECS[name][0], parameters: SPECS[name][1] } }));
   }
 

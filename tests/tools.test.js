@@ -5,7 +5,7 @@ const Tools = require("../www/tools.js");
 
 function fakeGoogle(linked = true) {
   const calls = [];
-  const g = { calls, linked: () => linked };
+  const g = { calls, linked: () => linked, can: (k) => linked && (g.has || ["calendar", "tasks", "gmail", "drive"]).includes(k) };
   for (const n of ["events", "addEvent", "tasks", "addTask", "mailSearch", "mailRead", "driveSearch", "driveRead"]) {
     g[n] = async (...a) => { calls.push([n, ...a]); return n === "events" ? [{ title: "Meeting" }] : { ok: n }; };
   }
@@ -332,4 +332,12 @@ test("a heading for a range of questions ('## 6-10') is not taken for question 6
   const r = await Tools.run("make_pdf", { title: "t", content: "## 6-10\nb", part: 2, last: true });
   assert.equal(r.finished, true);
   assert.equal(docs[0].markdown, "# t\n\n## 1-5\na\n\n## 6-10\nb");
+});
+
+test("mail and Drive tools are offered only to an account that gave Google permission for them", () => {
+  const google = fakeGoogle();
+  google.has = ["calendar", "tasks"];
+  setup({ google });
+  assert.ok(names().includes("calendar_events") && names().includes("tasks_add"));
+  assert.ok(!names().some((n) => /^(gmail|drive)_/.test(n)));
 });

@@ -184,7 +184,7 @@ const Today = (() => {
     const jobs = [];
     if (may("calendar")) jobs.push(g.events(start, new Date(start.getTime() + 86400e3), 8).then((v) => { out.events = v; }, (e) => { out.eventsError = e.kind || "error"; }));
     if (may("tasks")) jobs.push(g.tasks(6).then((v) => { out.tasks = v; }, (e) => { out.tasksError = e.kind || "error"; }));
-    if (may("gmail")) jobs.push(g.mailSearch("is:unread is:important newer_than:2d", 4).then((v) => { out.mail = v; }, (e) => { out.mailError = e.kind || "error"; }));
+    if (may("gmail") && g.can("gmail")) jobs.push(g.mailSearch("is:unread is:important newer_than:2d", 4).then((v) => { out.mail = v; }, (e) => { out.mailError = e.kind || "error"; }));
     out.asked = jobs.length > 0;
     if (forBrain && !out.asked) out.note = "Google data is not shown here until the user allows it; use calendar_events, tasks_list or gmail_search, which ask.";
     await Promise.all(jobs);

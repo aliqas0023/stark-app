@@ -152,7 +152,7 @@ async def main_flow(p):
     await page.locator("#today .cta").click()
     await page.wait_for_selector("#sheet:not([hidden])")
     sheet = await page.locator("#sheet").inner_text()
-    check("التقويم" in sheet and "Drive" in sheet and "مرة واحدة" in sheet, "[today] one question for all of Google")
+    check("التقويم" in sheet and "المهام" in sheet and "Drive" not in sheet and "مرة واحدة" in sheet, "[today] one question for all of Google")
     check("هذه المرة" not in sheet, "[today] no 'this time only' choice")
     await page.screenshot(path=str(HERE / "tests" / "tools-permission.png"))
     await page.locator("#sheet-body button", has_text="اسمح").first.click()

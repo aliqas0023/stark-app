@@ -157,7 +157,7 @@ test("on Android, linking happens in Google's own window inside the app, with no
   assert.deepEqual(r, { done: true, email: "ali@example.com" });
   assert.equal(opened.length, 0);
   assert.equal(g.calls[0].interactive, true);
-  assert.ok(g.calls[0].scopes.includes("https://www.googleapis.com/auth/gmail.readonly"));
+  assert.ok(g.calls[0].scopes.includes("https://www.googleapis.com/auth/calendar.events"));
   assert.equal(calls[0].u, "https://www.googleapis.com/oauth2/v3/userinfo");
   assert.equal(calls[0].o.headers.Authorization, "Bearer ya29.native1");
   assert.equal(store.get("stark.google").mode, "native");
@@ -290,4 +290,48 @@ test("both ways back from Google's page are recognised, and nothing else", () =>
 test("the iPhone app answers to its Google client's link back", () => {
   const plist = require("node:fs").readFileSync(require("node:path").join(__dirname, "../ios/App/App/Info.plist"), "utf8");
   assert.match(plist, /<string>com\.googleusercontent\.apps\.427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n<\/string>/);
+});
+
+const CAL_TASKS = "email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks";
+
+test("a new link asks Google only for the calendar and tasks (no mail or Drive: Google lets everyone link those freely)", async () => {
+  const { opened } = setup();
+  Google.setup({ direct: () => ({ clientId: "c.apps", redirect: "com.c:/oauth2redirect" }) });
+  await Google.link();
+  const scope = new URL(opened[0]).searchParams.get("scope");
+  assert.match(scope, /calendar\.events/);
+  assert.match(scope, /auth\/tasks/);
+  assert.doesNotMatch(scope, /gmail|drive/);
+  Google.setup({ direct: () => null });
+});
+
+test("mail and Drive stay for an account that was linked with them before; a new account has the calendar and tasks", () => {
+  const { store } = setup();
+  linkedStore(store, { scope: CAL_TASKS });
+  assert.equal(Google.can("calendar"), true);
+  assert.equal(Google.can("tasks"), true);
+  assert.equal(Google.can("gmail"), false);
+  assert.equal(Google.can("drive"), false);
+  linkedStore(store, { scope: CAL_TASKS + " https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.readonly" });
+  assert.equal(Google.can("gmail"), true);
+  assert.equal(Google.can("drive"), true);
+  linkedStore(store);   // linked before the app kept what was granted: it was linked with everything
+  assert.equal(Google.can("gmail"), true);
+  store.del("stark.google");
+  assert.equal(Google.can("calendar"), false);
+});
+
+test("Android renews its sign-in with the same permissions the account has", async () => {
+  const { store } = setup();
+  const asked = [];
+  const plugin = { available: async () => ({ available: true }),
+    authorize: async (o) => { asked.push(o.scopes); return { accessToken: "ya29.n" }; } };
+  Google.setup({ native: () => plugin, fetch: async () => new Response(JSON.stringify({ email: "a@b.c" })) });
+  await Google.link();
+  assert.ok(!asked[0].some((x) => /gmail|drive/.test(x)), "a new link: calendar and tasks");
+  assert.equal(Google.can("gmail"), false);
+  store.set("stark.google", { mode: "native", access: "old", exp: 0, email: "a@b.c" });   // linked by an older version
+  await Google.accessToken();
+  assert.ok(asked[1].some((x) => /gmail/.test(x)), "an older link keeps mail");
+  Google.setup({ native: () => null });
 });

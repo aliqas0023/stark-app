@@ -22,14 +22,17 @@ const Google = (() => {
   // Stark's iOS client (an iOS client ID is public by design; it has no secret)
   const IOS_CLIENT = "427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n.apps.googleusercontent.com";
   const IOS_SCHEME = "com.googleusercontent.apps.427610245078-6a9nr9qq815ao36kjojk6d60057ggb5n";
+  // What a new link asks for: the calendar and tasks. Google lets a verified app ask anyone for these for free; mail
+  // and Drive reading would need a paid yearly security review, so new links don't ask for them.
   const SCOPES = [
     "email",
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/tasks",
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/drive.readonly",
   ];
+  const MAIL = "https://www.googleapis.com/auth/gmail.readonly";
+  const FILES = "https://www.googleapis.com/auth/drive.readonly";
+  const OLD_SCOPES = SCOPES.concat([MAIL, FILES]);   // what links made before this version were given
   const NATIVE_LIFE = 50 * 60e3;   // Google's access tokens last an hour; ask again a little before
   const EXPORTS = {
     "application/vnd.google-apps.document": "text/plain",
@@ -92,6 +95,18 @@ const Google = (() => {
 
   const saved = () => deps.store.get(KEY);
   const linked = () => { const s = saved(); return !!(s && (s.refresh || s.mode === "native")); };
+  /** The permissions this account gave Stark (an older link kept no list: it was given everything). */
+  const held = (s) => (s && s.scope ? s.scope.split(/\s+/).filter(Boolean) : OLD_SCOPES);
+  /** May Stark use this part of the person's Google account? (calendar, tasks, gmail, drive) */
+  function can(kind) {
+    if (!linked()) return false;
+    const has = held(saved());
+    if (kind === "gmail") return has.includes(MAIL);
+    if (kind === "drive") return has.includes(FILES);
+    if (kind === "calendar") return has.some((x) => /\/auth\/calendar/.test(x));
+    if (kind === "tasks") return has.some((x) => /\/auth\/tasks/.test(x));
+    return false;
+  }
 
   async function nativeReady() {
     const p = deps.native();
@@ -120,7 +135,7 @@ const Google = (() => {
       }
       let email = "";
       try { email = await whoAmI(r.accessToken); } catch (_) { /* the account still works without its name */ }
-      deps.store.set(KEY, { mode: "native", access: r.accessToken, exp: deps.now() + NATIVE_LIFE, email });
+      deps.store.set(KEY, { mode: "native", access: r.accessToken, exp: deps.now() + NATIVE_LIFE, email, scope: SCOPES.join(" ") });
       return { done: true, email };
     }
     const state = random(24), verifier = random(48);
@@ -198,7 +213,7 @@ const Google = (() => {
       const p = await nativeReady();
       if (!p) throw new GoogleError("relink");
       let r;
-      try { r = await p.authorize({ scopes: SCOPES, interactive: false }); } catch (e) {
+      try { r = await p.authorize({ scopes: held(s), interactive: false }); } catch (e) {
         throw new GoogleError(/needs_consent|denied/i.test(codeOf(e)) ? "relink" : "network", codeOf(e));
       }
       deps.store.set(KEY, { ...s, access: r.accessToken, exp: deps.now() + NATIVE_LIFE });
@@ -392,7 +407,7 @@ const Google = (() => {
 
   const isLinkBack = (u) => typeof u === "string" && (u.startsWith("app.stark.assistant://google") || u.startsWith(IOS_SCHEME + ":"));
 
-  return { setup, link, finish, unlink, isLinkBack, linked, email, accessToken, events, addEvent, tasks, addTask, mailSearch, mailRead,
+  return { setup, link, finish, unlink, isLinkBack, linked, can, email, accessToken, events, addEvent, tasks, addTask, mailSearch, mailRead,
     driveSearch, driveRead, withZone, GoogleError, _challengeFor: challengeFor };
 })();
 if (typeof window !== "undefined") window.Google = Google;

@@ -80,7 +80,7 @@ test("news failing does not hide the weather", async () => {
 
 test("Google parts appear only for what the person allowed", async () => {
   const calls = [];
-  const google = { linked: () => true,
+  const google = { linked: () => true, can: () => true,
     events: async () => { calls.push("events"); return [{ title: "Meeting", start: "2026-12-19T15:00:00+03:00" }]; },
     tasks: async () => { calls.push("tasks"); return []; },
     mailSearch: async (q) => { calls.push("mail:" + q); return [{ subject: "Bank" }]; } };
@@ -180,4 +180,15 @@ test("when the server has no news, the phone reads Bing itself", async () => {
   const got = await Today.visual("العراق");
   assert.equal(got[0].title, "افتتاح مطار جديد في بغداد");
   assert.ok(urls.some((x) => x.includes("bing.com")));
+});
+
+test("an account linked without mail gets no mail in the day's summary", async () => {
+  const calls = [];
+  const google = { linked: () => true, can: (k) => k !== "gmail",
+    events: async () => { calls.push("events"); return []; },
+    tasks: async () => { calls.push("tasks"); return []; },
+    mailSearch: async () => { calls.push("mail"); return []; } };
+  setup({ google, allowed: () => true });
+  await Today.brief({ refresh: true });
+  assert.deepEqual(calls.sort(), ["events", "tasks"]);
 });

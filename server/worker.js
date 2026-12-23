@@ -531,8 +531,6 @@ const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/tasks",
-  "https://www.googleapis.com/auth/gmail.readonly",
-  "https://www.googleapis.com/auth/drive.readonly",
 ];
 const APP_LINK = "app.stark.assistant://google";
 const TOKENISH = /^[A-Za-z0-9._~\-]{16,128}$/;
@@ -750,10 +748,10 @@ ${body}
 const home = () => doc("Stark", `
 <section dir="rtl"><h1>Stark</h1>
 <p>مساعد ذكاء اصطناعي للأندرويد والآيفون يحجي عربي وإنجليزي، ويشتغل حتى بدون إنترنت بعقل على التلفون نفسه.
-يكدر يربط بحساب Google حتى يقرا مواعيدك ومهامك وبريدك وملفاتك لما تطلب.</p>
+يكدر يربط بحساب Google حتى يقرا مواعيدك ومهامك ويضيف عليها لما تطلب.</p>
 <p><a href="https://github.com/aliqas0023/stark-app/releases/latest">تنزيل Stark</a></p></section>
 <section dir="ltr"><p>Stark is an AI assistant for Android and iPhone that speaks Arabic and English and keeps working offline with a
-brain that runs on the phone. It can link a Google account to read your calendar, tasks, mail and Drive files when you ask.
+brain that runs on the phone. It can link a Google account to read your calendar and tasks, and add to them, when you ask.
 See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p></section>`);
 
 const privacy = () => doc("Stark – الخصوصية / Privacy", `
@@ -762,10 +760,12 @@ const privacy = () => doc("Stark – الخصوصية / Privacy", `
 <p>رسائلك تمر عبر سيرفر Stark إلى خدمة الذكاء الاصطناعي (Groq أو Cloudflare) فقط حتى يطلع الجواب. السيرفر ما يحفظ الرسائل.
 يحسب عدد الرسائل باليوم لكل جهاز برقم عشوائي، بدون اسمك أو حسابك.</p>
 <h2>حساب Google</h2>
-<p>إذا ربطت حسابك، Stark يقرا تقويم Google والمهام وبريد Gmail وملفات Drive (قراءة فقط)، ويضيف موعد أو مهمة بس لما تطلب وتوافق.
+<p>إذا ربطت حسابك، Stark يقرا تقويم Google ومهام Google، ويضيف موعد أو مهمة بس لما تطلب وتوافق. الربط الجديد ما يعطي Stark بريدك ولا ملفات Drive؛ إذا ربطت بنسخة قديمة طلبتهن، يقراهن (قراءة فقط) لما تطلب لحد ما تفك الربط.
 مفتاح الربط يبقى على تلفونك، وسيرفر Stark ما يحتفظ بيه. اللي يقراه Stark يروح للعقل بس حتى يجاوبك، وما يستخدم لأي شي ثاني.
 تكدر تفك الربط بأي وقت من الإعدادات ← حساب Google، أو من myaccount.google.com/permissions.</p>
 <h2>الموقع</h2><p>للطقس والأخبار يستخدم مدينتك التقريبية، والموقع الدقيق بس إذا سمحت.</p>
+<h2>حذف بياناتك</h2><p>محادثاتك وإعداداتك محفوظة على تلفونك بس. تكدر تمسح أي محادثة من التطبيق، وإذا حذفت التطبيق تنمسح كلها.
+فك ربط Google يلغي مفتاح الربط عند Google نفسها. السيرفر ما عنده شي يخصك حتى ينمسح، غير عدّاد الرسائل اليومي اللي ينتهي وحده.</p>
 <h2>اللي ما نسويه</h2><p>لا نبيع بياناتك، ولا إعلانات، ولا تتبّع.</p>
 <p>للتواصل: ${CONTACT_EMAIL}</p></section>
 <section dir="ltr"><h1>Privacy policy</h1>
@@ -773,14 +773,18 @@ const privacy = () => doc("Stark – الخصوصية / Privacy", `
 <p>Your messages pass through Stark's server to the AI service (Groq or Cloudflare) only to produce an answer. The server does
 not store them. It counts messages per day for each device using a random device number, not your name or account.</p>
 <h2>Google account</h2>
-<p>If you link Google, Stark reads your Google Calendar, Tasks, Gmail and Drive files (read-only), and adds an event or task only
-when you ask and confirm. The link key stays on your phone; Stark's server does not keep it. What Stark reads is sent to the AI
+<p>If you link Google, Stark reads your Google Calendar and Google Tasks, and adds an event or task only when you ask and
+confirm. A new link gives Stark no access to your mail or Drive files; if you linked with an older version that asked for them,
+Stark can still read them (read-only) when you ask, until you unlink. The link key stays on your phone; Stark's server does not keep it. What Stark reads is sent to the AI
 only to answer you and is used for nothing else. You can unlink at any time in Settings → Google account, or at
 myaccount.google.com/permissions.</p>
 <p>Stark's use and transfer of information received from Google APIs adheres to the
 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
 including the Limited Use requirements.</p>
 <h2>Location</h2><p>Weather and news use your approximate city; precise location only if you allow it.</p>
+<h2>Deleting your data</h2><p>Your chats and settings are kept on your phone only. You can delete any chat in the app, and deleting
+the app deletes them all. Unlinking Google revokes the link key at Google itself. The server keeps nothing about you to delete,
+apart from the daily message count, which expires by itself.</p>
 <h2>What we don't do</h2><p>We do not sell your data, show ads or track you.</p>
 <p>Contact: ${CONTACT_EMAIL}</p></section>`);
 
