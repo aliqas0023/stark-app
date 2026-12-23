@@ -585,3 +585,6 @@ a.primary { text-decoration: none; color: inherit; }
   .explore.pane, .explore.pane.on, .tab-pill, .tab svg { transition: none; }
   .ex-hero, .ex-card, .ex-ghost { animation: none; }
 }
+
+/* the laptop chosen as the brain */
+.dot.laptop { background: #7CF0C4; box-shadow: 0 0 8px rgba(124, 240, 196, .6); }

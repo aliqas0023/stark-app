@@ -77,6 +77,8 @@ function saveSettings(patch) {
   const langChanged = patch.uiLang && patch.uiLang !== settings.uiLang;
   settings = Object.assign({}, settings, patch);
   Store.set("settings", settings);
+  if (patch.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
+  else if (patch.mode && patch.mode !== "laptop") Remote.stop();
   if (langChanged) relabel();
   applySettings();
 }
@@ -131,8 +133,13 @@ function brainNow() {
 
 function showBrain() {
   const now = brainNow();
-  const labels = { auto: t("chipAuto"), online: t("chipOnline"), local: t("chipLocal") };
-  let text = labels[settings.mode];
+  const labels = { auto: t("chipAuto"), online: t("chipOnline"), local: t("chipLocal"), laptop: t("chipLaptop") };
+  let text = labels[settings.mode] || labels.auto;
+  if (settings.mode === "laptop") {
+    els.brainLabel.textContent = text;
+    els.brainDot.className = "dot" + (Remote.isLaptopHere() ? " laptop" : " off");
+    return;
+  }
   if (settings.mode === "auto") text += now === "local" ? t("chipOnPhone") : state.online ? "" : t("chipOffline");
   els.brainLabel.textContent = text;
   els.brainDot.className = "dot" + (now === "local" ? " local" : state.online ? "" : " off");
@@ -406,10 +413,10 @@ function addBot(text, via, pictures, docs) {
         c.card.classList.toggle("writing", !!c.d.writing);
       }
     },
-    badge(textLabel) {
+    badge(textLabel, iconName = "chip") {
       const b = document.createElement("span");
       b.className = "badge";
-      b.innerHTML = icon("chip") + textLabel;
+      b.innerHTML = icon(iconName) + textLabel;
       notes.appendChild(b);
     },
     note(message, error) {
@@ -457,6 +464,7 @@ function addBot(text, via, pictures, docs) {
     },
   };
   if (via === "local") view.badge(t("badgeLocal"));
+  if (via === "laptop") view.badge(t("badgeLaptop"), "laptop");
   if (text || (pictures && pictures.length) || (docs && docs.length)) view.finish(false);
   return view;
 }
@@ -652,7 +660,8 @@ function brainSheet() {
     { choice: true, on: settings.mode === "auto", icon: "auto", label: t("modeAuto"), detail: t("sheetAutoHint"), run: () => pick("auto") },
     { choice: true, on: settings.mode === "online", icon: "cloud", label: t("modeOnline"), detail: t("modeOnlineHint"), run: () => pick("online") },
     { choice: true, on: settings.mode === "local", icon: "chip", label: t("modeLocal"), detail: localNote, run: () => pick("local") },
-  ]);
+  ].concat(settings.remote ? [{ choice: true, on: settings.mode === "laptop", icon: "laptop", label: t("modeLaptop"),
+    detail: Remote.isLaptopHere() ? t("laptopHere") : t("modeLaptopHint"), run: () => pick("laptop") }] : []));
 }
 
 function attachSheet() {
@@ -709,6 +718,7 @@ async function* brainStream(messages, hasImages, signal, view) {
 }
 
 async function runAnswer(view) {
+  if (settings.mode === "laptop") return runOnLaptop(view);
   const chat = state.chat;
   const history = chat.messages.slice();
   const last = history[history.length - 1];
@@ -789,13 +799,97 @@ async function runAnswer(view) {
   return full;
 }
 
+/* ---------- the laptop answers: the message goes to Stark on the laptop and its answer comes back as it is written ---------- */
+const LAPTOP_QUIET = 4 * 60e3;   // nothing at all from the laptop for this long: say so and stop waiting
+async function runOnLaptop(view) {
+  const chat = state.chat;
+  const last = chat.messages[chat.messages.length - 1] || {};
+  view.thinking();
+  view.status(t("laptopConnecting"));
+  if (last.files && last.files.length) view.note(t("laptopNoFiles"));
+  let here = false;
+  try { here = await Remote.ready(settings.remote, 7000); } catch (_) { here = false; }
+  showBrain();
+  if (!here) {
+    view.status(null);
+    view.note(t("laptopAway"), true);
+    view.set("");
+    view.finish(true);
+    return "";
+  }
+  view.badge(t("badgeLaptop"), "laptop");
+  view.status(t("laptopWorking"));
+  state.abort = new AbortController();
+  let full = "", rid = null, quiet = 0, ended = false;
+  const docs = new Map();
+  const result = await new Promise((resolve) => {
+    const end = (note, error) => {
+      if (ended) return;
+      ended = true;
+      off();
+      clearTimeout(quiet);
+      if (note) view.note(note, error);
+      resolve(full);
+    };
+    const awake = () => { clearTimeout(quiet); quiet = setTimeout(() => end(t("laptopSilent"), true), LAPTOP_QUIET); };
+    const off = Remote.on(async (ev) => {
+      if (ev.type === "status") { showBrain(); if (!ev.laptop && rid) end(t("laptopAway"), true); return; }
+      if (!rid || ev.rid !== rid) return;
+      awake();
+      if (ev.type === "chat") { chat.laptopChat = ev.chat_id; saveChats(); }
+      else if (ev.type === "text") { full += ev.text || ""; view.status(null); view.set(full); }
+      else if (ev.type === "reset") { full = ev.text || ""; view.set(full); }
+      else if (ev.type === "tool") view.status(Remote.label(ev.name, I18n.lang));
+      else if (ev.type === "step") view.status(ev.text || t("laptopWorking"));
+      else if (ev.type === "notice") view.note(ev.message || "");
+      else if (ev.type === "confirm") {
+        view.status(null);
+        const yes = await askConfirm({ title: t("laptopAsks"), lines: ev.text || "", action: t("allow") });
+        Remote.send({ type: "confirm-answer", cid: ev.cid, allow: yes }).catch(() => {});
+        view.status(t("laptopWorking"));
+      } else if (ev.type === "doc") {
+        // a PDF the laptop wrote: made here too, so it can be opened and shared from the phone
+        let d = docs.get(ev.id);
+        if (!d) { d = { title: ev.title || "Stark", markdown: "", writing: true }; docs.set(ev.id, d); view.doc(d); }
+        Object.assign(d, { title: ev.title || d.title, markdown: ev.markdown || d.markdown, accent: ev.accent, paper: ev.paper,
+          text: ev.text, writing: ev.final === false });
+        view.docsChanged();
+      } else if (ev.type === "error") end(ev.message || t("laptopAway"), true);
+      else if (ev.type === "done") { if (ev.text && !full) full = ev.text; end(); }
+    });
+    state.abort.signal.addEventListener("abort", () => {
+      if (rid) Remote.send({ type: "stop", rid }).catch(() => {});
+      end();
+    });
+    awake();
+    Remote.send({ type: "chat", chat_id: chat.laptopChat || null, text: last.content || "", images: (last.images || []).slice(0, 2) })
+      .then((id) => { rid = id; })
+      .catch(() => end(t("laptopAway"), true));
+  });
+  state.abort = null;
+  view.status(null);
+  const made = [...docs.values()];
+  if (result.trim() || made.length) {
+    const msg = { role: "assistant", content: result, via: "laptop" };
+    if (made.length) { made.forEach((d) => { d.writing = false; }); msg.docs = made; }
+    chat.messages.push(msg);
+    chat.updated = Date.now();
+    saveChats();
+  }
+  view.docsChanged();
+  view.set(result);
+  view.finish(true);
+  return result;
+}
+
 async function send(textArg) {
   if (state.busy) return "";
   const text = (textArg === undefined ? els.input.value : textArg).trim();
   const images = state.images.slice();
   const files = state.files.slice();
   if (!text && !images.length && !files.length) return "";
-  if (!hasKey() && !Local.ready()) { toast(Brain.NOTICES.nokey); return ""; }
+  if (settings.mode === "laptop" && !settings.remote) { toast(t("laptopNotLinked")); return ""; }
+  if (settings.mode !== "laptop" && !hasKey() && !Local.ready()) { toast(Brain.NOTICES.nokey); return ""; }
   if (!state.chat) {
     state.chat = { id: newId(), title: (text || (files[0] && files[0].name) || t("image")).slice(0, 48), created: Date.now(),
       updated: Date.now(), messages: [] };
@@ -1839,7 +1933,8 @@ function fillPages() {
   $("#me-name").textContent = settings.userName || t("you");
   $("#me-avatar").textContent = initial(settings.userName);
   $("#me-sub").textContent = settings.name || "Stark";
-  const modes = { auto: t("modeAuto"), online: t("modeOnline"), local: t("modeLocal") };
+  const modes = { auto: t("modeAuto"), online: t("modeOnline"), local: t("modeLocal"), laptop: t("modeLaptop") };
+  $("#mode-laptop").hidden = !settings.remote;
   $("#row-brain").textContent = modes[settings.mode];
   $("#row-keys").textContent = ownKey() ? t("keysOwn") : hasKey() ? t("keysServer") : t("keysNone");
   $("#row-local").textContent = Local.ready() ? Local.model(Local.installedId()).title : t("notDownloaded");
@@ -2369,6 +2464,10 @@ function boot() {
   step(updateSend);
   step(nativeLook);
   step(warmLocal);
+  step(() => {   // with the laptop chosen, its line opens at once so the first message goes straight through
+    if (settings.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
+    Remote.on((ev) => { if (ev.type === "status") showBrain(); });
+  });
   step(() => { if (wide.matches) renderSide(); });
   wide.addEventListener("change", (e) => { if (e.matches) { closeSide(); renderSide(); } });
   clearTimeout(window.__starkBoot);
@@ -2394,6 +2493,7 @@ function boot() {
       checkUpdate(false).catch(() => {});
     });
     listen(app, "resume", () => {
+      if (settings.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
       // back after a long time away counts as opening the app again
       if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
       if (leftAt && Date.now() - leftAt > 60e3) launchedAt = Date.now();

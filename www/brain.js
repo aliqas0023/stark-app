@@ -617,6 +617,8 @@
       if (typeof data.name === "string" && data.name.trim()) out.name = data.name.trim().slice(0, 40);
       if (typeof data.voice_ar === "string") out.voiceAr = data.voice_ar;
       if (typeof data.voice_en === "string") out.voiceEn = data.voice_en;
+      // the pair's secret: lets this phone send the laptop work (sealed, through the relay)
+      if (typeof data.remote === "string" && /^[A-Za-z0-9_-]{43}$/.test(data.remote)) out.remote = data.remote;
       return Object.keys(out).length ? out : null;
     } catch (_) {
       return null;

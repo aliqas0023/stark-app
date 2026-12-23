@@ -40,9 +40,18 @@ class_name = "Meter"
 name = "CODES"
 class_name = "Codes"
 
+# the owner's phone and laptop meet here; their messages are sealed, the relay only passes them on
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Meter", "Codes"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Relay"]
 
 # pictures are drawn with Workers AI on this account (free share: about 10,000 neurons a day)
 [ai]
