@@ -7,3 +7,6 @@
 /oauth/*
   Cache-Control: no-store
   Referrer-Policy: no-referrer
+
+/sw.js
+  Cache-Control: no-cache

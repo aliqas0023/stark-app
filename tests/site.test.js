@@ -39,3 +39,27 @@ test("Google's way back through the website goes straight on to Stark's server, 
   new Function("location", js)(location);
   assert.deepEqual(went, ["https://stark.idarb333.workers.dev/oauth/google?state=abc&code=4%2F0A"]);
 });
+
+test("phones that kept the old web app's offline copy drop it and get the website", async () => {
+  const js = site("sw.js");
+  const handlers = {}, deleted = [], went = [];
+  let unregistered = false, skipped = false;
+  const self = {
+    addEventListener: (name, fn) => { handlers[name] = fn; },
+    skipWaiting: () => { skipped = true; },
+    registration: { unregister: async () => { unregistered = true; } },
+    clients: { matchAll: async () => [{ url: "https://stark-ali.pages.dev/", navigate: (u) => went.push(u) }] },
+  };
+  const caches = { keys: async () => ["v12", "v13"], delete: async (k) => deleted.push(k) };
+  new Function("self", "caches", js)(self, caches);
+  assert.equal(handlers.fetch, undefined, "it serves nothing from the phone: everything comes from the website");
+  handlers.install();
+  assert.equal(skipped, true);
+  let work;
+  handlers.activate({ waitUntil: (p) => { work = p; } });
+  await work;
+  assert.deepEqual(deleted, ["v12", "v13"]);
+  assert.equal(unregistered, true);
+  assert.deepEqual(went, ["https://stark-ali.pages.dev/"]);
+  assert.match(site("_headers"), /\/sw\.js\n  Cache-Control: no-cache/);
+});
