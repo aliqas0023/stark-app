@@ -324,3 +324,12 @@ test("Stark may change a photo the person sent (background, place, style) keepin
   assert.match(d, /public figures/i);
   assert.doesNotMatch(d, /Never draw sexual content, real people/);
 });
+
+test("a heading for a range of questions ('## 6-10') is not taken for question 6", async () => {
+  const { docs } = setup();
+  Tools.newAnswer();
+  await Tools.run("make_pdf", { title: "t", content: "# t\n\n## 1-5\na", part: 1 });
+  const r = await Tools.run("make_pdf", { title: "t", content: "## 6-10\nb", part: 2, last: true });
+  assert.equal(r.finished, true);
+  assert.equal(docs[0].markdown, "# t\n\n## 1-5\na\n\n## 6-10\nb");
+});

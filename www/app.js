@@ -1839,24 +1839,28 @@ async function settleWebState() {
   }
   if (st.active && !Update.sameBundle(info.path, st.active.path)) st.active = null;
   saveWebState(st);
-  cleanOldBundles(st).catch(() => {});
+  await cleanOldBundles(st, info.path).catch(() => {});
 }
 
 /** Nothing is going on, so the app can switch to the new copy without disturbing anyone. */
 const idle = () => !state.busy && !state.voiceMode && !els.input.value.trim() && document.visibilityState === "visible";
 
-async function cleanOldBundles(st) {
+/** Removes old downloaded copies, but keeps the newest unused one as the spare the next update is built from
+    (only the files that changed are then written, so an update takes a moment instead of seconds). */
+async function cleanOldBundles(st, runningPath) {
   const fsp = plugin("Filesystem");
   if (!fsp) return;
   let entries = [];
   try { entries = (await fsp.readdir({ path: Update.SNAPSHOTS, directory: "LIBRARY" })).files || []; } catch (_) { return; }
-  const keep = [st.active, st.pending].filter(Boolean).map((b) => b.path.split("/").pop());
-  for (const e of entries) {
-    const name = typeof e === "string" ? e : e.name;
-    if (name && name.startsWith("web-") && !keep.includes(name)) {
-      await fsp.rmdir({ path: `${Update.SNAPSHOTS}/${name}`, directory: "LIBRARY", recursive: true }).catch(() => {});
-    }
+  const inUse = [st.active && st.active.path, st.pending && st.pending.path, runningPath].filter(Boolean).map(Update.bundleName);
+  const others = entries.map((e) => (typeof e === "string" ? e : e.name))
+    .filter((n) => n && n.startsWith("web-") && !inUse.includes(n))
+    .sort((a, b) => (Update.newer(a.slice(4), b.slice(4)) ? -1 : Update.newer(b.slice(4), a.slice(4)) ? 1 : 0));
+  const spare = others[0] || null;
+  for (const name of others.slice(1)) {
+    await fsp.rmdir({ path: `${Update.SNAPSHOTS}/${name}`, directory: "LIBRARY", recursive: true }).catch(() => {});
   }
+  saveWebState(Object.assign(webState(), { spare }));
 }
 
 function runningVersion() {
@@ -1864,10 +1868,14 @@ function runningVersion() {
   return st.active && Update.newer(st.active.version, appVersion) ? st.active.version : appVersion;
 }
 
+/** Bytes as base64 for the file plugin, done by the browser itself (much faster than in script for big files). */
 function toBase64(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => { const u = String(r.result); resolve(u.slice(u.indexOf(",") + 1)); };
+    r.onerror = () => reject(r.error || new Error("could not read the file"));
+    r.readAsDataURL(new Blob([bytes]));
+  });
 }
 
 function libraryFs() {
@@ -1875,13 +1883,16 @@ function libraryFs() {
   return {
     remove: (dir) => fsp.rmdir({ path: dir, directory: "LIBRARY", recursive: true }).catch(() => {}),
     read: async (p) => (await fsp.readFile({ path: p, directory: "LIBRARY", encoding: "utf8" })).data,
-    write: (p, bytes) => fsp.writeFile({ path: p, data: toBase64(bytes), directory: "LIBRARY", recursive: true }),
+    write: async (p, bytes) => fsp.writeFile({ path: p, data: await toBase64(bytes), directory: "LIBRARY", recursive: true }),
     uri: async (p) => (await fsp.getUri({ path: p, directory: "LIBRARY" })).uri,
+    rename: (from, to) => fsp.rename({ from, to, directory: "LIBRARY", toDirectory: "LIBRARY" }),
+    removeFile: (p) => fsp.deleteFile({ path: p, directory: "LIBRARY" }),
   };
 }
 
-/** Downloads only what changed and gets it ready for the next start. Returns true when it did. */
-async function webUpdate(found) {
+/** Downloads only what changed and gets it ready for the next start. Returns true when it did.
+    how.onStart runs once it is sure to be a web update and the work begins; how.onProgress(done, total) after each file. */
+async function webUpdate(found, how = {}) {
   const sw = plugin("StarkWeb");
   if (!sw || !plugin("Filesystem") || webUpdating) return false;
   const st = webState();
@@ -1892,9 +1903,17 @@ async function webUpdate(found) {
   try { next = await Update.fetchManifest(found.version); } catch (_) { return false; }
   if (!Update.webAllowed(next, nativeApi)) return false;
   try { current = await (await fetch("release.json", { cache: "no-store" })).json(); } catch (_) {}
+  // the spare copy (an older download nobody uses now) becomes the new one, so only changed files are written
+  let running = "";
+  try { running = Update.bundleName((await sw.info()).path); } catch (_) {}
+  const inUse = [st.active && st.active.path, st.pending && st.pending.path].filter(Boolean).map(Update.bundleName).concat(running);
+  const spare = st.spare && !inUse.includes(st.spare) ? `${Update.SNAPSHOTS}/${st.spare}` : null;
   webUpdating = true;
   try {
-    const path = await Update.prepareWeb({ version: found.version, current, next, fs: libraryFs(), origin: location.origin });
+    if (how.onStart) how.onStart();
+    const path = await Update.prepareWeb({ version: found.version, current, next, fs: libraryFs(), origin: location.origin,
+      spare, onProgress: how.onProgress });
+    if (spare) saveWebState(Object.assign(webState(), { spare: null }));
     await sw.useBundle({ path, now: false });
     saveWebState(Object.assign(webState(), { pending: { version: found.version, path } }));
     return true;
@@ -1946,6 +1965,32 @@ function showUpdateNote(found) {
   $("#check-update").textContent = ready ? t("updateNow") : found ? t("downloadNew") : t("checkUpdate");
 }
 
+/* Right after Stark opens, a new version is put in place behind a short "updating" screen with a progress bar,
+   so the owner goes straight into the new one instead of working in the old one for a few seconds. */
+let launchedAt = Date.now();
+const LAUNCH_WINDOW = 15e3;
+const launching = () => Date.now() - launchedAt < LAUNCH_WINDOW;
+function updateCover(version) {
+  let el = $("#update-cover");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "update-cover";
+    el.setAttribute("role", "status");
+    el.innerHTML = '<div class="uc-box"><svg class="welcome-mark" aria-hidden="true"><use href="#s-logo"/></svg>' +
+      '<p class="uc-title"></p><div class="uc-bar"><i></i></div><p class="uc-sub"></p></div>';
+    document.body.appendChild(el);
+  }
+  el.querySelector(".uc-title").textContent = t("updatingTo", { v: version });
+  el.querySelector(".uc-sub").textContent = t("updatingWait");
+  el.querySelector(".uc-bar i").style.width = "4%";
+  el.hidden = false;
+  const giveUp = setTimeout(() => { el.hidden = true; }, 30e3);   // a slow line never keeps the owner out
+  return {
+    progress(done, total) { el.querySelector(".uc-bar i").style.width = Math.max(4, Math.round(100 * done / Math.max(1, total))) + "%"; },
+    hide() { clearTimeout(giveUp); el.hidden = true; },
+  };
+}
+
 async function checkUpdate(byHand) {
   if (platformName() === "web") { if (byHand) toast(t("updatesPhoneOnly")); return; }
   await readVersion();
@@ -1954,12 +1999,18 @@ async function checkUpdate(byHand) {
   const found = await Update.check({ current: runningVersion(), platform: platformName(), force: byHand });
   showUpdateNote(found);
   if (!found) { if (byHand) toast(t("upToDate", { v: runningVersion() })); return; }
-  if (await webUpdate(found)) {
+  let cover = null;
+  const how = !byHand && launching() && idle() && !(st.pending && st.pending.version === found.version)
+    ? { onStart: () => { cover = updateCover(found.version); }, onProgress: (d, n) => { if (cover) cover.progress(d, n); } }
+    : {};
+  if (await webUpdate(found, how)) {
     showUpdateNote(found);
     // switch straight away when nothing is going on; otherwise it happens the next time Stark comes back on screen
     if (byHand || idle()) await restartIntoUpdate();
+    if (cover) cover.hide();
     return;
   }
+  if (cover) cover.hide();
   if (!byHand && !Update.shouldPrompt(found.version)) return;
   openSheet(t("newVersionTitle", { v: found.version }), [
     { icon: "download", label: platformName() === "ios" ? t("installAltStore") : t("installApk"), run: () => fullUpdate(found) },
@@ -2181,8 +2232,13 @@ async function nativeLook() {
 }
 
 function boot() {
-  // updates come first: a fault in any step below must never keep a fix from reaching the phone
-  setTimeout(() => { checkUpdate(false).catch(() => {}); }, 2500);
+  // updates come first: a fault in any step below must never keep a fix from reaching the phone. The check starts as
+  // soon as the app knows which copy is running (below); this timer only makes sure it happens even if that fails.
+  let checked = false;
+  const firstCheck = () => { if (checked) return; checked = true; checkUpdate(false).catch(() => {}); };
+  setTimeout(firstCheck, 2500);
+  // while Stark stays open, a new version is noticed within a quarter of an hour
+  setInterval(() => { if (document.visibilityState === "visible") checkUpdate(false).catch(() => {}); }, 15 * 60e3);
   const step = (fn) => { try { fn(); } catch (e) { console.error(e); } };   // one broken part never stops the rest
   step(() => Voice.setup({ settings: () => settings, onNote: toast }));
   step(setupHelpers);
@@ -2203,7 +2259,8 @@ function boot() {
   const cdnFor = () => [`https://cdn.jsdelivr.net/gh/aliqas0023/stark-app@v${runningVersion()}/www/`,
     "https://cdn.jsdelivr.net/gh/aliqas0023/stark-app@main/www/"];
   Loader.setCdn(cdnFor());
-  readVersion().then(settleWebState).then(() => {
+  readVersion().then(settleWebState).catch(() => {}).then(() => {
+    firstCheck();
     Loader.setCdn(cdnFor());
     $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   }).catch(() => {});
@@ -2214,10 +2271,15 @@ function boot() {
     const isGoogle = (u) => Google.isLinkBack(u);
     listen(app, "appUrlOpen", (e) => { if (e && isGoogle(e.url)) googleCameBack(e.url); });
     if (app.getLaunchUrl) app.getLaunchUrl().then((r) => { if (r && isGoogle(r.url)) googleCameBack(r.url); }).catch(() => {});
-    listen(app, "pause", () => { leftAt = Date.now(); });
+    listen(app, "pause", () => {
+      leftAt = Date.now();
+      // look for a new version on the way out, so it is ready the next time Stark is opened
+      checkUpdate(false).catch(() => {});
+    });
     listen(app, "resume", () => {
       // back after a long time away counts as opening the app again
       if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
+      if (leftAt && Date.now() - leftAt > 60e3) launchedAt = Date.now();
       leftAt = 0;
       // an update that is already downloaded is switched to now, before anything else starts
       if (webState().pending && idle()) { restartIntoUpdate().catch(() => {}); return; }

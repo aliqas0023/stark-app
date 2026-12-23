@@ -23,7 +23,8 @@ def manifest_with(changes):
     return m
 
 STAND_INS = """
-window.__calls = { useBundle: [], writes: {}, rmdir: [], opened: [] };
+window.__calls = { useBundle: [], writes: {}, rmdir: [], opened: [], renames: [], deleted: [], github: [] };
+window.__t0 = Date.now();
 window.open = (u) => { __calls.opened.push(u); return null; };
 const b64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 window.Capacitor = {
@@ -60,13 +61,18 @@ async def main():
         async with async_playwright() as p:
             b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
             ctx = await b.new_context(viewport={"width": 412, "height": 900})
-            await ctx.route("https://api.github.com/**", lambda r: r.fulfill(
-                status=200, content_type="application/json", body=json.dumps([release]), headers={"Access-Control-Allow-Origin": "*"}))
+            asked = []
+            async def github(r):
+                asked.append(time.time())
+                await r.fulfill(status=200, content_type="application/json", body=json.dumps([release]), headers={"Access-Control-Allow-Origin": "*"})
+            await ctx.route("https://api.github.com/**", github)
             async def raw_route(route):
                 name = route.request.url[len(raw):]
                 downloaded.append(name)
                 bodies = {"release.json": json.dumps(nxt), "app.js": new_app, "brand-new.txt": "hello"}
                 if name in bodies:
+                    if name != "release.json":
+                        await asyncio.sleep(0.4)   # a real line takes a moment: long enough to see the update screen
                     await route.fulfill(status=200, body=bodies[name], headers={"Access-Control-Allow-Origin": "*"})
                 else:
                     await route.fulfill(status=404, body="", headers={"Access-Control-Allow-Origin": "*"})
@@ -75,7 +81,12 @@ async def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             await page.add_init_script(STAND_INS)
+            opened = time.time()
             await page.goto(f"http://127.0.0.1:{PORT}/")
+            await page.wait_for_function("document.getElementById('update-cover') && !document.getElementById('update-cover').hidden", timeout=10000)
+            check(asked and asked[0] - opened < 1.8, f"GitHub is asked right after opening ({(asked[0] - opened) if asked else None:.2f}s)")
+            cover = await page.text_content("#update-cover")
+            check("1.0.9" in cover, f"an update screen shows while the new version is put in place [{cover.strip()}]")
             await page.wait_for_function("window.__calls.useBundle.length > 0", timeout=30000)
             calls = await page.evaluate("window.__calls")
             dir_ = "NoCloud/ionic_built_snapshots/web-1.0.9"
@@ -126,6 +137,31 @@ async def main():
             await page2.wait_for_function("window.__calls.builtIn === true", timeout=20000)
             st2 = json.loads(await page2.evaluate("localStorage.getItem('stark.web')"))
             check(st2.get("bad") == "1.0.9" and not st2.get("pending"), "a broken update is undone and never taken again")
+            # an older downloaded copy is the spare: the next update is built on it and writes only what changed
+            spare_dir = "NoCloud/ionic_built_snapshots/web-1.0.8"
+            spare_rec = manifest_with({"app.js": "the 1.0.8 interface"})   # every other file is the same as now
+            ctx4 = await b.new_context(viewport={"width": 412, "height": 900})
+            await ctx4.route("https://api.github.com/**", github)
+            await ctx4.route(raw + "**", raw_route)
+            page4 = await ctx4.new_page()
+            errors4 = []
+            page4.on("pageerror", lambda e: errors4.append(str(e)))
+            await page4.add_init_script(STAND_INS +
+                "const fsx = window.Capacitor.Plugins.Filesystem;"
+                "fsx.readdir = async () => ({ files: [{ name: 'web-1.0.8' }, { name: 'web-1.0.6' }] });"
+                "fsx.readFile = async (o) => { if (o.path === '" + spare_dir + "/release.json') return { data: " + json.dumps(json.dumps(spare_rec)) + " }; throw new Error('missing'); };"
+                "fsx.rename = async (o) => { __calls.renames.push([o.from, o.to]); };"
+                "fsx.deleteFile = async (o) => { __calls.deleted.push(o.path); };")
+            downloaded.clear()
+            await page4.goto(f"http://127.0.0.1:{PORT}/")
+            await page4.wait_for_function("window.__calls.useBundle.length > 0", timeout=30000)
+            c4 = await page4.evaluate("window.__calls")
+            check(c4["renames"] == [[spare_dir, dir_]], f"the spare copy becomes the new version {c4['renames']}")
+            written = sorted(k[len(dir_) + 1:] for k in c4["writes"] if k.startswith(dir_ + "/"))
+            check(written == ["app.js", "brand-new.txt", "release.json"], f"only the changed files are written {written}")
+            check("NoCloud/ionic_built_snapshots/web-1.0.6" in c4["rmdir"], "copies older than the spare are deleted")
+            check(spare_dir not in c4["rmdir"], "the spare itself is not deleted before it is used")
+            check(not errors4, f"no page errors {errors4}")
             await b.close()
     finally:
         srv.terminate()

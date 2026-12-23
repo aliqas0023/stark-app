@@ -25,6 +25,9 @@ async def main():
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=3,
                                   user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15",
                                   locale="ar-IQ")
+        # no real GitHub: the update check finds nothing, so no update sheet covers the buttons being tested
+        await ctx.route("https://api.github.com/**", lambda r: r.fulfill(status=200, content_type="application/json", body="[]",
+                                                                       headers={"Access-Control-Allow-Origin": "*"}))
         page = await ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))

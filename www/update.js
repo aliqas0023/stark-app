@@ -8,7 +8,8 @@ const Update = (() => {
   const REPO = "aliqas0023/stark-app";
   const SNAPSHOTS = "NoCloud/ionic_built_snapshots";   // where Capacitor looks for web bundles on iPhone
   const KEY = "stark.update";
-  const EVERY = 6 * 3600e3;   // ask GitHub at most every six hours
+  const EVERY = 15 * 60e3;   // ask GitHub at most every quarter of an hour (well under its limit for one phone)
+  const AT_ONCE = 4;          // files fetched and written at the same time
 
   const read = (store) => { try { return JSON.parse(store.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const write = (store, v) => { try { store.setItem(KEY, JSON.stringify(v)); } catch (_) {} };
@@ -122,32 +123,73 @@ const Update = (() => {
     return !!(next && next.files && nativeApi >= 1 && (next.native || 1) <= nativeApi);
   }
 
+  /** Runs `work` on every item, a few at a time; the first failure stops it. */
+  async function each(items, work) {
+    let next = 0, failed = null;
+    const lane = async () => {
+      while (!failed && next < items.length) {
+        const item = items[next++];
+        try { await work(item); } catch (e) { failed = failed || e; }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, lane));
+    if (failed) throw failed;
+  }
+
   /**
    * Builds the new version in its own folder and returns the folder's path on the phone.
-   * fs: { remove(dir), write(path, bytes), uri(path) } relative to the app's Library folder.
+   * fs: { remove(dir), write(path, bytes), uri(path), read?(path), rename?(from, to), removeFile?(path) }, relative
+   * to the app's Library folder.
+   * spare: an older downloaded copy that is no longer used. It becomes the new folder, so only the files that differ
+   * from it are written (the big ones rarely change). Its record (release.json) is taken away first and written
+   * back last, so a copy whose making was cut off is never trusted again.
    * Any problem removes the folder and throws, so a half-made update is never used.
    */
-  async function prepareWeb({ version, current, next, fs, fetchFn, origin }) {
+  async function prepareWeb({ version, current, next, fs, fetchFn, origin, spare, onProgress }) {
     fetchFn = fetchFn || ((...a) => fetch(...a));
     const dir = `${SNAPSHOTS}/web-${version}`;
-    const { fetch: fetchList, copy } = plan(current, next);
     if (fs.read) {   // already made earlier (for example, before the app was closed): use it as it is
       try {
         if (await fs.read(`${dir}/release.json`) === JSON.stringify(next)) return await fs.uri(dir);
       } catch (_) {}
     }
     await fs.remove(dir);
+    let kept = {};
+    if (spare && spare !== dir && fs.read && fs.rename && fs.removeFile) {
+      try {
+        const record = JSON.parse(await fs.read(`${spare}/release.json`));
+        await fs.rename(spare, dir);
+        await fs.removeFile(`${dir}/release.json`);
+        kept = (record && record.files) || {};
+      } catch (_) {
+        await fs.remove(dir).catch(() => {});
+        await fs.remove(spare).catch(() => {});
+        kept = {};
+      }
+    }
+    const have = (current && current.files) || {};
+    const todo = Object.keys(next.files).filter((p) => !(kept[p] && kept[p].sha256 === next.files[p].sha256));
+    const total = Object.keys(next.files).length;
+    let done = total - todo.length;
+    const tell = () => { if (onProgress) { try { onProgress(done, total); } catch (_) {} } };
+    tell();
     try {
       const place = async (p, bytes) => {
         if (await sha256(bytes) !== next.files[p].sha256) throw new Error("fingerprint mismatch: " + p);
         await fs.write(`${dir}/${p}`, bytes);
       };
-      for (const p of fetchList) await place(p, await getBytes(fetchFn, raw(version) + p));
-      for (const p of copy) {
+      await each(todo, async (p) => {
         let bytes = null;
-        try { bytes = await getBytes(fetchFn, `${origin}/${p}`); } catch (_) {}
-        if (!bytes || await sha256(bytes) !== next.files[p].sha256) bytes = await getBytes(fetchFn, raw(version) + p);
-        await place(p, bytes);
+        if (have[p] && have[p].sha256 === next.files[p].sha256) {   // the running app has it: copy it from there
+          try { bytes = await getBytes(fetchFn, `${origin}/${p}`); } catch (_) {}
+          if (bytes && await sha256(bytes) !== next.files[p].sha256) bytes = null;
+        }
+        await place(p, bytes || await getBytes(fetchFn, raw(version) + p));
+        done++;
+        tell();
+      });
+      if (fs.removeFile) {   // files the new version no longer has
+        for (const p of Object.keys(kept)) if (!next.files[p]) await fs.removeFile(`${dir}/${p}`).catch(() => {});
       }
       await fs.write(`${dir}/release.json`, new TextEncoder().encode(JSON.stringify(next)));
       return await fs.uri(dir);

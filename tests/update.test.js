@@ -236,3 +236,101 @@ test("this release needs the new app: phones with the old one get the full downl
   assert.equal(Update.webAllowed(release, 4), false);
   assert.equal(Update.webAllowed(release, 5), true);
 });
+
+// ---------- faster updates: a new version lands right when Stark is opened ----------
+
+test("GitHub is asked again after a quarter of an hour, so a new version is noticed the next time Stark opens", async () => {
+  const calls = [];
+  const store = memoryStore();
+  const fetchFn = fakeFetch(release, calls);
+  await Update.check({ current: "1.0.7", platform: "android", fetchFn, store, now: 1000 });
+  await Update.check({ current: "1.0.7", platform: "android", fetchFn, store, now: 1000 + 10 * 60e3 });
+  assert.equal(calls.length, 1, "not again within ten minutes");
+  await Update.check({ current: "1.0.7", platform: "android", fetchFn, store, now: 1000 + 16 * 60e3 });
+  assert.equal(calls.length, 2, "asked again after a quarter of an hour");
+});
+
+function movableFs() {
+  const fs = memoryFs();
+  fs.read = async (p) => { if (!(p in fs.files)) throw new Error("missing"); return fs.files[p]; };
+  fs.rename = async (from, to) => {
+    for (const k of Object.keys(fs.files)) {
+      if (k.startsWith(from + "/")) { fs.files[to + k.slice(from.length)] = fs.files[k]; delete fs.files[k]; }
+    }
+  };
+  fs.removeFile = async (p) => { delete fs.files[p]; };
+  fs.writes = [];
+  const write = fs.write;
+  fs.write = async (p, bytes) => { fs.writes.push(p); return write(p, bytes); };
+  return fs;
+}
+
+test("an older downloaded copy is reused: only files that differ from it are written", async () => {
+  const S = "NoCloud/ionic_built_snapshots";
+  const spareFiles = { "app.js": "v7", "vendor/big.wasm": "WASM", "old.js": "gone" };
+  const spare = manifest(spareFiles);
+  const fs = movableFs();
+  for (const [p, b] of Object.entries(spareFiles)) fs.files[`${S}/web-1.0.7/${p}`] = b;
+  fs.files[`${S}/web-1.0.7/release.json`] = JSON.stringify(spare);
+  const cur = manifest({ "app.js": "v8", "vendor/big.wasm": "WASM" });
+  const next = manifest({ "app.js": "v9", "vendor/big.wasm": "WASM", "new.js": "n" });
+  const calls = [];
+  const fetchFn = web({ [RAW + "app.js"]: "v9", [RAW + "new.js"]: "n" }, calls);
+  const path = await Update.prepareWeb({ version: "1.0.9", current: cur, next, fs, fetchFn, origin: ORIGIN, spare: `${S}/web-1.0.7` });
+  const dir = `${S}/web-1.0.9`;
+  assert.equal(path, "/data/app/files/" + dir);
+  assert.equal(fs.files[`${dir}/vendor/big.wasm`], "WASM");
+  assert.equal(fs.files[`${dir}/app.js`], "v9");
+  assert.equal(fs.files[`${dir}/new.js`], "n");
+  assert.ok(!(`${dir}/old.js` in fs.files), "files the new version no longer has are removed");
+  assert.ok(!fs.writes.includes(`${dir}/vendor/big.wasm`), "the big file it already had is not written again");
+  assert.ok(!calls.some((u) => u.endsWith("big.wasm")), "nor read again");
+  assert.deepEqual(JSON.parse(fs.files[`${dir}/release.json`]), next);
+  assert.ok(!Object.keys(fs.files).some((k) => k.startsWith(`${S}/web-1.0.7/`)), "the old copy became the new one");
+});
+
+test("a reused copy whose making was cut off is not trusted again", async () => {
+  // the record is taken away first and written back last, so a copy left half-made has no record
+  const S = "NoCloud/ionic_built_snapshots";
+  const fs = movableFs();
+  fs.files[`${S}/web-1.0.7/app.js`] = "v7";
+  fs.files[`${S}/web-1.0.7/release.json`] = JSON.stringify(manifest({ "app.js": "v7" }));
+  const next = manifest({ "app.js": "v9", "b.js": "b" });
+  const fetchFn = web({ [RAW + "app.js"]: "v9" }, []);   // b.js is missing: the update fails half way
+  await assert.rejects(Update.prepareWeb({ version: "1.0.9", current: manifest({}), next, fs, fetchFn, origin: ORIGIN, spare: `${S}/web-1.0.7` }));
+  assert.deepEqual(Object.keys(fs.files), [], "nothing half-made is left behind");
+});
+
+test("a spare copy without its record is not used", async () => {
+  const S = "NoCloud/ionic_built_snapshots";
+  const fs = movableFs();
+  fs.files[`${S}/web-1.0.7/app.js`] = "v9-looking-but-unchecked";
+  const next = manifest({ "app.js": "v9" });
+  const calls = [];
+  await Update.prepareWeb({ version: "1.0.9", current: manifest({}), next, fs, fetchFn: web({ [RAW + "app.js"]: "v9" }, calls), origin: ORIGIN, spare: `${S}/web-1.0.7` });
+  assert.equal(fs.files[`${S}/web-1.0.9/app.js`], "v9");
+  assert.ok(calls.includes(RAW + "app.js"));
+});
+
+test("the update reports its progress, file by file", async () => {
+  const next = manifest({ "a.js": "a", "b.js": "b", "c.js": "c" });
+  const seen = [];
+  await Update.prepareWeb({ version: "1.0.9", current: manifest({}), next, fs: memoryFs(),
+    fetchFn: web({ [RAW + "a.js"]: "a", [RAW + "b.js"]: "b", [RAW + "c.js"]: "c" }, []), origin: ORIGIN,
+    onProgress: (done, total) => seen.push([done, total]) });
+  assert.deepEqual(seen[seen.length - 1], [3, 3]);
+  assert.ok(seen.every(([d, t]) => t === 3 && d <= 3));
+});
+
+test("several files are fetched at the same time", async () => {
+  const files = {};
+  for (let i = 0; i < 8; i++) files[`f${i}.js`] = "x" + i;
+  const next = manifest(files);
+  let open = 0, most = 0;
+  const map = {};
+  for (const [p, b] of Object.entries(files)) map[RAW + p] = b;
+  const slow = web(map, []);
+  const fetchFn = async (url, o) => { open++; most = Math.max(most, open); await new Promise((r) => setTimeout(r, 10)); open--; return slow(url, o); };
+  await Update.prepareWeb({ version: "1.0.9", current: manifest({}), next, fs: memoryFs(), fetchFn, origin: ORIGIN });
+  assert.ok(most >= 3, `fetched ${most} at a time`);
+});

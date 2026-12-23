@@ -108,7 +108,8 @@ const Tools = (() => {
   /* Sections are '## ' headings; a numbered one ('## 7. ...', '## سؤال ٧:') is that question. */
   const western = (s) => String(s).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
   function numberOf(line) {
-    const m = western(line).match(/^##\s*(?:Q|Question|Problem|سؤال|السؤال|س)?\s*(\d{1,3})\s*[.):\-–]/i);
+    // "## 7. ..." is question 7; "## 6-10" (a range of questions) is not
+    const m = western(line).match(/^##\s*(?:Q|Question|Problem|سؤال|السؤال|س)?\s*(\d{1,3})\s*(?:[.):]|[-–](?!\s*\d))/i);
     return m ? Number(m[1]) : null;
   }
   function sections(md) {
