@@ -633,3 +633,14 @@ test("asking for news needs a question", async () => {
   const res = await worker.fetch(new Request("https://x/v1/news?q=", { headers: { Origin: ORIGIN } }), env());
   assert.equal(res.status, 400);
 });
+
+test("Google can send people back through Stark's website (an address Google lets us prove is ours)", async () => {
+  const site = { ...google, GOOGLE_BACK: "https://stark-ali.pages.dev/oauth/google" };
+  const res = await worker.fetch(new Request(`https://stark.example.workers.dev/google/start?state=${STATE}&challenge=${CHALLENGE}`), env(site));
+  assert.equal(new URL(res.headers.get("Location")).searchParams.get("redirect_uri"), "https://stark-ali.pages.dev/oauth/google");
+  const calls = [];
+  upstream(calls, () => new Response(JSON.stringify({ access_token: "a", expires_in: 1, refresh_token: "r" }), { status: 200 }));
+  await worker.fetch(post("/v1/google/token", { code: "4/0AbC-dEf_123456", verifier: "v".repeat(50) }), env(site));
+  assert.equal(new URLSearchParams(calls[0].init.body).get("redirect_uri"), "https://stark-ali.pages.dev/oauth/google",
+    "the code is swapped with the same address it was given for");
+});

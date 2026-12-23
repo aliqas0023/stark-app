@@ -29,3 +29,13 @@ test("the site's privacy policy and terms are the server's own pages", () => {
   assert.match(privacy, /Limited Use/);
   assert.match(site("terms.html"), /Terms of use/);
 });
+
+test("Google's way back through the website goes straight on to Stark's server, with Google's answer as it came", () => {
+  const html = site("oauth/google.html");
+  assert.match(html, /<script src="\/oauth\/forward\.js"><\/script>/);
+  const js = site("oauth/forward.js");
+  const went = [];
+  const location = { search: "?state=abc&code=4%2F0A", hash: "", replace: (u) => went.push(u) };
+  new Function("location", js)(location);
+  assert.deepEqual(went, ["https://stark.idarb333.workers.dev/oauth/google?state=abc&code=4%2F0A"]);
+});

@@ -535,7 +535,8 @@ const GOOGLE_SCOPES = [
 const APP_LINK = "app.stark.assistant://google";
 const TOKENISH = /^[A-Za-z0-9._~\-]{16,128}$/;
 
-const back = (request) => new URL(request.url).origin + "/oauth/google";
+// where Google sends people back: Stark's website when set (GOOGLE_BACK; Google can check we own it), else this server
+const back = (request, env) => (env && env.GOOGLE_BACK) || new URL(request.url).origin + "/oauth/google";
 
 function page(title, body, status = 200) {
   const safe = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -553,7 +554,7 @@ function googleStart(request, env) {
   if (!TOKENISH.test(state) || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return page("Stark", "<p>Bad request</p>", 400);
   const url = new URL(GOOGLE_AUTH);
   url.search = new URLSearchParams({
-    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: back(request), response_type: "code", scope: GOOGLE_SCOPES.join(" "),
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: back(request, env), response_type: "code", scope: GOOGLE_SCOPES.join(" "),
     access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
     code_challenge: challenge, code_challenge_method: "S256",
   }).toString();
@@ -592,7 +593,7 @@ async function googleToken(request, env, origin) {
   const code = String((body && body.code) || ""), verifier = String((body && body.verifier) || "");
   if (!/^[A-Za-z0-9/_.\-]{10,1024}$/.test(code) || !/^[A-Za-z0-9._~\-]{43,128}$/.test(verifier)) return reply(400, "bad request", origin);
   const r = await googleForm(GOOGLE_TOKEN, { code, code_verifier: verifier, client_id: env.GOOGLE_CLIENT_ID,
-    client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: back(request), grant_type: "authorization_code" });
+    client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: back(request, env), grant_type: "authorization_code" });
   if (!r.ok) return reply(400, "google refused", origin, {}, { code: "google_refused" });
   const d = await r.json();
   return json({ access_token: d.access_token, expires_in: d.expires_in, refresh_token: d.refresh_token || "",
