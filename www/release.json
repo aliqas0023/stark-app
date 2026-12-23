@@ -54,8 +54,8 @@
    "size": 22508
   },
   "i18n.js": {
-   "sha256": "34ab08bcb761270753a6b674191541a7e96d4668578d1ab1cf24b28b3e49aac5",
-   "size": 46048
+   "sha256": "0cb0b2cfe6b5d5bec8efd833f42df6aae64950fe0dfe5a86b36a49880f913bab",
+   "size": 46253
   },
   "index.html": {
    "sha256": "95521866eab3037aedbbb4d86fbc4455c1c3ef7e7285db51dc83521cea27ae14",
@@ -86,56 +86,72 @@
    "size": 13728
   },
   "peek/astro.webp": {
-   "sha256": "411273df213b566812fc3013b0445b5f7250425f192df7fe7813ef361d253549",
-   "size": 179080
+   "sha256": "2e952262d75456bcc8d33327c206db1e855cc511c6192fd4db11ca17623687cc",
+   "size": 282106
   },
   "peek/boy.webp": {
-   "sha256": "f0de795ae5b5c66f6afd36d6a6f76784eb7e2a737f9f9f83ddec1858ecc7986c",
-   "size": 213840
+   "sha256": "f12aef74e606676e973abb3a94f5543d6571d3c8c440ca1722994409de433d79",
+   "size": 179488
+  },
+  "peek/bunny.webp": {
+   "sha256": "6d8f006a986359a0e6eda7a502bde157d84844817a0fae5fa5a8253a2175b032",
+   "size": 148040
   },
   "peek/cat.webp": {
-   "sha256": "78316d818fc33c4576185b2d1c7b5809fc234cd03d4bf121bd7b824937d0ebe7",
-   "size": 242194
+   "sha256": "e7245f059446b109579fe359b5c21a6d8e44cd36e775f0e141eaf3863c9f5f88",
+   "size": 187938
   },
   "peek/dino.webp": {
-   "sha256": "fd3ed6e33911c31e5a6cc562147a1053e955215fa388803e21b1b299aac4dcda",
-   "size": 114454
+   "sha256": "106a48fc0ebc22ea42b0ba3512a5a2cd0b64ed5a2614dcf50512c6e4cf1316f0",
+   "size": 160360
   },
   "peek/faces.webp": {
-   "sha256": "bc7bb835ec294009184525cce371213c816d51b6ecb90c536ed0a80bb2b201bc",
-   "size": 82002
+   "sha256": "c3429c1122a649e75e6bb106e84822e1741dd72d174ea1eda7b46618714f1a24",
+   "size": 96148
   },
   "peek/ghost.webp": {
-   "sha256": "c7df0afc17cf89d453a295b218eb6b99b05bebe127fb3fea0fde2a87afb889d3",
-   "size": 62858
+   "sha256": "32b666c2f2f9f3029467fcf6c3c7d10b26c5000043977e62bad8b0cb907ddcc2",
+   "size": 117448
   },
   "peek/girl.webp": {
-   "sha256": "7207cb49a7fc454e1888e887e880094418a7d0842ccea796823c95a18d7841a9",
-   "size": 188032
+   "sha256": "30f7c420f8812225a9ffece4f992fa15f8c01f3b454d9d93236f88ff8f69446b",
+   "size": 209870
+  },
+  "peek/goth.webp": {
+   "sha256": "01ea119ce9adeca07d51c39d5079e165fd35c95acc6f5b6e86eecbe68299b761",
+   "size": 200168
   },
   "peek/hands.webp": {
-   "sha256": "48ea96f9be20e6e94ead8302a793f00825b73146699679601d0b7edd8c85d127",
-   "size": 25764
+   "sha256": "361ceb93f9f9d896997cc56c35879a75587418d63427e85cc195feba9bb8fe0e",
+   "size": 17718
   },
   "peek/hijab.webp": {
-   "sha256": "e92ca4314031bb39cf3e35a791d5f6ef4bc9a7cf0fc2a86e12a5c6ec0df62dad",
-   "size": 116776
+   "sha256": "81d812677dc95e5cd74a2c2ae1cd44f913213df31b49f6a28cb337041d5492ca",
+   "size": 211160
   },
   "peek/inventor.webp": {
-   "sha256": "ddc8247a7caad19c9d7e5d7116813d030ba78aec0c1da5509c5dfc0c4a976100",
-   "size": 268454
+   "sha256": "f45e1ade2a4c031df7eed8c5be19a5a46489b81feb10dc05af4b23ed35e9e5c4",
+   "size": 237244
+  },
+  "peek/oldmoney.webp": {
+   "sha256": "92df3d73bf29edc54ae0564442a4fcbf09853a0c53526bea695e9e6ee129f4db",
+   "size": 192232
   },
   "peek/panda.webp": {
-   "sha256": "6395dc2f67a37cdb729f563e3ef7d4d2d46baaf70f5f2a5ed3261e15687baa23",
-   "size": 231160
+   "sha256": "5da432a2dd24423976a9b3ea00d67b6a06dfb423f4e877f2547a35736726f425",
+   "size": 132634
   },
   "peek/robot.webp": {
-   "sha256": "dd5c35e2a5d199542d1af9aaf799d455d38de0c2fb65691c5ec38107bd8d6e83",
-   "size": 142662
+   "sha256": "0ba5b015e3d07e54a95124cd892dc1611693b92225ff5740b9983cbaae0ce70c",
+   "size": 162220
+  },
+  "peek/soft.webp": {
+   "sha256": "0ec68b3cdf73002338267ecec4719fba789d75978203b4671c1df4497d7b44e7",
+   "size": 237274
   },
   "peek.js": {
-   "sha256": "ff9baa1d0156718ffa4577bd5c7bd94f4e838712737b9d723c9593cc8d6c81e2",
-   "size": 9217
+   "sha256": "2254b4ee4a2bcdea72755f82c86fca9d90472cece82914862f5d4333584df93e",
+   "size": 9243
   },
   "pyrun.js": {
    "sha256": "94f8b0d0a01d6df7af13c8ee1cbc5b0ade9ebb9dd5d83289ee736597db983fa0",
@@ -154,7 +170,7 @@
    "size": 4584
   },
   "style.css": {
-   "sha256": "53142c5cd69de09aaf0f6300be8dcf960c1902eafcacc2963cf02ae1d9fab6aa",
+   "sha256": "63e9e0a53b987f5de2f5e256b0016f0375d6945af0d10af0d025bd4c2db79936",
    "size": 66475
   },
   "sync.js": {

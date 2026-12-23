@@ -4,7 +4,7 @@
    eyes, thinks while Stark thinks, watches the answer being written, and is happy when it is done.
    It moves with transforms and by changing its picture only, so the keyboard stays smooth. */
 const Peek = (() => {
-  const KINDS = ["inventor", "robot", "boy", "girl", "hijab", "astro", "cat", "panda", "dino", "ghost"];
+  const KINDS = ["goth", "soft", "oldmoney", "inventor", "boy", "girl", "hijab", "astro", "cat", "bunny", "panda", "dino", "ghost", "robot"];
   const WATCH = 2600, WAIT = 14000, CHEER = 1900;   // how long it looks at the words, at the person, and stays happy
 
   /** What it should be doing now. `s`: off, busy, writing, typedAgo, focused, hasText, doneAgo, failed. */
@@ -25,8 +25,8 @@ const Peek = (() => {
   }
 
   // ---------- the pictures ----------
-  // Every character is a 3D model, photographed in 16 looks (4 x 4 in one picture): turning its head after the words, looking
-  // at the person, eyes closed, thinking, reading, laughing, sad. How they were made: tools/peek3d.
+  // Every character is drawn in 16 looks (4 x 4 in one picture): turning its head after the words, looking at the person,
+  // eyes closed, thinking, reading, laughing, sad. The drawings are in stark-app/tools/peek.
   const LOOKS = { watch: [0, 1, 2, 3, 4], wait: 5, blink: 6, think: [7, 8, 9, 10, 11], read: 12, happy: [13, 14], sad: 15 };
   const PONDER = [9, 10, 11, 11, 11, 11, 10, 9, 8, 7, 7, 7, 7, 8];   // the head goes slowly from side to side
 

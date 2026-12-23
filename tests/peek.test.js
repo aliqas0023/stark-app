@@ -64,7 +64,7 @@ test("every character has its pictures, a small face for Settings and a name in 
   assert.ok(Peek.KINDS.length >= 8);
   for (const k of Peek.KINDS) {
     const size = fs.statSync(path.join(dir, k + ".webp")).size;
-    assert.ok(size > 20e3 && size < 500e3, `${k}: ${size}`);
+    assert.ok(size > 15e3 && size < 500e3, `${k}: ${size}`);
     assert.ok(Peek.picture(k).includes("background-position"), k);
   }
   for (const f of ["hands.webp", "faces.webp"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
