@@ -796,6 +796,9 @@ const terms = () => doc("Stark – الشروط / Terms", `
 <p>Stark is free within daily limits and provided as is. AI can make mistakes, so check anything important. Don't use it to
 harm anyone or to break the law. The service and its limits may change at any time. Contact: ${CONTACT_EMAIL}</p></section>`);
 
+// the same privacy policy and terms also go on Stark's website (scripts/build-site.mjs)
+export const PUBLIC_PAGES = { privacy, terms };
+
 const BROWSER_PAGES = { "/google/start": googleStart, "/oauth/google": googleBack, "/": home, "/privacy": privacy, "/terms": terms };
 // what the app asks for; METERED ones count against the phone's day
 const APP_GET = new Set(["/v1/plan", "/v1/where", "/v1/news"]);

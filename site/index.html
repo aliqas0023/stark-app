@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stark – مساعد ذكي بالعربي والإنجليزي</title>
+<meta name="description" content="Stark مساعد ذكاء اصطناعي للأندرويد والآيفون يحكي عربي وإنجليزي، ويشتغل حتى بدون إنترنت. تنزيل مجاني.">
+<meta property="og:title" content="Stark">
+<meta property="og:description" content="مساعد ذكي بالعربي والإنجليزي، يشتغل حتى بدون إنترنت.">
+<meta property="og:image" content="https://stark-ali.pages.dev/stark.png">
+<meta name="theme-color" content="#071723">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #071723;
+    --deep: #0b2232;
+    --line: #17384c;
+    --glow: #5fe8f0;
+    --violet: #6f8dff;
+    --text: #e8f4fa;
+    --muted: #93b3c4;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--night); color: var(--text);
+    font-family: "Alexandria", system-ui, sans-serif; font-weight: 300; line-height: 1.75; font-size: 1.0625rem;
+  }
+  a { color: var(--glow); text-underline-offset: 3px; }
+  a:focus-visible, .btn:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; border-radius: 12px; }
+  .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1.25rem; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 0; }
+  .brand { display: flex; align-items: center; gap: .6rem; color: var(--text); text-decoration: none; font-weight: 600; font-size: 1.15rem; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  nav.top a { color: var(--muted); text-decoration: none; margin-inline-start: 1.2rem; font-size: .95rem; }
+  nav.top a:hover { color: var(--text); }
+
+  /* the one loud moment: the logo's constellation, drawn large behind the name */
+  .hero { position: relative; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 2rem; padding: 3rem 0 4rem; }
+  .hero h1 { font-weight: 800; font-size: clamp(3.4rem, 11vw, 6.5rem); line-height: 1; margin: 0 0 1.2rem; letter-spacing: -.01em; }
+  .hero p.lead { font-size: clamp(1.15rem, 2.6vw, 1.45rem); margin: 0 0 2rem; max-width: 30rem; color: #d3e8f1; }
+  .mark { position: relative; justify-self: center; width: min(78vw, 360px); aspect-ratio: 1; }
+  .mark img { width: 100%; height: 100%; border-radius: 28%; box-shadow: 0 0 0 1px var(--line), 0 30px 90px -20px rgba(95, 232, 240, .35); }
+  .actions { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .6rem; padding: .95rem 1.5rem; border-radius: 14px;
+    font: inherit; font-weight: 600; text-decoration: none; transition: transform .15s ease, background .15s ease;
+  }
+  .btn:active { transform: scale(.98); }
+  .btn.main { background: var(--glow); color: #04202a; }
+  .btn.main:hover { background: #8af0f5; }
+  .btn.quiet { color: var(--text); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+  .btn.quiet:hover { background: var(--deep); }
+  .btn svg { width: 1.25rem; height: 1.25rem; flex: none; }
+  .note { color: var(--muted); font-size: .9rem; margin-top: 1rem; }
+
+  section.part { padding: 3.5rem 0; border-top: 1px solid var(--line); }
+  h2 { font-weight: 600; font-size: clamp(1.5rem, 3.4vw, 2rem); margin: 0 0 1.6rem; line-height: 1.35; }
+  h3 { font-weight: 600; font-size: 1.15rem; margin: 0 0 .4rem; }
+
+  /* what it does: a plain list joined like the logo's nodes, not a grid of cards */
+  ul.does { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem; }
+  ul.does li { position: relative; padding: 1rem 1.6rem 1rem 0; border-bottom: 1px solid var(--line); }
+  ul.does li::before {
+    content: ""; position: absolute; inset-inline-start: 0; top: 1.55rem; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--glow); box-shadow: 0 0 12px var(--glow);
+  }
+  ul.does b { font-weight: 600; display: block; }
+  ul.does span { color: var(--muted); font-size: .98rem; }
+
+  .google { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+  .google p { margin: 0 0 1rem; }
+  .muted { color: var(--muted); }
+
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  ol.steps li { counter-increment: step; position: relative; padding: 0 2.6rem 1.2rem 0; }
+  ol.steps li::before {
+    content: counter(step); position: absolute; inset-inline-start: 0; top: .1rem; width: 1.8rem; height: 1.8rem; border-radius: 50%;
+    display: grid; place-items: center; font-size: .9rem; font-weight: 600; color: var(--glow); box-shadow: inset 0 0 0 1px var(--glow);
+  }
+  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
+
+  .en { direction: ltr; text-align: left; }
+  .en h2 { font-family: "Alexandria", system-ui, sans-serif; }
+
+  footer { border-top: 1px solid var(--line); padding: 2rem 0 3rem; color: var(--muted); font-size: .92rem; }
+  footer a { color: var(--muted); margin-inline-end: 1.2rem; }
+  footer a:hover { color: var(--text); }
+
+  @media (max-width: 760px) {
+    .hero { grid-template-columns: 1fr; padding-top: 1.5rem; text-align: center; }
+    .hero p.lead { margin-inline: auto; }
+    .actions { justify-content: center; }
+    .mark { order: -1; width: min(56vw, 240px); }
+    ul.does, .google, .install { grid-template-columns: 1fr; gap: 0; }
+    .install > div + div { margin-top: 2.5rem; }
+    nav.top a.hide-sm { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/"><img src="stark.png" alt="" width="34" height="34">Stark</a>
+    <nav class="top"><a class="hide-sm" href="#install">التنصيب</a><a href="privacy.html">الخصوصية</a><a href="#en" lang="en">English</a></nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Stark</h1>
+        <p class="lead">مساعد ذكي يحكي عربي وإنجليزي، يجاوبك بالكتابة أو بالصوت، ويبقى يشتغل حتى إذا انقطع الإنترنت.</p>
+        <div class="actions">
+          <a class="btn main" href="https://github.com/aliqas0023/stark-app/releases/latest/download/Stark-android.apk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            تنزيل للأندرويد
+          </a>
+          <a class="btn quiet" href="#iphone">على الآيفون</a>
+        </div>
+        <p class="note">مجاني. التحديثات توصل من داخل التطبيق.</p>
+      </div>
+      <div class="mark"><img src="stark.png" alt="شعار Stark" width="256" height="256"></div>
+    </section>
+
+    <section class="part">
+      <h2>شنو يسوي Stark</h2>
+      <ul class="does">
+        <li><b>يحكي لهجتك</b><span>عربي بلهجتك أو إنجليزي، بالكتابة أو بالصوت.</span></li>
+        <li><b>يشتغل بدون إنترنت</b><span>عقل صغير على التلفون نفسه يرد عليك لما ينقطع النت.</span></li>
+        <li><b>يومك بنظرة وحدة</b><span>مواعيدك ومهامك من Google، والطقس وأخبار بلدك.</span></li>
+        <li><b>ملفات وصور</b><span>يقرا ملفاتك وصورك، ويسوي ملفات PDF وملخصات مرتبة.</span></li>
+        <li><b>يكتب ويشغّل الكود</b><span>يبني صفحات وبرامج صغيرة ويشغّلها داخل التطبيق.</span></li>
+        <li><b>يتحكم بلابتوبك</b><span>مع Stark على ويندوز، تطلب من التلفون واللابتوب ينفّذ.</span></li>
+      </ul>
+    </section>
+
+    <section class="part google">
+      <div><h2>ليش يطلب Stark حساب Google؟</h2></div>
+      <div>
+        <p>ربط حساب Google اختياري. إذا ربطته، Stark يقرا <b>تقويم Google</b> و<b>مهام Google</b> حتى يخبرك بيومك ويجاوب على أسئلتك عن مواعيدك، ويضيف موعد أو مهمة بس لما تطلب منه وتوافق على الإضافة.</p>
+        <p class="muted">مفتاح الربط يبقى على تلفونك، وما نحفظ بياناتك على سيرفر. تكدر تفك الربط بأي وقت من الإعدادات. التفاصيل بـ<a href="privacy.html">سياسة الخصوصية</a>.</p>
+      </div>
+    </section>
+
+    <section class="part" id="install">
+      <h2>التنصيب</h2>
+      <div class="install">
+        <div>
+          <h3>أندرويد</h3>
+          <ol class="steps">
+            <li>نزّل الملف من زر <a href="https://github.com/aliqas0023/stark-app/releases/latest/download/Stark-android.apk">تنزيل للأندرويد</a>.</li>
+            <li>افتحه، وإذا طلب التلفون السماح بالتثبيت من هذا المصدر، اسمح.</li>
+            <li>افتح Stark. التحديثات الجاية توصلك من داخل التطبيق.</li>
+          </ol>
+        </div>
+        <div id="iphone">
+          <h3>آيفون</h3>
+          <ol class="steps">
+            <li>Stark بعده مو على App Store، فينصّب من كمبيوتر ببرنامج Sideloadly.</li>
+            <li>نزّل ملف <code>Stark-iphone.ipa</code> من <a href="https://github.com/aliqas0023/stark-app/releases">صفحة الإصدارات</a> (أحدث إصدار بيه الملف).</li>
+            <li>شبّك الآيفون بالكمبيوتر، واسحب الملف لـ Sideloadly، وسجّل بحساب Apple مالك.</li>
+            <li>بالآيفون: الإعدادات ← عام ← إدارة الجهاز، ووثّق بحسابك. بعدها التحديثات توصل من داخل التطبيق.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="part en" id="en" lang="en">
+      <h2>Stark, in English</h2>
+      <p>Stark is a free AI assistant for Android and iPhone. It speaks Arabic and English, answers by text or voice, and keeps working offline with a small brain that runs on the phone itself. It can make PDFs and summaries, read your files and photos, run code, and control your Windows laptop from your phone.</p>
+      <p>Linking a Google account is optional. If you link it, Stark reads your Google Calendar and Google Tasks to tell you about your day, and adds an event or task only when you ask and confirm. The link key stays on your phone. Read the <a href="privacy.html">privacy policy</a> and <a href="terms.html">terms</a>.</p>
+      <div class="actions"><a class="btn main" href="https://github.com/aliqas0023/stark-app/releases/latest/download/Stark-android.apk">Download for Android</a><a class="btn quiet" href="#iphone">iPhone</a></div>
+    </section>
+  </main>
+
+  <footer>
+    <a href="privacy.html">الخصوصية / Privacy</a><a href="terms.html">الشروط / Terms</a><a href="mailto:idarb333@gmail.com">idarb333@gmail.com</a>
+  </footer>
+</div>
+</body>
+</html>

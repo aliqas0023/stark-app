@@ -7,3 +7,7 @@ node_modules/
 *.apk
 .dev.vars
 .wrangler/
+
+# made by scripts/build-site.mjs from the server pages
+site/privacy.html
+site/terms.html
