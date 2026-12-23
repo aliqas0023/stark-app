@@ -133,11 +133,11 @@ test("Bing's news feed gives each story its picture, summary, source and the art
   assert.equal(items[1].image, "");
 });
 
-function setupVisual(bing) {
+function setupVisual(bing, server = null) {
   const urls = [];
   Today.setup({
-    settings: () => ({}), lang: () => "ar", server: () => "",
-    fetch: async () => new Response("{}", { status: 404 }),
+    settings: () => ({}), lang: () => "ar", server: () => (server ? "https://s/v1" : ""),
+    fetch: async (u) => { urls.push(u); return server ? server(u) : new Response("{}", { status: 404 }); },
     get: async (u) => { urls.push(u); if (u.includes("bing.com")) return bing; return { status: 200, text: RSS }; },
     store: { get: () => null, set: () => {} }, now: () => new Date(2026, 11, 22, 20, 0), zone: () => "Asia/Baghdad",
   });
@@ -160,4 +160,24 @@ test("when Bing has nothing, Explore still gets the day's headlines from Google 
   const items = await Today.visual("العراق");
   assert.equal(items.length, 2);
   assert.ok(urls.some((u) => u.includes("news.google.com")));
+});
+
+test("Explore asks Stark's server first: it reads Bing and serves the pictures itself", async () => {
+  const items = [{ title: "خبر", source: "رويترز", link: "https://example.com/a", time: "", summary: "ملخص",
+    image: "https://s/v1/img?id=ONUT.abc" }];
+  const urls = setupVisual({ status: 200, text: BING }, () => new Response(JSON.stringify({ items }), { status: 200 }));
+  const got = await Today.visual("العراق");
+  assert.equal(got[0].image, "https://s/v1/img?id=ONUT.abc");
+  const u = new URL(urls[0]);
+  assert.equal(u.pathname, "/v1/news");
+  assert.equal(u.searchParams.get("q"), "العراق");
+  assert.equal(u.searchParams.get("lang"), "ar");
+  assert.ok(!urls.some((x) => x.includes("bing.com")), "the phone doesn't ask Bing itself then");
+});
+
+test("when the server has no news, the phone reads Bing itself", async () => {
+  const urls = setupVisual({ status: 200, text: BING }, () => new Response(JSON.stringify({ items: [] }), { status: 200 }));
+  const got = await Today.visual("العراق");
+  assert.equal(got[0].title, "افتتاح مطار جديد في بغداد");
+  assert.ok(urls.some((x) => x.includes("bing.com")));
 });

@@ -148,8 +148,19 @@ const Today = (() => {
 
   /** The day's news on a topic with pictures (Bing), or the headlines alone (Google News) when Bing has nothing. */
   async function visual(query, limit = 8) {
-    if (!query || !deps.get) return [];
+    if (!query) return [];
     const lang = deps.lang();
+    // Stark's server first: it reads Bing for the phone and serves the pictures itself (a phone's WebView may not)
+    if (deps.server()) {
+      try {
+        const r = await deps.fetch(`${deps.server()}/news?` + new URLSearchParams({ q: query, lang: lang === "ar" ? "ar" : "en" }));
+        if (r.ok) {
+          const items = ((await r.json()).items || []).filter((n) => n && n.title && /^https:\/\//.test(n.link || ""));
+          if (items.length) return items.slice(0, limit);
+        }
+      } catch (_) {}
+    }
+    if (!deps.get) return [];
     try {
       const r = await deps.get(`${BING}?` + new URLSearchParams({ q: query, format: "rss", setlang: lang === "ar" ? "ar" : "en",
         cc: lang === "ar" ? "IQ" : "US" }));

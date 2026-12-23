@@ -586,3 +586,49 @@ test("without Cloudflare's brain, Groq being busy is still passed on as before",
   const res = await worker.fetch(chat(good), env());
   assert.equal(res.status, 429);
 });
+
+/* ---------- Explore's news with pictures, fetched by the server (phones can't always reach Bing themselves) ---------- */
+
+const BING_FEED = `<?xml version="1.0" encoding="utf-8"?><rss xmlns:News="x" version="2.0"><channel>
+<item><title>خبر مع صورة</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fexample.com%2fa&amp;c=1</link><description>ملخص &amp; تفاصيل</description><pubDate>Tue, 22 Dec 2026 17:49:08 GMT</pubDate><News:Source>رويترز</News:Source><News:Image>http://www.bing.com/th?id=ONUT.abc-1_x&amp;pid=News</News:Image></item>
+<item><title>بلا صورة</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fexample.com%2fb</link><News:Source>BBC</News:Source></item>
+</channel></rss>`;
+
+test("the server reads Bing's news feed and gives the phone the stories with pictures it serves itself", async () => {
+  const calls = [];
+  upstream(calls, () => new Response(BING_FEED, { status: 200, headers: { "Content-Type": "application/rss+xml" } }));
+  const res = await worker.fetch(new Request("https://stark.example.workers.dev/v1/news?q=" + encodeURIComponent("العراق") + "&lang=ar",
+    { headers: { Origin: ORIGIN } }), env());
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.items.length, 2);
+  assert.equal(body.items[0].title, "خبر مع صورة");
+  assert.equal(body.items[0].link, "https://example.com/a");
+  assert.equal(body.items[0].summary, "ملخص & تفاصيل");
+  assert.equal(body.items[0].image, "https://stark.example.workers.dev/v1/img?id=ONUT.abc-1_x");
+  assert.equal(body.items[1].image, "");
+  const asked = new URL(calls[0].url);
+  assert.equal(asked.hostname, "www.bing.com");
+  assert.equal(asked.searchParams.get("q"), "العراق");
+  assert.equal(asked.searchParams.get("setlang"), "ar");
+});
+
+test("a news picture comes through the server, cached, and only Bing's news pictures", async () => {
+  const calls = [];
+  upstream(calls, () => new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { "Content-Type": "image/jpeg" } }));
+  const res = await worker.fetch(new Request("https://x/v1/img?id=ONUT.abc-1_x"), env());
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "image/jpeg");
+  assert.match(res.headers.get("Cache-Control"), /max-age=\d{4,}/);
+  const u = new URL(calls[0].url);
+  assert.equal(u.hostname, "www.bing.com");
+  assert.equal(u.searchParams.get("id"), "ONUT.abc-1_x");
+  assert.equal(u.searchParams.get("w"), "640");
+  const bad = await worker.fetch(new Request("https://x/v1/img?id=" + encodeURIComponent("../../etc?x=1")), env());
+  assert.equal(bad.status, 400);
+});
+
+test("asking for news needs a question", async () => {
+  const res = await worker.fetch(new Request("https://x/v1/news?q=", { headers: { Origin: ORIGIN } }), env());
+  assert.equal(res.status, 400);
+});

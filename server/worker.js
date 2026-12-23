@@ -578,6 +578,66 @@ function where(request, origin) {
     lat: n(cf.latitude), lon: n(cf.longitude), tz: cf.timezone || "" }, origin);
 }
 
+/* ---------- Explore's news with pictures ----------
+   The phone asks here instead of Bing itself: phones are sometimes given a different page, and their WebView may not
+   show Bing's pictures. The server reads Bing's news feed (cached for ten minutes) and serves the pictures itself. */
+const IMG_ID = /^[A-Za-z0-9._-]{4,120}$/;
+
+function unxml(s) {
+  return String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+}
+
+function parseBingFeed(xml, base, limit = 10) {
+  const out = [];
+  for (const item of String(xml).split(/<item>/i).slice(1)) {
+    const tag = (name) => unxml((item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i")) || [])[1] || "");
+    const title = tag("title");
+    let link = tag("link");
+    try { const direct = new URL(link).searchParams.get("url"); if (direct) link = direct; } catch (_) {}
+    link = link.replace(/^http:\/\//, "https://");
+    if (!title || !/^https:\/\//.test(link)) continue;
+    let image = "";
+    try {
+      const u = new URL(tag("News:Image"));
+      const id = u.searchParams.get("id");
+      if (/(^|\.)bing\.(com|net)$/.test(u.hostname) && id && IMG_ID.test(id)) image = `${base}/v1/img?id=${encodeURIComponent(id)}`;
+    } catch (_) {}
+    out.push({ title, source: tag("News:Source"), link, time: tag("pubDate"), summary: tag("description").slice(0, 400), image });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function news(request, origin) {
+  const url = new URL(request.url);
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+  if (!q) return reply(400, "what news?", origin);
+  const ar = url.searchParams.get("lang") !== "en";
+  const feed = "https://www.bing.com/news/search?" + new URLSearchParams({ q, format: "rss", setlang: ar ? "ar" : "en", cc: ar ? "IQ" : "US" });
+  let items = [];
+  try {
+    const r = await fetch(feed, { headers: { "Accept-Language": ar ? "ar,en;q=0.7" : "en" }, cf: { cacheTtl: 600 } });
+    if (r.ok) items = parseBingFeed(await r.text(), url.origin);
+  } catch (_) {}
+  return json({ items }, origin);
+}
+
+async function newsImage(request) {
+  const id = new URL(request.url).searchParams.get("id") || "";
+  if (!IMG_ID.test(id)) return new Response("bad picture", { status: 400 });
+  const src = "https://www.bing.com/th?" + new URLSearchParams({ id, pid: "News", w: "640", h: "360", c: "14" });
+  try {
+    const r = await fetch(src, { cf: { cacheTtl: 86400, cacheEverything: true } });
+    const type = r.headers.get("Content-Type") || "";
+    if (!r.ok || !type.startsWith("image/")) return new Response("no picture", { status: 404 });
+    return new Response(r.body, { status: 200, headers: { "Content-Type": type, "Cache-Control": "public, max-age=86400",
+      "Access-Control-Allow-Origin": "*" } });
+  } catch (_) {
+    return new Response("no picture", { status: 502 });
+  }
+}
+
 const ROUTES = { "/v1/chat/completions": chat, "/v1/audio/transcriptions": transcribe, "/v1/audio/speech": speech };
 
 /** What a phone can see about itself: free or subscribed, messages used today, and how to subscribe. */
@@ -678,7 +738,7 @@ harm anyone or to break the law. The service and its limits may change at any ti
 
 const BROWSER_PAGES = { "/google/start": googleStart, "/oauth/google": googleBack, "/": home, "/privacy": privacy, "/terms": terms };
 // what the app asks for; METERED ones count against the phone's day
-const APP_GET = new Set(["/v1/plan", "/v1/where"]);
+const APP_GET = new Set(["/v1/plan", "/v1/where", "/v1/news"]);
 const APP_POST = new Set(["/v1/chat/completions", "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/image", "/v1/redeem",
   "/v1/owner/codes", "/v1/google/token", "/v1/google/refresh", "/v1/google/revoke"]);
 const METERED = { "/v1/chat/completions": "chat", "/v1/audio/transcriptions": "voice", "/v1/audio/speech": "voice", "/v1/image": "image" };
@@ -691,6 +751,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (pathname === "/health") return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
     if (pathname.startsWith("/v1/remote/")) return remote(request, env, pathname);
+    if (pathname === "/v1/img" && request.method === "GET") return newsImage(request);
     if (BROWSER_PAGES[pathname]) {
       if (request.method !== "GET") return reply(405, "method not allowed", origin);
       return BROWSER_PAGES[pathname](request, env);
@@ -707,6 +768,7 @@ export default {
       try { return await makeCodes(request, env, origin, now); } catch (_) { return reply(502, "try again", origin); }
     }
     if (pathname === "/v1/where") return where(request, origin);
+    if (pathname === "/v1/news") return news(request, origin);
 
     const device = request.headers.get("X-Stark-Device") || "";
     if (!DEVICE.test(device)) return reply(401, "missing phone id", origin);
