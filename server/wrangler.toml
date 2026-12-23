@@ -45,6 +45,11 @@ class_name = "Codes"
 name = "RELAY"
 class_name = "Relay"
 
+# Stark on Instagram: the queue of comments that call it, and how many it answered today (never what was written)
+[[durable_objects.bindings]]
+name = "INSTA"
+class_name = "Insta"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Meter", "Codes"]
@@ -52,6 +57,10 @@ new_sqlite_classes = ["Meter", "Codes"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Relay"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Insta"]
 
 # pictures are drawn with Workers AI on this account (free share: about 10,000 neurons a day)
 [ai]
@@ -61,5 +70,6 @@ binding = "AI"
 [vars]
 FREE_DAILY = "40"
 PRO_DAILY = "1000"   # Premium is shown as unlimited: this is only a fair-use cap against automated abuse
+IG_VERIFY = "stark-insta-hello"   # the word typed in Meta's "Verify token" box; it opens nothing: every message is checked by its signature
 PRICE = ""
 CONTACT = ""

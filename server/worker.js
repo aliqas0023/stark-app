@@ -5,6 +5,10 @@
 // how many messages it used today and, for subscribers, the day the subscription ends.
 // Free: 40 messages a day. A subscription code opens 200 a day for 30 days.
 
+import { IMG_ID, parseBingFeed } from "./search.js";
+import { Insta, owner as instaOwner, webhook as instaWebhook } from "./instagram.js";
+export { Insta };
+
 const GROQ = "https://api.groq.com/openai/v1";
 
 const CHAT_MODELS = new Set(["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "stark/coder"]);
@@ -634,34 +638,6 @@ function where(request, origin) {
 /* ---------- Explore's news with pictures ----------
    The phone asks here instead of Bing itself: phones are sometimes given a different page, and their WebView may not
    show Bing's pictures. The server reads Bing's news feed (cached for ten minutes) and serves the pictures itself. */
-const IMG_ID = /^[A-Za-z0-9._-]{4,120}$/;
-
-function unxml(s) {
-  return String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
-}
-
-function parseBingFeed(xml, base, limit = 10) {
-  const out = [];
-  for (const item of String(xml).split(/<item>/i).slice(1)) {
-    const tag = (name) => unxml((item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i")) || [])[1] || "");
-    const title = tag("title");
-    let link = tag("link");
-    try { const direct = new URL(link).searchParams.get("url"); if (direct) link = direct; } catch (_) {}
-    link = link.replace(/^http:\/\//, "https://");
-    if (!title || !/^https:\/\//.test(link)) continue;
-    let image = "";
-    try {
-      const u = new URL(tag("News:Image"));
-      const id = u.searchParams.get("id");
-      if (/(^|\.)bing\.(com|net)$/.test(u.hostname) && id && IMG_ID.test(id)) image = `${base}/v1/img?id=${encodeURIComponent(id)}`;
-    } catch (_) {}
-    out.push({ title, source: tag("News:Source"), link, time: tag("pubDate"), summary: tag("description").slice(0, 400), image });
-    if (out.length >= limit) break;
-  }
-  return out;
-}
-
 async function news(request, origin) {
   const url = new URL(request.url);
   const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
@@ -764,6 +740,9 @@ const privacy = () => doc("Stark – الخصوصية / Privacy", `
 <p>إذا ربطت حسابك، Stark يقرا تقويم Google ومهام Google، ويضيف موعد أو مهمة بس لما تطلب وتوافق. الربط الجديد ما يعطي Stark بريدك ولا ملفات Drive؛ إذا ربطت بنسخة قديمة طلبتهن، يقراهن (قراءة فقط) لما تطلب لحد ما تفك الربط.
 مفتاح الربط يبقى على تلفونك، وسيرفر Stark ما يحتفظ بيه. اللي يقراه Stark يروح للعقل بس حتى يجاوبك، وما يستخدم لأي شي ثاني.
 تكدر تفك الربط بأي وقت من الإعدادات ← حساب Google، أو من myaccount.google.com/permissions.</p>
+<h2>Stark على إنستغرام</h2>
+<p>لما أحد يكتب اسم حساب Stark (@) بتعليق، إنستغرام يدز للسيرفر نص التعليق واسم صاحبه ومنشوره، وStark يجاوب تحته بتعليق عام. النص يروح للعقل وللبحث بس حتى يطلع الجواب، وما ينحفظ.
+السيرفر يحتفظ برقم التعليق ثلاثة أيام حتى ما يجاوبه مرتين، وبعدّاد يومي مشفّر لكل شخص. حتى تمسح جواب Stark: امسح تعليقك، أو راسلنا على البريد جوه ونمسحه.</p>
 <h2>الموقع</h2><p>للطقس والأخبار يستخدم مدينتك التقريبية، والموقع الدقيق بس إذا سمحت.</p>
 <h2>حذف بياناتك</h2><p>محادثاتك وإعداداتك محفوظة على تلفونك بس. تكدر تمسح أي محادثة من التطبيق، وإذا حذفت التطبيق تنمسح كلها.
 فك ربط Google يلغي مفتاح الربط عند Google نفسها. السيرفر ما عنده شي يخصك حتى ينمسح، غير عدّاد الرسائل اليومي اللي ينتهي وحده.</p>
@@ -782,6 +761,11 @@ myaccount.google.com/permissions.</p>
 <p>Stark's use and transfer of information received from Google APIs adheres to the
 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
 including the Limited Use requirements.</p>
+<h2>Stark on Instagram</h2>
+<p>When someone writes Stark's account name (@) in a comment, Instagram sends the server the text of that comment, who wrote it and the
+post it is under, and Stark answers with a public comment. The text goes to the AI and to web search only to produce the answer, and is not
+stored. The server keeps the comment's number for three days, so it never answers twice, and a scrambled daily count for each person.
+To remove an answer, delete your comment or write to us at the address below and we will delete it.</p>
 <h2>Location</h2><p>Weather and news use your approximate city; precise location only if you allow it.</p>
 <h2>Deleting your data</h2><p>Your chats and settings are kept on your phone only. You can delete any chat in the app, and deleting
 the app deletes them all. Unlinking Google revokes the link key at Google itself. The server keeps nothing about you to delete,
@@ -815,6 +799,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (pathname === "/health") return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
     if (pathname.startsWith("/v1/remote/")) return remote(request, env, pathname);
+    if (pathname === "/instagram") return instaWebhook(request, env);
+    if (pathname.startsWith("/instagram/")) return instaOwner(request, env, pathname.slice(11));
     if (pathname === "/v1/img" && request.method === "GET") return newsImage(request);
     if (BROWSER_PAGES[pathname]) {
       if (request.method !== "GET") return reply(405, "method not allowed", origin);

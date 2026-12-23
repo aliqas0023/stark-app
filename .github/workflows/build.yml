@@ -92,6 +92,8 @@ jobs:
           OWNER_KEY: ${{ secrets.STARK_OWNER_KEY }}
           GOOGLE_ID: ${{ secrets.STARK_GOOGLE_CLIENT_ID }}
           GOOGLE_SECRET: ${{ secrets.STARK_GOOGLE_CLIENT_SECRET }}
+          IG_SECRET: ${{ secrets.STARK_IG_APP_SECRET }}
+          IG_TOKEN: ${{ secrets.STARK_IG_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
           WRANGLER_HIDE_BANNER: "true"
         run: |
@@ -100,7 +102,7 @@ jobs:
           (
             set -e
             # which secrets are there (never their values: this log is public)
-            for v in CLOUDFLARE_API_TOKEN GROQ_KEY OWNER_KEY GOOGLE_ID GOOGLE_SECRET; do
+            for v in CLOUDFLARE_API_TOKEN GROQ_KEY OWNER_KEY GOOGLE_ID GOOGLE_SECRET IG_SECRET IG_TOKEN; do
               if [ -n "${!v}" ]; then echo "secret $v: present"; else echo "secret $v: missing"; fi
             done
             if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "no Cloudflare token yet: skipping the server"; exit 0; fi
@@ -131,6 +133,9 @@ jobs:
             # each person links their own Google account; the client secret stays on the server
             if [ -n "$GOOGLE_ID" ]; then printf '%s' "$GOOGLE_ID" | npx -y wrangler@4 secret put GOOGLE_CLIENT_ID; else echo "no Google client id yet"; fi
             if [ -n "$GOOGLE_SECRET" ]; then printf '%s' "$GOOGLE_SECRET" | npx -y wrangler@4 secret put GOOGLE_CLIENT_SECRET; else echo "no Google client secret yet"; fi
+            # Stark's Instagram account: Meta's app secret (to know its messages are real) and the account's key
+            if [ -n "$IG_SECRET" ]; then printf '%s' "$IG_SECRET" | npx -y wrangler@4 secret put IG_APP_SECRET; else echo "no Instagram app secret yet"; fi
+            if [ -n "$IG_TOKEN" ]; then printf '%s' "$IG_TOKEN" | npx -y wrangler@4 secret put IG_TOKEN; else echo "no Instagram key yet"; fi
             echo "SERVER_URL=https://stark.$sub.workers.dev"
             sleep 5
             echo "health: $(curl -s https://stark.$sub.workers.dev/health)"
@@ -146,6 +151,13 @@ jobs:
             thought=$(sed -n 's/^data: //p' /tmp/coder.b | grep -v '^\[DONE\]' | jq -rj '.choices[0].delta.reasoning_content // .choices[0].delta.reasoning // empty' 2>/dev/null | wc -c)
             echo "coder (Cloudflare): HTTP $coder, $(grep -i '^x-stark-backup' /tmp/coder.h | tr -d '\r'), thinking chars: $thought, answer (${#said} chars): $(printf '%s' "$said" | head -c 160 | tr '\n' ' ')"
             echo "plan: $(curl -s -H 'Origin: https://localhost' -H 'X-Stark-Device: ci-check-0000000000000001' https://stark.$sub.workers.dev/v1/plan | jq -c '{plan, used, limit}' 2>/dev/null)"
+            insta() { curl -s -m 100 -H "Authorization: Bearer $OWNER_KEY" -H 'Content-Type: application/json' "https://stark.$sub.workers.dev/instagram/$1" "${@:2}"; }
+            echo "instagram door: $(curl -s "https://stark.$sub.workers.dev/instagram?hub.mode=subscribe&hub.verify_token=stark-insta-hello&hub.challenge=hello123")  (hello123 = Meta can connect)"
+            if [ -n "$OWNER_KEY" ]; then
+              echo "instagram try: $(insta try -X POST -d '{"text":"شنو آخر أخبار الذكاء الاصطناعي اليوم؟"}' | head -c 700)"
+              if [ -n "$IG_TOKEN" ]; then insta start -X POST -d '{}' >/dev/null; sleep 25; fi
+              echo "instagram: $(insta status | head -c 700)"
+            fi
             echo "google start: HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://stark.$sub.workers.dev/google/start?state=abcdefghijklmnop1234&challenge=$(printf 'a%.0s' $(seq 43))")  (302 = ready, 503 = no Google client yet)"
           ) 2>&1 | tee ci/server.log
       - name: Share the log
