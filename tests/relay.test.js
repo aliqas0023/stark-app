@@ -70,7 +70,7 @@ test("the phone is told whether the laptop is there, and when it comes and goes"
 
 test("a message for a side that is away waits for it, a little while only", async () => {
   let now = 1_000_000;
-  const r = new Relay(relayState(), () => now);
+  const r = new Relay(relayState(), {}, () => now);
   const phone = socket("phone");
   await r.join(phone, "phone", TOKEN);
   await r.message(phone, "v1.first");
@@ -93,7 +93,7 @@ test("only sealed messages of a sane size pass; anything else is refused", async
 
 test("the phone can ask if the laptop is still there (its last sign of life)", async () => {
   let now = 5_000_000;
-  const r = new Relay(relayState(), () => now);
+  const r = new Relay(relayState(), {}, () => now);
   const laptop = socket("laptop"), phone = socket("phone");
   await r.join(laptop, "laptop", TOKEN);
   await r.join(phone, "phone", TOKEN);
@@ -112,4 +112,9 @@ test("the relay's address checks the room and side before anything else", async 
   assert.equal(res.status, 400);
   const res2 = await worker.fetch(new Request("https://x/v1/remote/" + "c".repeat(32) + "?side=phone&token=" + TOKEN), {});
   assert.equal(res2.status, 426, "it is a WebSocket address");
+});
+
+test("Cloudflare makes the relay with its settings second: the relay still has a clock", () => {
+  const r = new Relay(relayState(), { RELAY: {}, PER_IP: {} });
+  assert.equal(typeof r.now(), "number");
 });

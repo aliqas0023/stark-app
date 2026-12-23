@@ -102,10 +102,11 @@ async function sha256Hex(text) {
 }
 
 export class Relay {
-  constructor(state, now = () => Date.now()) {
+  // Cloudflare makes it with (state, env); tests add a clock as the third
+  constructor(state, env, now) {
     this.state = state;
     this.storage = state.storage;
-    this.now = now;
+    this.now = typeof now === "function" ? now : () => Date.now();
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); } catch (_) {}
   }
 
