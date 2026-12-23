@@ -763,3 +763,12 @@ button, [role=button], .row, .choice, .side-item { -webkit-user-select: none; us
 .pm-row i.yes { width: 1.05rem; height: .55rem; border-left: 2.4px solid var(--muted); border-bottom: 2.4px solid var(--muted);
   transform: rotate(-45deg) translateY(-2px); border-radius: 1px; }
 .pm-row i.yes.pro { border-color: #F2C46D; }
+
+/* Android resizes the page itself when the keyboard comes: animating the height on top of that, or redrawing a blur
+   behind the tabs on every frame, made the keyboard stutter. So on Android: no height animation, no blur. */
+.plat-android .app { transition: none; }
+.plat-android .tabbar, .plat-android .page-top, .plat-android .scrim, .plat-android .sheet-scrim, .plat-android .premium {
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.plat-android .tabbar { background: #04111E; }
+.plat-android .page-top { background: rgba(7, 26, 43, .97); }
+.plat-android .box, .plat-android .box:focus-within { transition: none; box-shadow: none; }

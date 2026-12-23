@@ -2072,6 +2072,7 @@ function listen(p, event, fn) {
   } catch (_) { /* a missing event must never stop the app */ }
 }
 function watchKeyboard() {
+  if (platformName() === "android") return watchAndroidKeyboard();
   if (platformName() !== "ios") return;
   const kb = plugin("Keyboard");
   let told = false;   // the plugin gave a height, so the visible-area fallback stays quiet
@@ -2081,6 +2082,32 @@ function watchKeyboard() {
   }
   const vv = window.visualViewport;
   if (vv) vv.addEventListener("resize", () => { if (!told) keyboardInset(coveredBelow(window.innerHeight, vv.height, vv.offsetTop)); });
+}
+
+/* Android makes the page smaller by itself when the keyboard comes. The app only notices it as it starts (so the
+   tabs step aside at once and the typing box sits right on the keyboard) and keeps the chat at its end. */
+function watchAndroidKeyboard() {
+  const open = (on) => {
+    if (document.body.classList.contains("kb-open") === on) return;
+    const wasAtBottom = nearBottom();
+    document.body.classList.toggle("kb-open", on);
+    if (on && wasAtBottom) setTimeout(() => scrollDown(true), 120);
+  };
+  const kb = plugin("Keyboard");
+  let told = false;
+  if (kb) {
+    listen(kb, "keyboardWillShow", () => { told = true; open(true); });
+    listen(kb, "keyboardDidShow", () => { told = true; open(true); });
+    listen(kb, "keyboardWillHide", () => open(false));
+    listen(kb, "keyboardDidHide", () => open(false));
+  }
+  // without the plugin: the page shrinking by more than a keyboard's height while typing means it is up
+  let tall = window.innerHeight;
+  window.addEventListener("resize", () => {
+    if (told) return;
+    tall = Math.max(tall, window.innerHeight);
+    open(tall - window.innerHeight > 150 && document.activeElement === els.input);
+  });
 }
 
 async function readVersion() {
@@ -2501,6 +2528,7 @@ async function nativeLook() {
 }
 
 function boot() {
+  try { document.documentElement.classList.add("plat-" + platformName()); } catch (_) {}
   // updates come first: a fault in any step below must never keep a fix from reaching the phone. The check starts as
   // soon as the app knows which copy is running (below); this timer only makes sure it happens even if that fails.
   let checked = false;

@@ -86,6 +86,39 @@ async def main():
         await ip.click("#open-side")
         await ip.wait_for_timeout(300)
         check(await ip.evaluate("document.querySelector('.app').classList.contains('side-open')"), "[iphone] buttons work (the side menu opens)")
+
+        # inside the Android app: Android resizes the page itself when the keyboard comes, so nothing may animate the
+        # page's height or blur behind the tabs while it does (that made the keyboard stutter), and the tabs step aside
+        an = await ctx.new_page()
+        an_errors = []
+        an.on("pageerror", lambda e: an_errors.append(str(e)))
+        await an.add_init_script("""
+          window.__kb = {};
+          window.Capacitor = {
+            isNativePlatform: () => true, getPlatform: () => "android", isPluginAvailable: (n) => n === "Keyboard",
+            convertFileSrc: (u) => u,
+            Plugins: { Keyboard: { addListener: (ev, fn) => { window.__kb[ev] = fn; return Promise.resolve({ remove() {} }); } } },
+          };""")
+        await an.goto(f"http://127.0.0.1:{PORT}/www/")
+        await an.wait_for_selector("#input")
+        await an.wait_for_timeout(500)
+        check(await an.evaluate("document.documentElement.classList.contains('plat-android')"), "[android] the page knows it is on Android")
+        check(await an.evaluate("getComputedStyle(document.querySelector('.app')).transitionDuration") in ("0s", "0s, 0s"),
+              "[android] the page's height is never animated (Android resizes it at once)")
+        blur = await an.evaluate("getComputedStyle(document.querySelector('.tabbar')).backdropFilter")
+        check(blur in ("none", ""), f"[android] no blur behind the tabs to redraw while the keyboard moves ({blur})")
+        await an.click("#input")
+        await an.evaluate("window.__kb.keyboardWillShow && window.__kb.keyboardWillShow({ keyboardHeight: 300 })")
+        await an.wait_for_timeout(100)
+        check(await an.evaluate("document.body.classList.contains('kb-open')"), "[android] the keyboard is noticed as it starts to come up")
+        check(await an.locator("#tabbar").is_hidden(), "[android] the tabs step aside so the typing box sits on the keyboard")
+        check(await an.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--kb').trim() in {'': 1, '0px': 1}"),
+              "[android] no extra room is cut out (Android already made the page smaller)")
+        await an.evaluate("window.__kb.keyboardWillHide && window.__kb.keyboardWillHide()")
+        await an.wait_for_timeout(100)
+        check(not await an.evaluate("document.body.classList.contains('kb-open')") and await an.locator("#tabbar").is_visible(),
+              "[android] the tabs come back when the keyboard goes")
+        check(not an_errors, f"[android] no errors {an_errors}")
         await b.close()
 
 
