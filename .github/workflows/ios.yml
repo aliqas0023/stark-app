@@ -1,0 +1,100 @@
+name: Build Stark for iPhone
+
+# GitHub's Mac machines can keep a build waiting a long time. In "Build Stark" each new push cancelled the iPhone build
+# that was still waiting, so it rarely finished. Here it runs after "Build Stark" is done, one at a time: a build that
+# started always finishes, and only the newest waiting one is kept.
+on:
+  workflow_run:
+    workflows: ["Build Stark"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios
+  cancel-in-progress: false
+
+env:
+  VERSION_CODE: ${{ github.event.workflow_run.run_number || github.run_number }}
+  LLAMA_TAG: b13501   # llama.cpp release used by the offline brain on both systems (the same as in build.yml)
+
+jobs:
+  ios:
+    # only for a release that went out: "[no release]" and Android-only updates ("[android]") need no iPhone file
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success'
+      && !contains(github.event.workflow_run.head_commit.message, '[no release]')
+      && !contains(github.event.workflow_run.head_commit.message, '[android]')) }}
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Reuse llama.cpp for iPhone
+        id: xcfw
+        uses: actions/cache@v4
+        with:
+          path: plugins/stark-llama/ios/llama.xcframework
+          key: llama-xcframework-${{ env.LLAMA_TAG }}-xcode27-v1
+      - name: Build llama.cpp for iPhone (Metal)
+        if: steps.xcfw.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci
+          (
+            set -e
+            git clone --quiet --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
+            cd /tmp/llama.cpp
+            ./build-xcframework.sh ios-device
+            rm -rf "$GITHUB_WORKSPACE/plugins/stark-llama/ios/llama.xcframework"
+            cp -R build-apple/llama.xcframework "$GITHUB_WORKSPACE/plugins/stark-llama/ios/"
+            ls "$GITHUB_WORKSPACE/plugins/stark-llama/ios/llama.xcframework"
+          ) 2>&1 | tee ci/ios-llama.log | tail -60
+      - name: Build the iPhone app (unsigned, for AltStore)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci
+          (
+            set -e
+            sw_vers
+            xcodebuild -version
+            npm ci
+            npx cap sync ios
+            cd ios/App
+            xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              MARKETING_VERSION="1.0.$VERSION_CODE" CURRENT_PROJECT_VERSION="$VERSION_CODE" build
+            rm -rf Payload && mkdir Payload
+            cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+            ls Payload/App.app/Frameworks || true
+            zip -qry ../../Stark-iphone.ipa Payload
+          ) 2>&1 | tee ci/ios.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: Stark-iphone.ipa
+      # added to the release that "Build Stark" made for the same commit (v1.0.<its run number>)
+      - name: Add the iPhone file to the release
+        if: ${{ github.event_name == 'workflow_run' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ env.VERSION_CODE }}
+          name: Stark 1.0.${{ env.VERSION_CODE }}
+          files: Stark-iphone.ipa
+      - name: Share the log
+        if: always()
+        uses: ./.github/actions/share-log
+        with:
+          name: ios
+          status: ${{ job.status }}
+
