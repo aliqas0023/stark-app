@@ -54,8 +54,8 @@
    "size": 21472
   },
   "i18n.js": {
-   "sha256": "505bf2a73f015a0beeef0b511d5a8779c557b0a61a9b2aa51398413167669f82",
-   "size": 39454
+   "sha256": "5352084797c42d14caac5e3154f441f60d96ef3920f1351792f2e2283fbafb9c",
+   "size": 39827
   },
   "index.html": {
    "sha256": "82abf3022d830b3425ab551acb20d2c921d70134042627f64a2c3d248caecf67",
@@ -326,8 +326,8 @@
    "size": 10126184
   },
   "voice.js": {
-   "sha256": "cc05b16e890692ce545df581ee76e6305cb9b4ac5224eb6fd8c5b93d0bd71a51",
-   "size": 8434
+   "sha256": "b0329f44aed95ea92061230b7b0591c8a20d042da34e98ec58d7da8a62520dcc",
+   "size": 9829
   },
   "voicefx.js": {
    "sha256": "d4317e91b3f863d80e4ef1b158a06e45b764d6eb5036aa62426bf5a2f86fb60c",

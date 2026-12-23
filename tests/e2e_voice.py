@@ -135,6 +135,39 @@ async def main():
         check("ستارك" in await page.locator("#voice-ar").inner_text() or "Stark" in await page.locator("#voice-ar").inner_text(),
               "and in the Arabic list")
         check(await page.locator("#voice-style").count() == 0, "no separate switch: it is chosen like any voice")
+
+        # English speech that Groq refuses (its terms not yet accepted on that account) does not take the Arabic voice
+        # down with it, and the note says exactly why and what to do
+        await page.evaluate("document.getElementById('settings-page') && closeSettings && closeSettings()")
+        asked = []
+        async def picky(route):
+            body = json.loads(route.request.post_data or "{}")
+            asked.append(body)
+            if body["model"].endswith("english"):
+                await route.fulfill(status=400, headers={"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+                    body=json.dumps({"error": {"message": "The model `canopylabs/orpheus-v1-english` requires terms acceptance. Please have the org admin accept the terms at https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english",
+                                               "type": "invalid_request_error", "code": "model_terms_required"}}))
+            else:
+                await route.fulfill(status=200, headers={"Content-Type": "audio/wav", "Access-Control-Allow-Origin": "*"}, body=tone(0.3))
+        await page.unroute("https://api.groq.com/openai/v1/audio/speech")
+        await page.route("https://api.groq.com/openai/v1/audio/speech", picky)
+        await page.evaluate("""(() => { window.__notes = []; window.__phone = [];
+          Voice.setup({ onNote: (m) => window.__notes.push(m) });
+          window.speechSynthesis.speak = (u) => { window.__phone.push(u.text); setTimeout(() => u.onend && u.onend(), 10); }; })()""")
+        await page.evaluate("Voice.speak('هلا بيك. This part is in English. ورجعنا للعربي.')")
+        await page.wait_for_function("!Voice.isSpeaking()", timeout=20000)
+        models = [x["model"].split("-")[-1] for x in asked]
+        phone = await page.evaluate("window.__phone")
+        notes = await page.evaluate("window.__notes")
+        check(models.count("saudi") == 2, f"both Arabic pieces still came from Groq's voice {models}")
+        check(phone == ["This part is in English."], f"only the English piece used the phone's voice {phone}")
+        check(len(notes) == 1 and "console.groq.com" in notes[0] and ("شروط" in notes[0] or "terms" in notes[0].lower()),
+              f"the note says the English voice needs its terms accepted, and where {notes}")
+        asked.clear()
+        await page.evaluate("Voice.speak('Again in English.')")
+        await page.wait_for_function("!Voice.isSpeaking()", timeout=20000)
+        check(asked == [], f"a refused voice is not asked again right away {asked}")
+        check(len(await page.evaluate("window.__notes")) == 1, "and the note is not repeated")
         check(not errors, f"no errors {errors}")
         await b.close()
 
