@@ -151,6 +151,7 @@ jobs:
             thought=$(sed -n 's/^data: //p' /tmp/coder.b | grep -v '^\[DONE\]' | jq -rj '.choices[0].delta.reasoning_content // .choices[0].delta.reasoning // empty' 2>/dev/null | wc -c)
             echo "coder (Cloudflare): HTTP $coder, $(grep -i '^x-stark-backup' /tmp/coder.h | tr -d '\r'), thinking chars: $thought, answer (${#said} chars): $(printf '%s' "$said" | head -c 160 | tr '\n' ' ')"
             echo "plan: $(curl -s -H 'Origin: https://localhost' -H 'X-Stark-Device: ci-check-0000000000000001' https://stark.$sub.workers.dev/v1/plan | jq -c '{plan, used, limit}' 2>/dev/null)"
+            sleep 20   # a new part of the server needs a moment to be everywhere
             insta() { curl -s -m 100 -H "Authorization: Bearer $OWNER_KEY" -H 'Content-Type: application/json' "https://stark.$sub.workers.dev/instagram/$1" "${@:2}"; }
             echo "instagram door: $(curl -s "https://stark.$sub.workers.dev/instagram?hub.mode=subscribe&hub.verify_token=stark-insta-hello&hub.challenge=hello123")  (hello123 = Meta can connect)"
             if [ -n "$OWNER_KEY" ]; then

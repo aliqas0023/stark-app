@@ -331,7 +331,10 @@ export async function webhook(request, env) {
   if (!(await signed(raw, request.headers.get("X-Hub-Signature-256"), env.IG_APP_SECRET))) return new Response("no", { status: 403 });
   let events = [];
   try { events = readEvents(JSON.parse(new TextDecoder().decode(raw))); } catch (_) { /* not ours */ }
-  if (events.length) await main(env, "/events", { events });
+  if (events.length) {
+    // not taken: Meta sends the same message again later
+    try { if (!(await main(env, "/events", { events })).ok) return new Response("later", { status: 503 }); } catch (_) { return new Response("later", { status: 503 }); }
+  }
   return new Response("ok");
 }
 
@@ -341,6 +344,8 @@ export async function owner(request, env, what) {
   if (!env.OWNER_KEY || !env.INSTA) return new Response("not set up", { status: 503 });
   if (!given || (await sha(given)) !== (await sha(env.OWNER_KEY))) return new Response("no", { status: 401 });
   if (!["status", "start", "pause", "try"].includes(what)) return new Response("not found", { status: 404 });
-  const r = await main(env, "/" + what, request.method === "POST" ? await request.json().catch(() => ({})) : {});
+  const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+  let r;
+  try { r = await main(env, "/" + what, body); } catch (e) { return new Response(JSON.stringify({ error: "not ready: " + String(e.message || e).slice(0, 160) }), { status: 503, headers: { "Content-Type": "application/json" } }); }
   return new Response(await r.text(), { status: r.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
