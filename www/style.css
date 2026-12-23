@@ -746,3 +746,20 @@ button, [role=button], .row, .choice, .side-item { -webkit-user-select: none; us
 .pm-plan strong.pm-unl { font-size: 1.45rem; line-height: 1.65; background: linear-gradient(90deg, #F2C46D, #E58FD0); -webkit-background-clip: text;
   background-clip: text; color: transparent; }
 .pm-fair { margin: -.4rem 0 .9rem; color: var(--muted); font-size: .74rem; line-height: 1.6; }
+
+/* the plans side by side, feature by feature */
+.pm-table { margin: .3rem 0 1rem; padding: .3rem 0 .2rem; border-radius: 1.3rem; background: rgba(6, 23, 39, .55);
+  border: 1px solid rgba(255, 255, 255, .08); }
+.pm-row { display: grid; grid-template-columns: 1fr 4.2rem 5.6rem; align-items: center; gap: .4rem; min-height: 3rem; padding: .45rem 1rem; }
+.pm-row + .pm-row { border-top: 1px solid rgba(255, 255, 255, .045); }
+.pm-row span { font-size: .93rem; line-height: 1.5; color: var(--text); }
+.pm-row b, .pm-row i { justify-self: center; font-style: normal; text-align: center; }
+.pm-head { min-height: 2.6rem; }
+.pm-head span, .pm-head b { font-size: .86rem; font-weight: 700; color: var(--muted); }
+.pm-head b.pro { color: #FFE2A8; padding: .15rem .6rem; border-radius: 999px; background: linear-gradient(135deg, rgba(242, 196, 109, .22), rgba(229, 143, 208, .15)); }
+.pm-row i { font-size: .95rem; font-weight: 700; color: var(--text-2); }
+.pm-row i.pro { color: #FFE2A8; }
+.pm-row i.pm-unl { font-size: .82rem; background: linear-gradient(90deg, #F2C46D, #E58FD0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pm-row i.yes { width: 1.05rem; height: .55rem; border-left: 2.4px solid var(--muted); border-bottom: 2.4px solid var(--muted);
+  transform: rotate(-45deg) translateY(-2px); border-radius: 1px; }
+.pm-row i.yes.pro { border-color: #F2C46D; }

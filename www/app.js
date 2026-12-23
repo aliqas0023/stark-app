@@ -1203,7 +1203,11 @@ function renderPremium() {
   pill.classList.toggle("on", pro);
   $("#premium-pill-text").textContent = pro ? "Premium ✓" : "Premium";
   if ($("#premium").hidden) return;
-  $("#pm-free-n").textContent = (p && p.free) || 40;
+  $("#pm-free-msgs").textContent = (p && p.free) || 40;
+  $("#pm-free-img").textContent = (p && p.images && p.images.free) || 5;
+  $("#pm-pro-img").textContent = (p && p.images && p.images.pro) || 20;
+  $("#pm-free-voice").textContent = (p && p.voice && p.voice.free) || 60;
+  $("#pm-pro-voice").textContent = (p && p.voice && p.voice.pro) || 400;
   $("#pm-active").hidden = !pro && !own;
   $("#pm-active").textContent = own ? t("pmOwnKey") : pro ? t("pmActive", { date: fmtDate(p.until) }) : "";
   $("#pm-buy").hidden = pro || own;

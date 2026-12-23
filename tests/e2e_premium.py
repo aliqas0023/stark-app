@@ -21,8 +21,8 @@ async def main():
     srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "-d", str(WWW)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.8)
-    plan = {"plan": "free", "used": 12, "limit": 40, "until": 0, "free": 40, "pro": 200, "price": "5$ بالشهر",
-            "contact": "https://wa.me/000"}
+    plan = {"plan": "free", "used": 12, "limit": 40, "until": 0, "free": 40, "pro": 1000, "price": "5$ بالشهر",
+            "contact": "https://wa.me/000", "images": {"free": 5, "pro": 20}, "voice": {"free": 60, "pro": 400}}
     try:
         async with async_playwright() as p:
             b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -60,6 +60,11 @@ async def main():
             check(await page.locator("#settings").is_hidden(), "Settings stay closed")
             offer = await page.locator("#premium").inner_text()
             check("Unlimited" in offer and "40" in offer, "it compares the free day with unlimited Premium")
+            rows = await page.locator(".pm-table .pm-row").count()
+            check(rows >= 8, f"feature by feature, Free beside Premium ({rows} rows)")
+            pics = await page.locator(".pm-row").nth(2).inner_text()
+            check("5" in pics and "20" in pics, f"with the real picture allowance of each [{pics!r}]")
+            check(await page.locator(".pm-row i.yes.pro").count() >= 5, "and ticks for what both have")
             check("5$" in offer, "and shows the price")
             check(await page.locator("#pm-contact").is_visible(), "with a button to reach the owner")
             check("12" in await page.locator("#pm-used").inner_text(), "and how much of today is used")

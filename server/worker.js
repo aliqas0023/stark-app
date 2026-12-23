@@ -645,7 +645,9 @@ async function planFor(env, device, now) {
   const lim = limits(env);
   const base = env.METER ? await call(env.METER, device, "/status", { day: today(now), now, lim })
     : { plan: "free", used: 0, limit: lim.free, until: 0 };
-  return { ...base, free: lim.free, pro: lim.pro, price: env.PRICE || "", contact: env.CONTACT || "" };
+  return { ...base, free: lim.free, pro: lim.pro, price: env.PRICE || "", contact: env.CONTACT || "",
+    // what each plan gives, for the comparison on the Premium page
+    images: { free: lim.imageFree, pro: lim.imagePro }, voice: { free: lim.voiceFree, pro: lim.voicePro } };
 }
 
 async function redeem(request, env, origin, device, now) {
