@@ -7,20 +7,33 @@
 const Local = (() => {
   const words = typeof I18n !== "undefined" ? I18n : typeof require === "function" ? require("./i18n.js") : null;
   const t = (key, vars) => (words ? words.t(key, vars) : key);
+  const cap = window.Capacitor;
+  const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const platform = native && cap.getPlatform ? cap.getPlatform() : "web";
+  /* Google's Gemma 4 E2B, in the form each phone runs best: on iPhone the GPU (Metal) reads Q4_K_M; on Android the
+     CPU has a fast path for Q4_0 (llama.cpp rearranges it for ARM's dot-product instructions). About 3 GB, so it runs
+     only in the phone's own engine (the page engine can't hold it), and most of it (its per-layer word tables) stays
+     in the file instead of in memory. */
+  const GEMMA = {
+    ios: { file: "gemma-4-E2B-it-Q4_K_M.gguf", sizeMB: 3107, detail: "Gemma 4 E2B · iPhone" },
+    android: { file: "gemma-4-E2B-it-Q4_0.gguf", sizeMB: 3041, detail: "Gemma 4 E2B · Android" },
+  }[platform];
   const MODELS = [
-    {
-      id: "qwen3-0.6b", get title() { return t("mFast"); }, detail: "Qwen3 0.6B", sizeMB: 397,
-      file: "Qwen3-0.6B-Q4_K_M.gguf",
-      url: "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
-      get note() { return t("mFastNote"); },
+    GEMMA && {
+      id: "gemma4-e2b", get title() { return t("mGemma"); }, detail: GEMMA.detail, sizeMB: GEMMA.sizeMB,
+      file: GEMMA.file, url: "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/" + GEMMA.file,
+      get note() { return t("mGemmaNote"); }, format: "gemma", nativeOnly: true,
+      sampling: { temp: 0.8, topP: 0.95, topK: 64, repeat: 1.05 },   // close to Google's own settings for Gemma
     },
     {
-      id: "qwen3-1.7b", get title() { return t("mSmart"); }, detail: "Qwen3 1.7B", sizeMB: 1107,
+      id: "qwen3-1.7b", get title() { return t("mLight"); }, detail: "Qwen3 1.7B", sizeMB: 1107,
       file: "Qwen3-1.7B-Q4_K_M.gguf",
       url: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
-      get note() { return t("mSmartNote"); },
+      get note() { return t("mLightNote"); }, format: "chatml",
     },
-  ];
+  ].filter(Boolean);
+  // brains that were offered before and are gone now: forgotten, and their file removed from the phone
+  const RETIRED = { "qwen3-0.6b": "Qwen3-0.6B-Q4_K_M.gguf" };
   const KEY = "stark.local";
   const N_CTX = 4096;
   const MAX_CHARS = 6000;
@@ -28,8 +41,6 @@ const Local = (() => {
   const ENGINE_VERSION = 1;   // a new native engine gets another chance after earlier failures
   const SAMPLING = { temp: 0.7, topP: 0.8, topK: 20, repeat: 1.1 };
 
-  const cap = window.Capacitor;
-  const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const FS = native ? cap.Plugins.Filesystem : null;
   const NB = native && cap.isPluginAvailable && cap.isPluginAvailable("StarkLlama") ? cap.Plugins.StarkLlama : null;
 
@@ -42,7 +53,22 @@ const Local = (() => {
   let downloading = null; // {id, abort}
   let last = null;        // how the latest answer went: {engine, backend, speed}
 
-  const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
+  /** What the phone remembers, without brains that are no longer offered (their files are cleared away once). */
+  function saved() {
+    const s = read();
+    const known = (id) => MODELS.some((m) => m.id === id);
+    const gone = [...new Set([s.installed].concat(Array.isArray(s.have) ? s.have : []))].filter((id) => id && !known(id));
+    if (!gone.length) return s;
+    for (const id of gone) {
+      if (native && RETIRED[id]) FS.deleteFile({ path: "models/" + RETIRED[id], directory: "DATA" }).catch(() => {});
+    }
+    const have = (Array.isArray(s.have) ? s.have : []).filter(known);
+    const fixed = Object.assign({}, s, { have, installed: known(s.installed) ? s.installed : have[0] || null });
+    if (!fixed.installed) delete fixed.installed;
+    localStorage.setItem(KEY, JSON.stringify(fixed));
+    return fixed;
+  }
   const save = (v) => localStorage.setItem(KEY, JSON.stringify(v));
   const patch = (v) => save(Object.assign(saved(), v));
   const model = (id) => MODELS.find((m) => m.id === id) || null;
@@ -178,6 +204,7 @@ const Local = (() => {
         loadedId = id;
         return;
       }
+      if (m.nativeOnly) throw new Error(t("lNativeOnly") + (saved().nativeError ? " (" + saved().nativeError + ")" : ""));
       const e = await makeEngine();
       const progressCallback = ({ loaded, total }) => onProgress && total && onProgress(loaded / total);
       if (native) {
@@ -251,6 +278,26 @@ const Local = (() => {
     return s + "<|im_start|>assistant\n<think>\n\n</think>\n\n";
   }
 
+  /** Gemma 4's chat form (the engine adds the start-of-text mark itself). Without <|think|> it answers straight away. */
+  function gemma(messages) {
+    let s = "";
+    for (const m of messages) s += "<|turn>" + (m.role === "assistant" ? "model" : m.role) + "\n" + m.content + "<turn|>\n";
+    return s + "<|turn>model\n";
+  }
+
+  /** The prompt in the form the loaded brain was taught. */
+  function promptFor(messages, id) {
+    const m = model(id || loadedId || installedId());
+    return m && m.format === "gemma" ? gemma(messages) : chatml(messages);
+  }
+
+  function systemPart(system, id) {
+    const m = model(id || loadedId || installedId());
+    return m && m.format === "gemma" ? "<|turn>system\n" + system + "<turn|>\n" : "<|im_start|>system\n" + system + "<|im_end|>\n";
+  }
+
+  const samplingFor = (id) => Object.assign({}, SAMPLING, (model(id || loadedId) || {}).sampling || {});
+
   /** Drops the oldest half of the conversation (the system message and the newest message stay). */
   function shorter(messages) {
     const head = messages[0] && messages[0].role === "system" ? [messages[0]] : [];
@@ -268,7 +315,7 @@ const Local = (() => {
     const handle = await NB.addListener("text", (d) => { if (d && d.id === id) { queue.push(d.text); poke(); } });
     const onAbort = () => { NB.stop().catch(() => {}); };
     if (signal) signal.addEventListener("abort", onAbort);
-    NB.generate({ id, prompt, maxTokens: MAX_TOKENS, ...SAMPLING })
+    NB.generate({ id, prompt, maxTokens: MAX_TOKENS, ...samplingFor() })
       .then((r) => { finished = { r: r || {} }; poke(); }, (e) => { finished = { e }; poke(); });
     try {
       for (;;) {
@@ -288,7 +335,7 @@ const Local = (() => {
       only has to read the person's words. */
   async function prime(system) {
     if (kind !== "native" || !system) return;
-    try { await NB.generate({ id: "prime", prompt: "<|im_start|>system\n" + system + "<|im_end|>\n", maxTokens: 0, ...SAMPLING }); }
+    try { await NB.generate({ id: "prime", prompt: systemPart(system), maxTokens: 0, ...samplingFor() }); }
     catch (_) { /* only a head start */ }
   }
 
@@ -297,7 +344,7 @@ const Local = (() => {
     const clean = thinkFilter();
     let firstAt = 0;
     for (let tries = 0; ; tries++) {
-      const run = nativeRun(chatml(msgs), signal);
+      const run = nativeRun(promptFor(msgs), signal);
       let step, r;
       try {
         while (!(step = await run.next()).done) {
@@ -380,6 +427,7 @@ const Local = (() => {
   }
 
   return { MODELS, prime, stats, model, native, installedId, ready, downloaded, has, use, download, remove, answer, ensureLoaded, fit, thinkFilter, chatml,
+    gemma, promptFor, platform,
     isDownloading: () => !!downloading,
     engineKind: () => kind,
     backend: () => (kind === "native" ? saved().backend || "" : kind === "web" ? "web" : ""),

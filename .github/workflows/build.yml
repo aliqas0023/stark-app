@@ -127,6 +127,15 @@ jobs:
         with:
           name: ios
           path: Stark-iphone.ipa
+      # GitHub's Mac machines can keep this job waiting a long time: the update goes out without it (release below),
+      # and the iPhone file is added to the same release whenever this build finishes
+      - name: Add the iPhone file to the release
+        if: ${{ github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[no release]') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Stark 1.0.${{ github.run_number }}
+          files: Stark-iphone.ipa
       - name: Share the log
         if: always()
         uses: ./.github/actions/share-log
@@ -217,9 +226,10 @@ jobs:
           status: ${{ job.status }}
 
   release:
-    needs: [android, ios]
+    # Android's app and the new pages for both phones go out as soon as Android is built (the iPhone file follows)
+    needs: [android]
     # "[no release]" in the commit message: build and check only, phones get nothing new
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[no release]') && (needs.android.result == 'success' || needs.ios.result == 'success') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[no release]') && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const store = { _d: {}, getItem(k) { return this._d[k] || null; }, setItem(k, v) { this._d[k] = String(v); } };
 global.localStorage = store;
 
-const MODEL_FILE = "Qwen3-0.6B-Q4_K_M.gguf";
+const MODEL_FILE = "Qwen3-1.7B-Q4_K_M.gguf";
 
 function phone({ load, generate }) {
   const listeners = [];
@@ -35,7 +35,7 @@ function phone({ load, generate }) {
   return { calls, listeners, window: { Capacitor } };
 }
 
-function freshLocal(win, installed = "qwen3-0.6b") {
+function freshLocal(win, installed = "qwen3-1.7b") {
   global.window = win;
   if (installed && !store._d["stark.local"]) store.setItem("stark.local", JSON.stringify({ installed }));
   delete require.cache[require.resolve("../www/local.js")];
@@ -111,7 +111,7 @@ test("when the native brain cannot start, the in-page brain answers instead", as
   const evs = await collect(Local.answer({ messages: chat }));
   assert.equal(textOf(evs), "من الاحتياط");
   assert.equal(urls.length, 1);
-  assert.match(urls[0], /_capacitor_file_\/data\/app\/files\/models\/Qwen3-0\.6B-Q4_K_M\.gguf$/);
+  assert.match(urls[0], /_capacitor_file_\/data\/app\/files\/models\/Qwen3-1\.7B-Q4_K_M\.gguf$/);
   assert.equal(Local.engineKind(), "web");
   assert.equal(JSON.parse(store.getItem("stark.local")).nativeFails, 1);
 
@@ -131,7 +131,7 @@ test("when the native brain cannot start, the in-page brain answers instead", as
 });
 
 test("a native success clears earlier failures", async () => {
-  store.setItem("stark.local", JSON.stringify({ installed: "qwen3-0.6b", nativeFails: 1, engine: 1 }));
+  store.setItem("stark.local", JSON.stringify({ installed: "qwen3-1.7b", nativeFails: 1, engine: 1 }));
   const p = phone({ load: async () => ({ backend: "Metal" }), generate: async (o, emit) => { emit("ok"); return { tokens: 1 }; } });
   const Local = freshLocal(p.window);
   await collect(Local.answer({ messages: chat }));

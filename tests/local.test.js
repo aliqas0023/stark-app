@@ -28,7 +28,7 @@ test("the small brain gets text only and the newest messages", () => {
 });
 
 test("models are listed with sizes and download addresses", () => {
-  assert.ok(Local.MODELS.length >= 2);
+  assert.ok(Local.MODELS.length >= 1, "in a browser only the light brain (the page engine can hold it)");
   for (const m of Local.MODELS) assert.match(m.url, /^https:\/\/huggingface\.co\/.+\.gguf$/);
   assert.equal(Local.ready(), false);
 });

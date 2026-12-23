@@ -23,13 +23,14 @@ const StarkLlama = {
 global.window = {
   Capacitor: {
     isNativePlatform: () => true,
+    getPlatform: () => "android",
     isPluginAvailable: (n) => n === "StarkLlama",
     convertFileSrc: (u) => u,
     Plugins: { StarkLlama, Filesystem },
   },
 };
 global.localStorage = { _d: {}, getItem(k) { return this._d[k] || null; }, setItem(k, v) { this._d[k] = String(v); } };
-const FAST = "qwen3-0.6b", SMART = "qwen3-1.7b";
+const FAST = "gemma4-e2b", SMART = "qwen3-1.7b";
 const fileOf = (id) => "models/" + require("../www/local.js").model(id).file;
 
 // a phone from before this change: it remembers only the one model it had
