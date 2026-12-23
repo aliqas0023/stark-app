@@ -2,12 +2,12 @@
  "native": 5,
  "files": {
   "app.js": {
-   "sha256": "f4bcae23d113c9860f1f9852ccd0d565125b51945537b32f8d411d9817677923",
-   "size": 114619
+   "sha256": "7a05161ad56abb8966b6abc7a174649c5383b768183e3469eedb3301bfba68a0",
+   "size": 115381
   },
   "brain.js": {
-   "sha256": "8bff46f3740eccb7ba0de034a815c35d8354704abe072afdd7398a80845e79b7",
-   "size": 36789
+   "sha256": "6801168e2505fe08de7257f21f59fc2a4d4ad34dd01f8215f596ad6cf725836a",
+   "size": 37340
   },
   "explore.js": {
    "sha256": "a19340b52446afb40fc3df19d04c1201915e38f2c0d206caea34ab77f5975b7a",
@@ -90,8 +90,8 @@
    "size": 4310
   },
   "remote.js": {
-   "sha256": "2c209366f404f9b8e3a866960bf5f6fc939265f0cedfcea78e342b61f3434b6e",
-   "size": 9765
+   "sha256": "214ea5cd3ab9b1aab61f557f7639a7bbbfcd939113fe34aee51011a2490d879c",
+   "size": 11128
   },
   "reveal.js": {
    "sha256": "48210dc34cdfa239c1273ad01f3581ca54978c552c658edab96862018f86f295",

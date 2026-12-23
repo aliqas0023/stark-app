@@ -66,7 +66,11 @@
   const PHONE_RULES =
     "The user is talking to you from the Stark app on their phone. Keep answers well organised and easy to read " +
     "on a phone screen. When you write code, write complete working code in fenced code blocks with the language " +
-    "name; the app has a Copy button under each block.";
+    "name; the app has a Copy button under each block. You can't open or change anything on the user's laptop or PC " +
+    "from here yourself. When they ask for something on their laptop, the app sends it to Stark on the laptop by " +
+    "itself once the phone is linked to it; if you are answering such a request, the laptop isn't linked or isn't " +
+    "on: tell them in one or two lines to open Stark on the laptop (and link the phone once: in the laptop's Stark " +
+    "Settings press «اربط تلفوني» and scan the code), then send it again. Don't list other things you could do instead.";
 
   const BUILD_RULES =
     "When the user asks you to build or design something they can see or use (a page, app, game, calculator, chart, " +

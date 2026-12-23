@@ -78,3 +78,14 @@ test("the laptop's tools have words for what it is doing", () => {
   assert.equal(Remote.label("run_code", "ar"), "يشغّل الكود ويتأكد منه");
   assert.ok(Remote.label("something_new", "en").includes("laptop"));
 });
+
+test("Auto sends work for the laptop there, and keeps plain questions on the phone", () => {
+  const R = require("../www/remote.js");
+  for (const yes of ["افتح this pc", "شغّل الكود عاللابتوب", "سكر كروم بلابتوبي", "Open my laptop's Downloads folder",
+    "شوف الشاشة شنو بيها", "افتح مجلد التنزيلات", "on the laptop, run the snake game", "طفي الحاسبة"]) {
+    assert.equal(R.wantsLaptop(yes), true, yes);
+  }
+  for (const no of ["شنو أحسن لابتوب أشتريه؟", "هلا شلونك", "اكتبلي قصيدة عن بغداد", "سويلي لعبة ثعبان", "", "what is a computer?"]) {
+    assert.equal(R.wantsLaptop(no), false, no);
+  }
+});

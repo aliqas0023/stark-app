@@ -77,8 +77,8 @@ function saveSettings(patch) {
   const langChanged = patch.uiLang && patch.uiLang !== settings.uiLang;
   settings = Object.assign({}, settings, patch);
   Store.set("settings", settings);
-  if (patch.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
-  else if (patch.mode && patch.mode !== "laptop") Remote.stop();
+  if ((patch.mode === "laptop" || patch.mode === "auto") && settings.remote) Remote.start(settings.remote).catch(() => {});
+  else if (patch.mode && patch.mode !== "laptop" && patch.mode !== "auto") Remote.stop();
   if (langChanged) relabel();
   applySettings();
 }
@@ -719,6 +719,8 @@ async function* brainStream(messages, hasImages, signal, view) {
 
 async function runAnswer(view) {
   if (settings.mode === "laptop") return runOnLaptop(view);
+  // Auto: something to do on the laptop goes to the laptop by itself, when it is linked and there
+  if (settings.mode === "auto" && settings.remote && await laptopFor(state.chat)) return runOnLaptop(view);
   const chat = state.chat;
   const history = chat.messages.slice();
   const last = history[history.length - 1];
@@ -797,6 +799,14 @@ async function runAnswer(view) {
   view.set(full);
   view.finish(true);
   return full;
+}
+
+/** In Auto, should this message be done by the laptop? Only when it asks for something there and the laptop answers now. */
+async function laptopFor(chat) {
+  const last = chat && chat.messages[chat.messages.length - 1];
+  if (!last || last.role !== "user" || !Remote.wantsLaptop(last.content)) return false;
+  if (Remote.isLaptopHere()) return true;
+  try { return await Remote.ready(settings.remote, 2500); } catch (_) { return false; }
 }
 
 /* ---------- the laptop answers: the message goes to Stark on the laptop and its answer comes back as it is written ---------- */
@@ -2552,7 +2562,7 @@ function boot() {
   step(renderPremium);
   step(() => { if (!ownKey()) refreshPlan().catch(() => {}); });   // the Premium pill shows the plan from the start
   step(() => {   // with the laptop chosen, its line opens at once so the first message goes straight through
-    if (settings.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
+    if ((settings.mode === "laptop" || settings.mode === "auto") && settings.remote) Remote.start(settings.remote).catch(() => {});
     Remote.on((ev) => { if (ev.type === "status") showBrain(); });
   });
   step(() => { if (wide.matches) renderSide(); });
@@ -2580,7 +2590,7 @@ function boot() {
       checkUpdate(false).catch(() => {});
     });
     listen(app, "resume", () => {
-      if (settings.mode === "laptop" && settings.remote) Remote.start(settings.remote).catch(() => {});
+      if ((settings.mode === "laptop" || settings.mode === "auto") && settings.remote) Remote.start(settings.remote).catch(() => {});
       // back after a long time away counts as opening the app again
       if (leftAt && Date.now() - leftAt > AWAY_NEW_CHAT && !state.busy && !state.voiceMode && state.chat) newChat();
       if (leftAt && Date.now() - leftAt > 60e3) launchedAt = Date.now();

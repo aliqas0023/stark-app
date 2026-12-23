@@ -194,7 +194,18 @@ const Remote = (() => {
   };
   const label = (name, lang) => (LABELS[lang === "en" ? "en" : "ar"][name]) || (lang === "en" ? "Working on the laptop…" : "يشتغل باللابتوب…");
 
-  return { derive, seal, open, start, stop, ready, send, on, label, isLaptopHere: () => laptop, b64url, unb64url };
+  /* Is this message something to do on the laptop? A laptop word with an action ("open This PC", "شغّل الكود عاللابتوب"),
+     or saying where ("على اللابتوب", "بلابتوبي"). Plain questions about laptops (which one to buy) stay on the phone. */
+  const PLACE = /(?:this\s*pc|my\s*(?:pc|laptop|computer)|on\s+(?:the|my)\s+(?:pc|laptop|computer)|(?:على|عال|بال|ب|لل|من)\s*(?:ال)?(?:لابتوب|لابتوبي|حاسب[ةه]|حاسبتي|كمبيوتر|كمبيوتري|حاسوب)|لابتوبي|حاسبتي|كمبيوتري)/i;
+  const THING = /(?:\bpc\b|laptop|computer|desktop|windows|لابتوب|حاسب[ةه]|كمبيوتر|حاسوب|سطح\s*المكتب|ويندوز|الشاشة|شاشتي|مجلد|ملفاتي|this\s*pc)/i;
+  const ACTION = /(?:^|\s)(?:افتح|فتح|افتحلي|شغّ?ل|شغلي|سدّ?|سكّ?ر|اغلق|طفّ?ي|ط[ف]يه|انسخ|انقل|احذف|امسح|رتّ?ب|نزّ?ل|حمّ?ل|اكتب|دوّ?ر|ابحث|اعرض|شوف|صوّ?ر|ارفع|خلّ?ي|سوّ?ي|حط|ابدأ|open|close|run|start|launch|shut\s*down|restart|delete|copy|move|show|find|type|install)/i;
+  function wantsLaptop(text) {
+    const t = String(text || "").slice(0, 600);
+    if (!t.trim()) return false;
+    return PLACE.test(t) || (THING.test(t) && ACTION.test(t));
+  }
+
+  return { derive, seal, open, start, stop, ready, send, on, label, isLaptopHere: () => laptop, wantsLaptop, b64url, unb64url };
 })();
 if (typeof window !== "undefined") window.Remote = Remote;
 if (typeof module !== "undefined" && module.exports) module.exports = Remote;
