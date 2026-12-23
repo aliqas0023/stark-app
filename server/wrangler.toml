@@ -70,6 +70,9 @@ binding = "AI"
 [vars]
 FREE_DAILY = "40"
 PRO_DAILY = "1000"   # Premium is shown as unlimited: this is only a fair-use cap against automated abuse
+IG_APP_ID = "2023893128570260"   # Stark's app at Meta (a public number)
+IG_NAME = "stark.ai1"            # the only Instagram account that can be linked
+IG_LOGIN = ""                    # Meta's "Facebook Login for Business" configuration, when there is one
 IG_VERIFY = "stark-insta-hello"   # the word typed in Meta's "Verify token" box; it opens nothing: every message is checked by its signature
 PRICE = ""
 CONTACT = ""

@@ -163,6 +163,11 @@ export class Insta {
     const { pathname } = new URL(request.url), body = await request.json().catch(() => ({}));
     if (pathname === "/events") { const n = await this.take(body.events || [], "webhook"); return Response.json({ ok: true, taken: n }); }
     if (pathname === "/start") { await this.db.delete("paused"); await this.db.delete("me"); await this.wake(0); return Response.json({ ok: true }); }
+    if (pathname === "/link") {   // the owner signed in: the page's key is kept here, and nowhere else
+      await this.db.put("token", { mark: "linked", value: String(body.token || ""), at: this.now() });
+      await this.db.delete("me"); await this.db.delete("paused"); await this.db.delete("look"); await this.wake(500);
+      return Response.json({ ok: true });
+    }
     if (pathname === "/pause") { await this.db.put("paused", true); return Response.json({ ok: true }); }
     if (pathname === "/try") {
       try { return Response.json({ answer: tidy(await answerTo(this.env, { text: String(body.text || "").slice(0, 600), post: String(body.post || "").slice(0, 1500) }, this.now()), "") }); } catch (e) { return Response.json({ error: e.message }); }
@@ -189,9 +194,10 @@ export class Insta {
   }
 
   async token() {
-    const given = this.env.IG_TOKEN || "";
+    const given = this.env.IG_TOKEN || "", kept = await this.db.get("token");
+    if (kept && kept.mark === "linked") return kept.value;
     if (!given) return "";
-    const mark = await sha(given), kept = await this.db.get("token");
+    const mark = await sha(given);
     if (!kept || kept.mark !== mark) { await this.db.put("token", { mark, value: given, at: this.now() }); return given; }
     // Instagram's own keys live sixty days: a new one is asked for every week
     if (/^IG/.test(kept.value) && this.now() - kept.at > 7 * DAY) {
@@ -336,6 +342,45 @@ export async function webhook(request, env) {
     try { if (!(await main(env, "/events", { events })).ok) return new Response("later", { status: 503 }); } catch (_) { return new Response("later", { status: 503 }); }
   }
   return new Response("ok");
+}
+
+/* Linking the account: the owner opens /instagram/connect, says yes on Facebook's own page, and comes back. The key goes from
+   Meta straight into the server; nobody has to copy it. Only the account named in IG_NAME can be linked, so a stranger who
+   opens the address gets nothing. */
+const SCOPES = "instagram_basic,instagram_manage_comments,pages_show_list,pages_read_engagement,pages_manage_metadata,business_management";
+async function stamp(env, at) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(env.IG_APP_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return at + "." + hex(await crypto.subtle.sign("HMAC", key, enc.encode("connect:" + at))).slice(0, 40);
+}
+const said = (title, text, status = 200) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<body style="font-family:system-ui,sans-serif;background:#071723;color:#e8f4fa;max-width:30rem;margin:18vh auto;padding:1.5rem;line-height:1.8;text-align:center"><h1 style="font-size:1.5rem">${title}</h1><p>${text}</p></body></html>`,
+  { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+
+export async function connect(request, env) {
+  if (!env.IG_APP_ID || !env.IG_APP_SECRET || !env.INSTA) return said("بعده مو جاهز", "السيرفر ينتظر سر تطبيق Meta. حطه بأسرار GitHub وجرّب بعد شوية.", 503);
+  const q = new URLSearchParams({ client_id: env.IG_APP_ID, redirect_uri: new URL(request.url).origin + "/instagram/back", response_type: "code", state: await stamp(env, String(Date.now())) });
+  if (env.IG_LOGIN) q.set("config_id", env.IG_LOGIN); else q.set("scope", SCOPES);
+  return new Response(null, { status: 302, headers: { Location: `https://www.facebook.com/${VERSION}/dialog/oauth?${q}`, "Cache-Control": "no-store" } });
+}
+export async function back(request, env) {
+  const url = new URL(request.url), state = url.searchParams.get("state") || "", at = state.split(".")[0], code = url.searchParams.get("code") || "";
+  if (!env.IG_APP_SECRET || !/^\d{13}$/.test(at) || Math.abs(Date.now() - Number(at)) > 15 * 60e3 || state !== (await stamp(env, at))) return said("انتهى وقت الرابط", "افتح رابط الربط من جديد.", 400);
+  if (!code) return said("ما انربط", "ما كملت الموافقة عند فيسبوك. افتح الرابط من جديد إذا تريد.", 400);
+  const ask1 = async (path, params) => {
+    const r = await fetch(`https://graph.facebook.com/${VERSION}/${path}?` + new URLSearchParams(params), { signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(String((j.error && j.error.message) || r.status).replace(/[<>&]/g, " ").slice(0, 200));
+    return j;
+  };
+  try {
+    const app = { client_id: env.IG_APP_ID, client_secret: env.IG_APP_SECRET };
+    let user = (await ask1("oauth/access_token", { ...app, redirect_uri: url.origin + "/instagram/back", code })).access_token;
+    user = (await ask1("oauth/access_token", { ...app, grant_type: "fb_exchange_token", fb_exchange_token: user }).catch(() => ({}))).access_token || user;   // lives long, and so do the pages' keys
+    const pages = (await ask1("me/accounts", { fields: "access_token,name,instagram_business_account{id,username}", limit: "100", access_token: user })).data || [];
+    const want = String(env.IG_NAME || "").toLowerCase(), page = pages.find((p) => p.instagram_business_account && String(p.instagram_business_account.username).toLowerCase() === want);
+    if (!page || !page.access_token) return said("ما لكيت الحساب", pages.length ? `الصفحات اللي اخترتها مو مربوطة بحساب ${want}. اربط صفحة فيسبوك بحساب الإنستا وافتح الرابط من جديد.` : "ما اخترت صفحة فيسبوك. افتح الرابط من جديد وعلّم على الصفحة وعلى حساب الإنستا.", 400);
+    if (!(await main(env, "/link", { token: page.access_token })).ok) throw new Error("not kept");
+    return said("انربط الإنستا ✅", `Stark صار يجاوب باسم ${want} لما أحد يمنشنه. تكدر تسد هاي الصفحة.`);
+  } catch (e) { return said("صار خطأ", "Meta كالت: " + String(e.message || e), 502); }
 }
 
 /** For the owner only: how it is doing, start, pause, and trying an answer without posting it. */

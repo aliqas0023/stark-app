@@ -164,3 +164,31 @@ test("only the owner can see how it is doing, pause it or try it; the status hol
   await worker.fetch(knock(comment()), w.e); await w.run();
   assert.equal(w.posted().length, 0);
 });
+
+test("linking: Facebook's page, then the key goes into the server, and only for Stark's own account", async () => {
+  const accounts = (name) => ({ data: [{ name: "x", access_token: "EAApageA" }, { name: "Stark", access_token: "EAApageB", instagram_business_account: { id: "900", username: name } }] });
+  const go = async (name) => {
+    const w = set({ IG_TOKEN: "", IG_APP_ID: "123", IG_NAME: "stark.ai1" }, { graph: (p, m, b, q) => {
+      if (p === "oauth/access_token") return { access_token: q.get("grant_type") ? "EAAlong" : "EAAshort" };
+      if (p === "me/accounts") { assert.equal(q.get("access_token"), "EAAlong"); return accounts(name); }
+      if (p === "me") { assert.equal(q.get("access_token"), "EAApageB"); return { instagram_business_account: { id: "900", username: "stark.ai1" } }; }
+    } });
+    const out = await worker.fetch(new Request("https://s.dev/instagram/connect"), w.e), to = new URL(out.headers.get("Location"));
+    assert.equal(out.status, 302); assert.equal(to.hostname, "www.facebook.com"); assert.equal(to.searchParams.get("redirect_uri"), "https://s.dev/instagram/back"); assert.ok(!out.headers.get("Location").includes(SECRET));
+    const res = await worker.fetch(new Request("https://s.dev/instagram/back?code=abc&state=" + encodeURIComponent(to.searchParams.get("state"))), w.e);
+    return { w, res, text: await res.text() };
+  };
+  const ok = await go("Stark.AI1");
+  assert.equal(ok.res.status, 200); assert.ok(!ok.text.includes("EAA"));
+  await ok.w.run();
+  assert.ok((await (await worker.fetch(new Request("https://s.dev/instagram/status", { headers: { Authorization: "Bearer " + OWNER } }), ok.w.e)).text()).includes('"me":"stark.ai1"'));
+  const other = await go("someone.else");
+  assert.equal(other.res.status, 400); assert.equal(await other.w.db.get("token"), undefined);
+});
+
+test("a way back that this server did not start, or an old one, is refused", async () => {
+  const w = set({ IG_APP_ID: "123", IG_NAME: "stark.ai1" });
+  for (const s of ["", "1.2", Date.now() + ".0000", "1700000000000.aaaa"]) assert.equal((await worker.fetch(new Request("https://s.dev/instagram/back?code=abc&state=" + s), w.e)).status, 400);
+  assert.equal(w.log.length, 0);
+  assert.equal((await worker.fetch(new Request("https://s.dev/instagram/connect"), { ...w.e, IG_APP_SECRET: "" })).status, 503);
+});

@@ -6,7 +6,7 @@
 // Free: 40 messages a day. A subscription code opens 200 a day for 30 days.
 
 import { IMG_ID, parseBingFeed } from "./search.js";
-import { Insta, owner as instaOwner, webhook as instaWebhook } from "./instagram.js";
+import { Insta, back as instaBack, connect as instaConnect, owner as instaOwner, webhook as instaWebhook } from "./instagram.js";
 export { Insta };
 
 const GROQ = "https://api.groq.com/openai/v1";
@@ -800,6 +800,8 @@ export default {
     if (pathname === "/health") return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
     if (pathname.startsWith("/v1/remote/")) return remote(request, env, pathname);
     if (pathname === "/instagram") return instaWebhook(request, env);
+    if (pathname === "/instagram/connect" && request.method === "GET") return instaConnect(request, env);
+    if (pathname === "/instagram/back" && request.method === "GET") return instaBack(request, env);
     if (pathname.startsWith("/instagram/")) return instaOwner(request, env, pathname.slice(11));
     if (pathname === "/v1/img" && request.method === "GET") return newsImage(request);
     if (BROWSER_PAGES[pathname]) {
