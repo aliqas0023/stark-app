@@ -113,3 +113,51 @@ test("Explore can ask for the day's news on any topic, in the app's language", a
   assert.equal(u.searchParams.get("q"), "تكنولوجيا when:1d");
   assert.equal(u.searchParams.get("hl"), "ar");
 });
+
+// ---------- Explore: the day's news with pictures ----------
+
+const BING = `<?xml version="1.0" encoding="utf-8"?><rss xmlns:News="https://www.bing.com/news/search?q=x&amp;format=rss" version="2.0"><channel><title>x</title>
+<item><title>افتتاح مطار جديد في بغداد</title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;tid=1&amp;url=https%3a%2f%2fwww.example.com%2fnews%2fairport&amp;c=1&amp;mkt=ar-iq</link><description>افتتح اليوم مطار &amp; محطة جديدة.</description><pubDate>Tue, 22 Dec 2026 17:49:08 GMT</pubDate><News:Source>رويترز</News:Source><News:Image>http://www.bing.com/th?id=ONUT.abc&amp;pid=News</News:Image><News:ImageSize>w={0}&amp;h={1}&amp;c=14</News:ImageSize></item>
+<item><title>خبر بلا صورة</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fb.example%2fx</link><pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate><News:Source>BBC</News:Source></item>
+<item><title>bad</title><link>javascript:alert(1)</link></item>
+</channel></rss>`;
+
+test("Bing's news feed gives each story its picture, summary, source and the article's own link", () => {
+  const items = Today.parseBing(BING, 6);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, "افتتاح مطار جديد في بغداد");
+  assert.equal(items[0].source, "رويترز");
+  assert.equal(items[0].link, "https://www.example.com/news/airport");
+  assert.equal(items[0].summary, "افتتح اليوم مطار & محطة جديدة.");
+  assert.equal(items[0].image, "https://www.bing.com/th?id=ONUT.abc&pid=News&w=640&h=360&c=14");
+  assert.equal(items[1].image, "");
+});
+
+function setupVisual(bing) {
+  const urls = [];
+  Today.setup({
+    settings: () => ({}), lang: () => "ar", server: () => "",
+    fetch: async () => new Response("{}", { status: 404 }),
+    get: async (u) => { urls.push(u); if (u.includes("bing.com")) return bing; return { status: 200, text: RSS }; },
+    store: { get: () => null, set: () => {} }, now: () => new Date(2026, 11, 22, 20, 0), zone: () => "Asia/Baghdad",
+  });
+  return urls;
+}
+
+test("Explore's news come with pictures from Bing, in the app's language", async () => {
+  const urls = setupVisual({ status: 200, text: BING });
+  const items = await Today.visual("العراق");
+  assert.equal(items[0].image.startsWith("https://www.bing.com/th?"), true);
+  const u = new URL(urls[0]);
+  assert.equal(u.hostname, "www.bing.com");
+  assert.equal(u.searchParams.get("q"), "العراق");
+  assert.equal(u.searchParams.get("format"), "rss");
+  assert.equal(u.searchParams.get("setlang"), "ar");
+});
+
+test("when Bing has nothing, Explore still gets the day's headlines from Google News", async () => {
+  const urls = setupVisual({ status: 503, text: "" });
+  const items = await Today.visual("العراق");
+  assert.equal(items.length, 2);
+  assert.ok(urls.some((u) => u.includes("news.google.com")));
+});

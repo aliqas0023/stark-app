@@ -122,6 +122,45 @@ const Today = (() => {
     return parseNews(r.text, limit);
   }
 
+  /* Explore shows the news with pictures: Bing's news feed gives each story a picture and a short summary. */
+  const BING = "https://www.bing.com/news/search";
+
+  function parseBing(xml, limit) {
+    const out = [];
+    for (const item of String(xml).split(/<item>/).slice(1)) {
+      const tag = (name) => unescape((item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`)) || [])[1] || "");
+      const title = tag("title");
+      let link = tag("link");
+      try {   // Bing sends a redirect; the article's own address is inside it
+        const direct = new URL(link).searchParams.get("url");
+        if (direct) link = direct;
+      } catch (_) {}
+      link = link.replace(/^http:\/\//, "https://");
+      if (!title || !/^https:\/\//.test(link)) continue;
+      let image = tag("News:Image").replace(/^http:\/\//, "https://");
+      if (image && !/^https:\/\/[a-z0-9.-]*bing\.(com|net)\//i.test(image)) image = "";
+      if (image) image += "&w=640&h=360&c=14";
+      out.push({ title, source: tag("News:Source"), link, time: tag("pubDate"), summary: tag("description"), image });
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /** The day's news on a topic with pictures (Bing), or the headlines alone (Google News) when Bing has nothing. */
+  async function visual(query, limit = 8) {
+    if (!query || !deps.get) return [];
+    const lang = deps.lang();
+    try {
+      const r = await deps.get(`${BING}?` + new URLSearchParams({ q: query, format: "rss", setlang: lang === "ar" ? "ar" : "en",
+        cc: lang === "ar" ? "IQ" : "US" }));
+      if (r.status === 200) {
+        const items = parseBing(r.text, limit);
+        if (items.length) return items;
+      }
+    } catch (_) {}
+    return search(query, limit);
+  }
+
   const pad = (n) => String(n).padStart(2, "0");
 
   async function google(forBrain) {
@@ -162,7 +201,7 @@ const Today = (() => {
 
   const clockOf = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-  return { setup, brief, place, weather, news, search, parseNews, sky, clockOf, countryName };
+  return { setup, brief, place, weather, news, search, visual, parseNews, parseBing, sky, clockOf, countryName };
 })();
 if (typeof window !== "undefined") window.Today = Today;
 if (typeof module !== "undefined" && module.exports) module.exports = Today;

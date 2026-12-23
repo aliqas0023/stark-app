@@ -1542,7 +1542,7 @@ function back() {
   if (!els.sheet.hidden) { closeSheet(); return true; }
   if (scanning) { stopScan(); return true; }
   if (state.voiceMode) { stopVoiceMode(); return true; }
-  if (!$("#explore").hidden) { closeExplore(); return true; }
+  if (exploreOpen()) { closeExplore(); return true; }
   if (!els.settings.hidden) {
     state.pages.pop();
     if (state.pages.length) showPage(state.pages[state.pages.length - 1]);
@@ -1553,15 +1553,39 @@ function back() {
   return false;
 }
 
-/* ---------- Explore ---------- */
+/* ---------- Explore: the second tab at the bottom, next to the chat ---------- */
 let exploreTopic = 0;
-function openExplore() {
-  closeSide();
-  renderExplore();
-  $("#explore").hidden = false;
-  $("#explore-body").scrollTop = 0;
+let exploreLang = null;          // the language Explore was drawn in (drawn again when it changes)
+const newsCache = {};            // topic -> { at, items }: switching tabs does not fetch the news again
+const NEWS_FRESH = 10 * 60e3;
+let tabTimer = 0;
+
+/** Switches between the chat and Explore, with a soft fade; the chat keeps its place underneath. */
+function showTab(name) {
+  const ex = $("#explore");
+  const bar = $("#tabbar");
+  const toExplore = name === "explore";
+  bar.dataset.on = toExplore ? "explore" : "chat";
+  bar.querySelectorAll(".tab").forEach((b) => {
+    const on = b.dataset.tab === bar.dataset.on;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  clearTimeout(tabTimer);
+  if (toExplore) {
+    if (exploreLang !== I18n.lang) renderExplore();
+    else refreshNewsIfOld();
+    ex.hidden = false;
+    requestAnimationFrame(() => ex.classList.add("on"));
+  } else {
+    ex.classList.remove("on");
+    tabTimer = setTimeout(() => { if (!ex.classList.contains("on")) ex.hidden = true; }, 230);
+  }
 }
-function closeExplore() { $("#explore").hidden = true; }
+const exploreOpen = () => $("#explore").classList.contains("on");
+function openExplore() { closeSide(); showTab("explore"); }
+function closeExplore() { showTab("chat"); }
+
 /** An idea from Explore: a new chat that sends it, or waits for the rest (or a file) first. */
 function useIdea(it) {
   tap();
@@ -1579,76 +1603,165 @@ function exEl(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
+/** "2h ago" from a feed's date. */
+function agoText(when) {
+  const t0 = Date.parse(when || "");
+  if (!t0) return "";
+  const m = Math.max(1, Math.round((Date.now() - t0) / 60e3));
+  if (m < 60) return t("exMin", { n: m });
+  const h = Math.round(m / 60);
+  return h < 24 ? t("exHour", { n: h }) : t("exDay", { n: Math.round(h / 24) });
+}
+/** A story's picture, or a soft coloured panel with the source's first letter when there is none (or it fails). */
+function newsPicture(n, cls) {
+  const box = exEl("div", cls);
+  const fallback = () => {
+    box.innerHTML = "";
+    box.classList.add("no-pic");
+    box.appendChild(exEl("span", "", (n.source || "📰").trim().charAt(0) || "📰"));
+  };
+  if (n.image) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.onerror = fallback;
+    img.src = n.image;
+    box.appendChild(img);
+  } else fallback();
+  return box;
+}
+function newsMeta(n) {
+  const meta = exEl("small", "ex-meta");
+  meta.textContent = [n.source, agoText(n.time)].filter(Boolean).join(" · ");
+  return meta;
+}
+function askButton(n, lang, cls = "ex-ask") {
+  const ask = exEl("button", cls, t("exExplain"));
+  ask.type = "button";
+  ask.addEventListener("click", (e) => { e.stopPropagation(); useIdea({ text: Explore.explainNews(n, lang), how: "send" }); });
+  return ask;
+}
+
 function renderExplore() {
+  exploreLang = I18n.lang;
   const box = $("#explore-body");
   const lang = I18n.lang;
   const { quick, groups, topics } = Explore.ideas(lang);
   box.innerHTML = "";
-  box.appendChild(exEl("p", "ex-lead", t("exploreLead")));
-  const row = exEl("div", "ex-quick");
-  for (const q of quick) {
-    const b = exEl("button", "ex-q");
+  try {
+    $("#explore-date").textContent = new Date().toLocaleDateString(lang === "en" ? "en-GB" : "ar-IQ", { weekday: "long", day: "numeric", month: "long" });
+  } catch (_) {}
+
+  // the day's news, with pictures: chips for the topic, a big top story, then a row of cards
+  const news = exEl("section", "ex-news");
+  const tabs = exEl("div", "ex-tabs");
+  topics.forEach((tp, i) => {
+    const b = exEl("button", "ex-tab" + (i === exploreTopic ? " on" : ""), tp.label);
     b.type = "button";
-    b.append(exEl("span", "ex-emoji", q.icon), exEl("span", "", q.label));
+    b.addEventListener("click", () => {
+      tap();
+      exploreTopic = i;
+      tabs.querySelectorAll(".ex-tab").forEach((x, j) => x.classList.toggle("on", j === i));
+      loadNews();
+    });
+    tabs.appendChild(b);
+  });
+  const list = exEl("div", "ex-list");
+  news.append(tabs, list);
+  box.appendChild(news);
+
+  // things to try: four bright tiles
+  box.appendChild(exEl("h3", "ex-h", t("exTry")));
+  const row = exEl("div", "ex-quick");
+  quick.forEach((q, i) => {
+    const b = exEl("button", "ex-q hue-" + i);
+    b.type = "button";
+    b.append(exEl("span", "ex-emoji", q.icon), exEl("span", "ex-q-label", q.label));
     b.addEventListener("click", () => useIdea(q));
     row.appendChild(b);
-  }
+  });
   box.appendChild(row);
-  for (const g of groups) {
-    const sec = exEl("section", "ex-group");
-    sec.appendChild(exEl("h3", "", `${g.icon}  ${g.title}`));
+
+  // ideas, each kind in its own sideways row of cards
+  box.appendChild(exEl("h3", "ex-h", t("exIdeas")));
+  groups.forEach((g, gi) => {
+    const sec = exEl("section", "ex-group hue-" + (gi % 6));
+    sec.appendChild(exEl("h4", "", `${g.icon}  ${g.title}`));
+    const strip = exEl("div", "ex-strip");
     for (const it of g.items) {
       const b = exEl("button", "ex-idea");
       b.type = "button";
       b.append(exEl("span", "", it.how === "fill" ? it.text.trim().replace(/[:：]$/, "") + "…" : it.text.trim()),
         exEl("small", "", t(it.how === "send" ? "exSend" : it.how === "file" ? "exFile" : "exFill")));
       b.addEventListener("click", () => useIdea(it));
-      sec.appendChild(b);
+      strip.appendChild(b);
     }
+    sec.appendChild(strip);
     box.appendChild(sec);
-  }
-  // the day's news: tap to read, or ask Stark to explain it
-  const news = exEl("section", "ex-group ex-news");
-  news.appendChild(exEl("h3", "", `📰  ${t("exNews")}`));
-  const tabs = exEl("div", "ex-tabs");
-  const list = exEl("div", "ex-list");
-  topics.forEach((tp, i) => {
-    const b = exEl("button", "ex-tab" + (i === exploreTopic ? " on" : ""), tp.label);
-    b.type = "button";
-    b.addEventListener("click", () => { tap(); exploreTopic = i; tabs.querySelectorAll(".ex-tab").forEach((x, j) => x.classList.toggle("on", j === i)); loadNews(); });
-    tabs.appendChild(b);
   });
-  news.append(tabs, list);
-  box.appendChild(news);
-  async function loadNews() {
-    const tp = topics[exploreTopic];
+
+  function draw(items) {
     list.innerHTML = "";
-    list.appendChild(exEl("p", "muted", t("exLoading")));
+    if (!items || !items.length) { list.appendChild(exEl("p", "muted ex-empty", t(items ? "exNoNews" : "exNewsFailed"))); return; }
+    const [top, ...rest] = items;
+    // the top story: big picture, the headline over it
+    const hero = exEl("article", "ex-hero ex-item");
+    hero.appendChild(newsPicture(top, "ex-hero-pic"));
+    const cap = exEl("div", "ex-hero-text");
+    cap.append(exEl("span", "ex-kicker", t("exTop")), exEl("h3", "ex-headline", top.title), newsMeta(top));
+    if (top.summary) cap.appendChild(exEl("p", "ex-summary", top.summary));
+    cap.appendChild(askButton(top, lang, "ex-ask ex-ask-hero"));
+    hero.appendChild(cap);
+    hero.addEventListener("click", () => openOutside(top.link));
+    list.appendChild(hero);
+    // the rest: a row of cards to swipe through
+    if (rest.length) {
+      const strip = exEl("div", "ex-cards");
+      for (const n of rest) {
+        const card = exEl("article", "ex-card ex-item");
+        card.appendChild(newsPicture(n, "ex-card-pic"));
+        const body = exEl("div", "ex-card-text");
+        body.append(exEl("h4", "ex-headline", n.title), newsMeta(n), askButton(n, lang));
+        card.appendChild(body);
+        card.addEventListener("click", () => openOutside(n.link));
+        strip.appendChild(card);
+      }
+      list.appendChild(strip);
+    }
+  }
+  function skeleton() {
+    list.innerHTML = "";
+    const hero = exEl("div", "ex-hero ex-ghost");
+    hero.appendChild(exEl("div", "ex-hero-pic"));
+    list.appendChild(hero);
+    list.appendChild(exEl("p", "muted ex-loading", t("exLoading")));
+  }
+  async function loadNews(force) {
+    const i = exploreTopic;
+    const tp = topics[i];
+    const cached = newsCache[lang + i];
+    if (cached && !force && Date.now() - cached.at < NEWS_FRESH) { draw(cached.items); return; }
+    skeleton();
     let items = [];
     try {
       if (tp.country) {
         const p = await Today.place();
-        items = p ? await Today.news(p.country, 6) : [];
-      } else items = await Today.search(tp.query, 6);
+        items = p ? await Today.visual(Today.countryName(p.country, lang), 8) : [];
+      } else items = await Today.visual(tp.query, 8);
     } catch (_) { items = null; }
-    if (topics[exploreTopic] !== tp) return;
-    list.innerHTML = "";
-    if (!items || !items.length) { list.appendChild(exEl("p", "muted", t(items ? "exNoNews" : "exNewsFailed"))); return; }
-    for (const n of items) {
-      const item = exEl("div", "ex-item");
-      const read = exEl("button", "ex-headline");
-      read.type = "button";
-      read.append(exEl("span", "", n.title), exEl("small", "", n.source || ""));
-      read.addEventListener("click", () => openOutside(n.link));
-      const ask = exEl("button", "ex-ask", t("exExplain"));
-      ask.type = "button";
-      ask.addEventListener("click", () => useIdea({ text: Explore.explainNews(n, lang), how: "send" }));
-      item.append(read, ask);
-      list.appendChild(item);
-    }
+    if (exploreTopic !== i || exploreLang !== lang) return;
+    if (items && items.length) newsCache[lang + i] = { at: Date.now(), items };
+    draw(items);
   }
+  refreshNewsIfOld = () => {
+    const c = newsCache[lang + exploreTopic];
+    if (!c || Date.now() - c.at >= NEWS_FRESH) loadNews(true);
+  };
   loadNews();
 }
+let refreshNewsIfOld = () => {};
 
 function fillSelect(select, values, current) {
   select.innerHTML = "";
@@ -2040,7 +2153,11 @@ function wire() {
   els.scrim.addEventListener("click", closeSide);
   $("#side-new").addEventListener("click", () => { newChat(); closeSide(); els.input.focus(); });
   $("#open-explore").addEventListener("click", () => { tap(); openExplore(); });
-  $("#explore-back").addEventListener("click", () => { tap(); closeExplore(); });
+  document.querySelectorAll("#tabbar .tab").forEach((b) => b.addEventListener("click", () => {
+    if ($("#tabbar").dataset.on === b.dataset.tab) return;
+    tap();
+    showTab(b.dataset.tab);
+  }));
   $("#new-chat").addEventListener("click", () => { tap(); newChat(); });
   els.search.addEventListener("input", renderSide);
   $("#open-settings").addEventListener("click", () => openSettings());
