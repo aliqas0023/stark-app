@@ -54,8 +54,8 @@
    "size": 22508
   },
   "i18n.js": {
-   "sha256": "bbeb62b13f7e7d8a5cd8986e5cd875300c262e4de92e0391d0b34696a3154169",
-   "size": 47238
+   "sha256": "77cd09c16743a9741daf9f7d2f6d640523e2f0f1c41ac9ec7c31a01c4fdfaa46",
+   "size": 47318
   },
   "index.html": {
    "sha256": "95521866eab3037aedbbb4d86fbc4455c1c3ef7e7285db51dc83521cea27ae14",
@@ -130,8 +130,8 @@
    "size": 130196
   },
   "peek/faces.webp": {
-   "sha256": "5d7416cce86ee410acd2503be73e3e05feb65622817824181e9ade46462220be",
-   "size": 186708
+   "sha256": "35397b40eb7cf54309c512e5186286597b1b4d09b7394e9b6f68f54484788b1f",
+   "size": 202032
   },
   "peek/fox.webp": {
    "sha256": "8d41c8d6ae26cfb91fe49e53d411ea1469301d4f4c8db51b3dae12423e7955ff",
@@ -162,8 +162,8 @@
    "size": 122584
   },
   "peek/hands.webp": {
-   "sha256": "231cad5b016a7f231fa595d4894bb37e9ea9828250b9fed767de3cd0d279647f",
-   "size": 37034
+   "sha256": "039919efe0ae47fda1ff974d33e1612c4e282f2508f7d3520e7354afc7de6daf",
+   "size": 39192
   },
   "peek/hijab.webp": {
    "sha256": "ea0a62a0dd7f670bd83eef0826b83fb1847d97b8b07b4ec8cc2b69b950cf8ba1",
@@ -172,6 +172,10 @@
   "peek/inventor.webp": {
    "sha256": "3adc7795997e042a8d51a58d1f4031ea5bb765f69241851f2cd975903d24d3b3",
    "size": 186664
+  },
+  "peek/king.webp": {
+   "sha256": "51f862d8d163980e6b25d47a50397e58dfda83707ea8d130bfe71fe39a56ae50",
+   "size": 186432
   },
   "peek/koala.webp": {
    "sha256": "5b27563a6626b4144aa84846f68501b1fb7e3094dfff7bbcd9d8ec9f6ce630ce",
@@ -197,6 +201,10 @@
    "sha256": "42dca724ff7d9f062495b17e27c5f2c9578f69e188459156f65a513f9d71c4d1",
    "size": 195662
   },
+  "peek/queen.webp": {
+   "sha256": "a7e194a63b1c77e62ee3910471f48c5a0c847789bd6b318f2a23da72ea93711a",
+   "size": 220782
+  },
   "peek/robot.webp": {
    "sha256": "1803b0d9c30e840c9a31b4601e051a5595c273a83a467b666b5f8367e3105c8a",
    "size": 129136
@@ -218,8 +226,8 @@
    "size": 184310
   },
   "peek.js": {
-   "sha256": "b8683fa871cb86e30e6887cb22a71e3df35c8e7eb79aef8b562cc8e2493f0d29",
-   "size": 9531
+   "sha256": "c9a33c699dfbbb4deced82ab8d38cdbe53aa0233c925ce54da7397e831118fd8",
+   "size": 9548
   },
   "pyrun.js": {
    "sha256": "94f8b0d0a01d6df7af13c8ee1cbc5b0ade9ebb9dd5d83289ee736597db983fa0",
@@ -238,7 +246,7 @@
    "size": 4584
   },
   "style.css": {
-   "sha256": "02d8734a22f92db711f6918ca4f5e795a81a8edd04522b7a8727b8846394b796",
+   "sha256": "0bfa3d89548969178b6b595bf3da384f406225d3b769c126f777e9a2eff7ede4",
    "size": 66595
   },
   "sync.js": {

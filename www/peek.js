@@ -4,7 +4,7 @@
    eyes, thinks while Stark thinks, watches the answer being written, and is happy when it is done.
    It moves with transforms and by changing its picture only, so the keyboard stays smooth. */
 const Peek = (() => {
-  const PEOPLE = ["goth", "soft", "oldmoney", "gothboy", "anime", "princess", "witch", "gamer", "cool", "curly", "girl", "boy", "hijab", "noir", "shemagh", "inventor", "astro"];
+  const PEOPLE = ["queen", "king", "goth", "soft", "oldmoney", "gothboy", "anime", "princess", "witch", "gamer", "cool", "curly", "girl", "boy", "hijab", "noir", "shemagh", "inventor", "astro"];
   const PETS = ["blackcat", "bunny", "cat", "fox", "bear", "panda", "koala", "penguin", "frog", "axolotl", "unicorn", "dino", "ghost", "robot"];
   const KINDS = PEOPLE.concat(PETS);   // the order of the hands and faces in their pictures
   const WATCH = 2600, WAIT = 14000, CHEER = 1900;   // how long it looks at the words, at the person, and stays happy

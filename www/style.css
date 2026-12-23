@@ -781,7 +781,7 @@ button, [role=button], .row, .choice, .side-item { -webkit-user-select: none; us
 .pk-pic { aspect-ratio: 1; background-size: 400% 400%; background-repeat: no-repeat; }
 .pk-tap { position: absolute; inset: 10% 20% 0; border-radius: 45% 45% 0 0; }   /* only the character itself, not the space around it */
 /* fingers over the edge of the box, so it looks like it is holding on */
-.pk-hand { position: absolute; bottom: -.62rem; width: 1.5rem; aspect-ratio: 1; background: url(peek/hands.webp) 0 0 / 3100% 100% no-repeat; opacity: 0; transform: translateY(-.6rem) scale(.7);
+.pk-hand { position: absolute; bottom: -.62rem; width: 1.5rem; aspect-ratio: 1; background: url(peek/hands.webp) 0 0 / 3300% 100% no-repeat; opacity: 0; transform: translateY(-.6rem) scale(.7);
   transition: transform .24s var(--spring), opacity .12s ease; }
 .pk-hand-a { left: .35rem; } .pk-hand-b { right: .35rem; transform: translateY(-.6rem) scale(-.7, .7); }
 .peek:not([data-mood=away]) .pk-hand { opacity: 1; transform: none; transition-delay: .12s; }
@@ -815,4 +815,4 @@ button, [role=button], .row, .choice, .side-item { -webkit-user-select: none; us
 .peek-pick button.on { border-color: var(--brass); color: var(--text); background: var(--brass-soft); }
 .peek-pick h5 { grid-column: 1 / -1; margin: .5rem .2rem 0; color: var(--muted); font-size: .86rem; font-weight: 500; }
 .pk-face, .peek-pick .none { display: grid; place-items: center; width: 100%; max-width: 5.6rem; aspect-ratio: 1; color: var(--muted); }
-.pk-face { background: url(peek/faces.webp) 0 0 / 3100% 100% no-repeat; }
+.pk-face { background: url(peek/faces.webp) 0 0 / 3300% 100% no-repeat; }

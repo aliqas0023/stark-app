@@ -73,9 +73,9 @@ function person(c, p) {
     G("", P("M158 226C160 262 158 276 146 292H214C202 276 200 262 202 226Z", ng, { s: out, w: 2.6 }), G("translate(180 364) scale(1.04 1.19) translate(-180 -364)", parts.body || "")) +
     G(head, G(back, parts.behind || ""),
       parts.noEars ? "" : both((s) => G(`translate(${n(180 + s * 83 - t * 5)} ${n(178 + q * -2)}) scale(${s} 1)`, P("M-8 -20C6 -26 18 -16 15 2 13 16 2 22 -8 17Z", sk, { s: out, w: 2.6 }), P("M-1 -9C6 -10 8 -2 3 5", "none", { s: sd, w: 2.6 }), parts.ear ? parts.ear(s) : "")),
-      G(face, P(FACE, fg, { s: out, w: 2.8 }), `<g clip-path="url(#${fid})">` + G(at(t * 8, q * 3 + 9), `<g opacity=".34" style="filter:brightness(0)">`.replace(' style="filter:brightness(0)"', "") + (parts.shade || "").replace(/@/g, mix(sk, "#8a2f2a", .75)) + "</g>") + G(at(180 + t * 13, 208 + q * 9), both((s) => E(s * 55, 0, 24, 15, bl))) + "</g>"),
+      G(face, P(FACE, fg, { s: out, w: 2.8 }), `<g clip-path="url(#${fid})">` + G(at(t * 8, q * 3 + 9), `<g opacity=".34" style="filter:brightness(0)">`.replace(' style="filter:brightness(0)"', "") + (parts.shade || "").replace(/@/g, mix(sk, "#8a2f2a", .75)) + "</g>") + G(at(180 + t * 13, 208 + q * 9), both((s) => E(s * 55, 0, 24, 15, bl))) + G(at(t * 14, q * 9), c.beard || "") + "</g>"),
       G(feat, c.marks || "", G(at(180, 176), eyes, both((s) => brow(s, c, p))),
-        G(at(180 + t * 5, 203), P("M-6 1Q0 6.500 6 1", "none", { s: sd, w: 3.2 }), E(-1, -5, 3.4, 2.2, "#fff", { a: .5 })), G(at(180 + t * 1, 224), mouth(c, p))),
+        G(at(180 + t * 5, 203), P("M-6 1Q0 6.500 6 1", "none", { s: sd, w: 3.2 }), E(-1, -5, 3.4, 2.2, "#fff", { a: .5 })), G(at(180 + t * 1, 224), mouth(c, p)), G(at(180, 176), c.glasses ? c.glasses(t) : "")),
       G(hair, parts.front || ""), G(at(t * 17, q * 7), parts.top || ""));
 }
 
@@ -199,6 +199,53 @@ WHO.astro = (p) => {
     G("translate(180 364) scale(1.04 1.2) translate(-180 -364)", P("M62 362C64 318 96 296 134 290H226C264 296 296 318 298 362Z", wh, { s: O, w: 3 }) + P("M150 322h60v30h-60z", "#E7EEF5", { s: O, w: 2.4 }) + E(166, 337, 5, 5, "#FF8B4A") + E(182, 337, 5, 5, "#4FE3F0") + E(198, 337, 5, 5, "#FFD15E") + both((s) => P(`M${180 + s * 78} 318Q${180 + s * 86} 340 ${180 + s * 84} 362`, "none", { s: O, w: 2.6 })) + P("M118 288Q180 312 242 288L246 302Q180 328 114 302Z", "#FF8B4A", { s: "#B9501A", w: 2.8 })) +
     G(`rotate(${n(p.roll * .7)} 180 250)`, both((s) => P(`M${180 + s * 124 - t * 8} 126h${s * 14}q${s * 10} 0 ${s * 10} 12v36q0 12 ${-s * 10} 12h${-s * 14}z`, "#FF8B4A", { s: "#B9501A", w: 2.8 })), E(180, 152, 132, 130, wh, { s: O, w: 3 }), P("M84 74C104 44 136 30 166 28", "none", { s: "#fff", w: 9 }), E(hx, hy + 6, 109, 103, "#FF8B4A", { s: "#B9501A", w: 2.8 }), E(hx, hy + 6, 101, 95, gl)) +
     `<g clip-path="url(#${id})">` + G(at(t * 4, 6), G("translate(180 170) scale(.93) translate(-180 -170)", inner)) + "</g>" + G(at(hx - 180, hy - 150), P("M96 118C106 90 128 74 152 68", "none", { s: "#fff", w: 10, a: .6 }), P("M93 142l1 -6", "none", { s: "#fff", w: 10, a: .55 }), P("M262 196C254 218 238 232 222 240", "none", { s: "#BFE6FF", w: 6, a: .4 }));
+};
+
+// ---------- the two with crowns ----------
+const LETTERS = { Q: "M0 -8A6.6 8 0 1 0 0 8A6.6 8 0 1 0 0 -8M2 3.500L7.500 9.500", U: "M-6 -8V1.500Q-6 8 0 8T6 1.500V-8", E: "M5.500 -8H-5V8H5.500M-5 0H4", N: "M-6 8V-8L6 8V-8", K: "M-5 -8V8M6 -8L-4.500 1M-1.500 -1.500L6.500 8", I: "M0 -8V8", G: "M6 -4.500Q4 -8 0 -8C-9 -8 -9 8 0 8Q5.500 8 6 2.500V.500H1" };
+/** A crown over the hair, with a word around its band. */
+function crown(k, word) {
+  const [cg, cd] = lin(k.light, k.dark), y = (x) => { const t = (x - 98) / 164; return (1 - t) * (1 - t) * 79 + 2 * t * (1 - t) * 43 + t * t * 79; }, turn = (x) => Math.atan((y(x + 1) - y(x - 1)) / 2) * 57.3;
+  const gap = Math.min(27, 116 / word.length), first = 180 - gap * (word.length - 1) / 2, tips = [[92, 4], [134, -22], [180, -34], [226, -22], [268, 4]];
+  const gem = (x, yy, r, c) => E(x, yy, r, r * 1.18, c, { s: mix(c, "#000000", .45), w: 2.2 }) + E(x - r * .3, yy - r * .4, r * .3, r * .36, "#fff", { a: .9 });
+  return `<defs>${cd}</defs>` + P("M99 66L92 6 122 36 134 -20 158 24 180 -32 202 24 226 -20 238 36 268 6 261 66 262 94Q180 56 98 94Z", cg, { s: k.line, w: 3.4 }) +
+    P("M103 58L99 26 121 46M137 -2L156 34M183 -14L203 34M228 -2L240 46", "none", { s: k.shine, w: 3.6, a: .75 }) +
+    P("M98 94L99 64Q180 28 261 64L262 94Q180 56 98 94Z", k.band, { s: k.line, w: 3 }) + P("M103 68Q180 34 257 68", "none", { s: k.shine, w: 2.4, a: .8 }) +
+    [...word].map((l, i) => { const x = first + i * gap; return G(`${at(x, y(x) - 1)} rotate(${n(turn(x))}) scale(1.06)`, P(LETTERS[l], "none", { s: k.word, w: 4.6 })); }).join("") +
+    tips.map(([x, yy]) => E(x, yy, 6.4, 6.4, k.ball, { s: k.line, w: 2.6 }) + E(x - 1.8, yy - 2, 2, 2, "#fff", { a: .85 })).join("") + gem(180, 8, 8.5, k.gem) + gem(135, 20, 5.6, k.gem) + gem(225, 20, 5.6, k.gem);
+}
+const lower = (drawing) => G("translate(180 364) scale(.88) translate(-180 -364)", drawing);   // room for the crown
+WHO.queen = (p) => {
+  const O = "#2C1512", [hg, hd] = lin("#5A3328", "#40211A"), [lk, ld] = lin("#4A2820", "#9C4A2C", 0, .35, 0, 1.02), [pg, pd] = lin("#FFD3DB", "#F9AFC0"), sk = "#F8D2B0";
+  const c = { skin: sk, blush: "#F77F86", iris: "#7A431F", lips: "#B23A5C", brow: "#4A2A20", browT: .8, browY: -40, lash: "#1D0F0E", lashW: 6, wing: true, shadow: "#D98A93", fem: true, irisR: 17.5 };
+  const lock = (s) => G(`translate(180 0) scale(${s} 1)`, P("M74 138C98 160 96 214 102 256 108 296 110 326 96 352 88 346 86 338 82 330 80 340 74 346 66 350 60 316 66 280 66 240 64 200 62 164 74 138Z", lk, { s: O, w: 2.8 }), strands(["M80 164C90 204 84 262 92 318", "M74 186C76 232 70 280 74 326"], O, 2.2, .4), P("M86 172C94 206 92 236 96 262", "none", { s: "#C97A55", w: 4.4, a: .55 }));
+  c.parts = () => ({
+    back: `<defs>${hd}${ld}${pd}</defs>` + P("M80 156C70 74 118 26 180 26S290 74 280 156C284 230 296 290 290 344 262 356 246 344 238 326H122C114 344 98 356 70 344 64 290 76 230 80 156Z", lk, { s: O, w: 3 }),
+    behind: both(lock),
+    body: P("M70 362C72 322 96 302 134 294H226C264 302 288 322 290 362Z", pg, { s: "#C46A80", w: 3 }) + P("M148 276L180 336 212 276Z", sk) + P("M180 334V362", "none", { s: "#6C8FC4", w: 3 }) + E(189, 350, 3.4, 3.4, "#fff", { s: "#C46A80", w: 1.6 }) +
+      both((s) => G(`translate(180 0) scale(${s} 1)`, P("M28 272C44 278 58 288 64 300L46 312 54 322 0 340 8 318C18 304 26 290 28 272Z", "#FFE0E6", { s: "#C46A80", w: 2.8 }), P("M56 300L38 312 45 320 9 333", "none", { s: "#6C8FC4", w: 2.6 }), P("M82 318Q90 338 88 362", "none", { s: "#C46A80", w: 2.4 }))) + P("M150 284Q180 312 210 284", "none", { s: "#F0C65A", w: 3 }) + G("translate(180 303) scale(.95)", P("M0 -4C-5 -12 -15 -5 -8 2L0 9 8 2C15 -5 5 -12 0 -4Z", "#E5475F", { s: "#9C2138", w: 1.8 })),
+    shade: P("M86 158C84 76 128 42 180 42S276 76 274 158C262 146 256 130 250 122 226 116 200 96 180 72 160 96 134 116 110 122 104 130 98 146 86 158Z", "@"),
+    // a curtain fringe, parted in the middle
+    front: P("M80 172C66 80 116 26 180 26S294 80 280 172C268 164 260 148 256 132 224 128 194 102 180 70 166 102 136 128 104 132 100 148 92 164 80 172Z", hg, { s: O, w: 3 }) + strands(["M108 128C112 100 134 72 170 54", "M130 122C140 98 156 76 176 62", "M252 128C248 100 226 72 190 54", "M230 122C220 98 204 76 184 62", "M92 146C92 118 104 90 122 72", "M268 146C268 118 256 90 238 72"], O, 2.2, .5) + P("M112 104C122 84 140 68 160 60 146 78 134 94 126 112ZM248 104C238 84 220 68 200 60 214 78 226 94 234 112Z", "#A8674C", { a: .6 }),
+    top: crown({ light: "#FFE07A", dark: "#F3AE34", band: "#FFCF55", line: "#A86A12", shine: "#FFF6CC", word: "#7A1E3C", ball: "#FFF3C4", gem: "#E8365A" }, "QUEEN"),
+  });
+  return lower(person(c, p));
+};
+WHO.king = (p) => {
+  const O = "#0B090C", H = "#232026", sk = "#E3AD7C", B = "#2B1F1B";
+  const c = { skin: sk, blush: "#E88466", iris: "#5F3A1E", lips: "#B4574A", brow: "#19151A", browT: 1.35, browY: -41, lash: "#171114", lashW: 4.8, eyeW: 21, eyeH: 23.5, irisR: 16 };
+  const top = [[104, 122, 17], [110, 100, 20], [132, 84, 22], [160, 78, 22], [190, 74, 24], [220, 80, 22], [246, 98, 20], [256, 120, 16], [148, 60, 22], [184, 52, 24], [220, 62, 21]];
+  c.beard = P("M84 150H99C103 178 112 196 130 203 146 208 156 205 166 207 173 209 187 209 194 207 204 205 214 208 230 203 248 196 257 178 261 150H276V262H84Z", B) + P("M153 216C160 211 170 212 180 215 190 212 200 211 207 216 211 226 198 241 180 241S149 226 153 216Z", sk) + P("M172 243Q180 247 188 243", "none", { s: "#4B3830", w: 3, a: .8 }) + strands(["M112 206Q118 222 130 234", "M248 206Q242 222 230 234", "M142 214Q140 230 150 242", "M218 214Q220 230 210 242"], "#6A5046", 2.4, .5);
+  c.glasses = (t) => both((s) => { const far = Math.sign(t) === s ? 1 - .2 * Math.abs(t) : 1 + .02 * Math.abs(t); return G(`${at(s * 40, 0)} scale(${n(s * far)} 1)`, P("M-27 -20Q-26 -27 -17 -28H19Q30 -28 31 -18L29 10Q26 28 4 28T-24 12Z", "#FFFFFF", { s: "#141116", w: 6, a: 1 }).replace('fill="#FFFFFF"', 'fill="#FFFFFF" fill-opacity=".04"'), P("M-15 -18L-6 -18M-18 -10L-14 -10", "none", { s: "#fff", w: 3, a: .7 }), P("M31 -14L46 -17", "none", { s: "#141116", w: 6 })); }) + P("M-13 -10Q0 -17 13 -10", "none", { s: "#141116", w: 6 });
+  c.parts = () => ({
+    back: P("M90 172C80 100 122 50 180 50S280 100 270 172Z", H, { s: O, w: 3 }),
+    body: P("M62 362C64 316 92 296 130 288H230C268 296 296 316 298 362Z", "#2A2A31", { s: "#08080A", w: 3 }) + P("M150 280L180 304 210 280 222 362H138Z", "#17171C", { s: "#08080A", w: 2.4 }) + P("M156 283Q180 306 204 283L200 300Q180 314 160 300Z", "#F4F5F8", { s: "#8C90A0", w: 2 }) +
+      both((s) => G(`translate(180 0) scale(${s} 1)`, P("M28 270C52 274 72 288 78 306 66 316 54 330 46 362H24C32 330 34 300 28 270Z", "#383842", { s: "#08080A", w: 3 }), P("M34 282C52 288 62 296 68 306", "none", { s: "#5C5C6A", w: 3, a: .8 }), P("M88 318Q98 338 97 362", "none", { s: "#08080A", w: 2.6 }))),
+    shade: top.map(([x, y, r]) => E(x, y, r, r, "@")).join(""),
+    front: both((s) => P(`M${180 + s * 90} 108C${180 + s * 96} 134 ${180 + s * 92} 152 ${180 + s * 86} 172 ${180 + s * 78} 156 ${180 + s * 76} 136 ${180 + s * 74} 114Z`, H, { s: O, w: 2.6 })) + curls(top, H, O) + strands(["M128 78Q142 60 160 56", "M196 50Q212 52 222 62", "M172 80Q184 68 200 72"], "#6E6878", 4, .7),
+    top: crown({ light: "#8E929E", dark: "#4B4E5A", band: "#5E616E", line: "#17181D", shine: "#D3D7E2", word: "#FFFFFF", ball: "#C3C7D2", gem: "#E02438" }, "KING"),
+  });
+  return lower(person(c, p));
 };
 
 // ---------- the little creatures ----------
@@ -404,7 +451,7 @@ WHO.axolotl = (p) => beast({ fur: "#FFC2D6", out: "#C2688C", line: "#99426A", no
 function hand(k) {
   const f = (fill, o, nail, tip) => [[13, 80], [31.5, 86], [50, 87], [68.500, 81]].map(([x, b], i) => { const y = i === 1 || i === 2 ? 30 : 34; return `<rect x="${x}" y="${y}" width="18.500" height="${b - y}" rx="9.200" fill="${fill}" stroke="${o}" stroke-width="3"/>` + (tip ? `<path d="M${x + 1.500} ${b - 13}h15.500v3a7.700 8.500 0 0 1 -15.500 0z" fill="${tip}"/>` : "") + (nail ? `<rect x="${x + 4.700}" y="${b - 14.500}" width="9" height="11" rx="4.300" fill="${nail}"/>` : "") + P(`M${x + 6} ${y + 7}v5`, "none", { s: "#fff", w: 3, a: .5 }); }).join("");
   const paw = (fill, o, tip) => P("M10 58C8 40 24 32 50 32S92 40 90 58C92 74 84 84 74 83 68 82 65 80 63 77 61 86 56 89 50 89S39 86 37 77C35 80 32 82 26 83 16 84 8 74 10 58Z", fill, { s: o, w: 3.4 }) + (tip ? P("M12.500 64C22 58 34 60 37 72 34 79 30 80.500 25 81 17 81 12 74 12.500 64ZM39 70C42 60 58 60 61 70 61 82 56 87 50 87S39 82 39 70ZM63 72C66 60 78 58 87.500 64 88 74 83 81 75 81 70 80.500 66 79 63 72Z", tip) : "") + P("M37 66V78M63 66V78", "none", { s: o, w: 3.2 }) + P("M26 41Q36 37 46 37", "none", { s: "#fff", w: 3.6, a: .5 });
-  return { goth: () => f("#F9E9EA", "#A98790", "#1A1420"), soft: () => f("#FFDCC8", "#C68E77", "#FF86A6"), oldmoney: () => f("#F8D3B6", "#B98A6C"), inventor: () => f("#FFDCC6", "#C68E77"), boy: () => f("#EFBE96", "#AE7B57"), girl: () => f("#FBD3B4", "#BF8A6C", "#5FE0EC"), hijab: () => f("#FAD0AE", "#BC8765", "#F2A0AC"),
+  return { queen: () => f("#F8D2B0", "#BE8D6C", "#B23A5C"), king: () => f("#E3AD7C", "#A0713F"), goth: () => f("#F9E9EA", "#A98790", "#1A1420"), soft: () => f("#FFDCC8", "#C68E77", "#FF86A6"), oldmoney: () => f("#F8D3B6", "#B98A6C"), inventor: () => f("#FFDCC6", "#C68E77"), boy: () => f("#EFBE96", "#AE7B57"), girl: () => f("#FBD3B4", "#BF8A6C", "#5FE0EC"), hijab: () => f("#FAD0AE", "#BC8765", "#F2A0AC"),
     astro: () => f("#F6FAFD", "#8FA3B8", null, "#FF8B4A"), cat: () => paw("#FFB765", "#A85A1C", "#FFF3E2"), bunny: () => paw("#FFF7F5", "#C08A98"), panda: () => paw("#34363F", "#111217", "#4A4D5A"), robot: () => f("#EAF6FB", "#5E8CA3", null, "#4FC3D6"),
     ghost: () => P("M22 56C20 38 34 32 50 32S80 38 78 56C80 78 66 88 50 88S20 78 22 56Z", "#F1EDFF", { s: "#9C90DA", w: 3.4 }) + P("M34 44Q42 39 52 39", "none", { s: "#fff", w: 4 }),
     gothboy: () => f("#F7E6E4", "#A98A88", "#1A1720"), gamer: () => f("#FBD7BC", "#BC8E70"), anime: () => f("#FFE3D8", "#C9938A", "#C9A3FF"), princess: () => f("#FFDFCC", "#C68E77", "#F2A0C0"), shemagh: () => f("#EDBD96", "#AE7B57"), witch: () => f("#FFE6DC", "#C9938A", "#7A54BD"),
@@ -413,7 +460,7 @@ function hand(k) {
     unicorn: () => P("M16 34C30 30 70 30 84 34L88 74C80 86 20 86 12 74Z", "#FFFFFF", { s: "#A79BC9", w: 3.4 }) + P("M13 64C30 70 70 70 87 64L88 74C80 86 20 86 12 74Z", "#B9A6FF", { s: "#7E68CF", w: 3 }), axolotl: () => paw("#FFC2D6", "#C2688C", "#FFE3EC"),
     dino: () => paw("#8ADB8C", "#2F7D45") + P("M19 82l5 9 6 -9zM44 88l6 9 6 -9zM70 82l6 9 5 -9z", "#FFF6DC", { s: "#2F7D45", w: 2.4 }) }[k]();
 }
-const PEOPLE = ["goth", "soft", "oldmoney", "gothboy", "anime", "princess", "witch", "gamer", "cool", "curly", "girl", "boy", "hijab", "noir", "shemagh", "inventor", "astro"];
+const PEOPLE = ["queen", "king", "goth", "soft", "oldmoney", "gothboy", "anime", "princess", "witch", "gamer", "cool", "curly", "girl", "boy", "hijab", "noir", "shemagh", "inventor", "astro"];
 const PETS = ["blackcat", "bunny", "cat", "fox", "bear", "panda", "koala", "penguin", "frog", "axolotl", "unicorn", "dino", "ghost", "robot"];
 const KINDS = PEOPLE.concat(PETS);
 
