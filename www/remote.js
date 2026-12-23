@@ -82,6 +82,18 @@ const Remote = (() => {
   /* ---------- the line to the relay ---------- */
   let ws = null, keys = null, secretNow = "", wanted = false, laptop = false, heard = false, retry = 0;
   let pinger = 0, again = 0, Socket = null, relay = RELAY;
+  /* Some networks cut WebSockets to the relay (they read the server's name from the start of the line). After two
+     tries that never opened, the same line runs as plain web requests: messages go with POST, and what waits here is
+     fetched every few seconds (quicker while the laptop is working on something). The WebSocket is tried again now
+     and then. */
+  let poll = false, pollTimer = 0, pollBusy = false, wsFails = 0, outbox = [], flushTimer = 0, lastSent = 0, wsAgainAt = 0;
+  let fetchFn = null;
+  const ACTIVE = 90e3, FAST = 2500, SLOW = 12000, HIDDEN = 60e3, WS_AGAIN = 5 * 60e3;
+  let WS_WAIT = 7000;
+  const WEB_KEY = "stark.remote.web";   // when this phone last needed the web way (a blocked network is usually the same tomorrow)
+  const recentlyWeb = () => { try { return Date.now() - Number(localStorage.getItem(WEB_KEY) || 0) < 12 * 3600e3; } catch (_) { return false; } };
+  const httpBase = () => relay.replace(/^ws(s?):/, "http$1:");
+  const pairQuery = (side) => `?side=${side}&token=${keys.token}`;
   const listeners = new Set();
   const seen = new Map();
   const emit = (ev) => listeners.forEach((fn) => { try { fn(ev); } catch (_) {} });
@@ -92,13 +104,78 @@ const Remote = (() => {
     return true;
   };
 
+  function setLaptop(here) {
+    const was = laptop, first = !heard;
+    laptop = !!here;
+    heard = true;
+    if (first || was !== laptop) emit({ type: "status", laptop });
+  }
+
+  async function pollOnce() {
+    if (!poll || !wanted || !keys || pollBusy) return;
+    pollBusy = true;
+    try {
+      const r = await (fetchFn || globalThis.fetch)(`${httpBase()}${keys.room}/fetch${pairQuery("phone")}`, { cache: "no-store" });
+      if (r.ok) {
+        const data = await r.json();
+        setLaptop(data.laptop);
+        for (const text of data.msgs || []) {
+          const msg = await open(keys, text);
+          if (msg && fresh(msg)) emit(msg);
+        }
+      }
+    } catch (_) {
+      if (heard && laptop) { laptop = false; emit({ type: "status", laptop: false, line: false }); }
+    } finally {
+      pollBusy = false;
+    }
+    schedulePoll();
+  }
+
+  function schedulePoll(ms) {
+    clearTimeout(pollTimer);
+    if (!poll || !wanted) return;
+    if (Date.now() >= wsAgainAt) { wsAgainAt = Date.now() + WS_AGAIN; poll = false; connect(); return; }   // the WebSocket again
+    const hidden = globalThis.document && globalThis.document.hidden;
+    pollTimer = setTimeout(pollOnce, ms != null ? ms : hidden ? HIDDEN : (Date.now() - lastSent < ACTIVE ? FAST : SLOW));
+  }
+
+  function startPolling() {
+    if (poll) return;
+    poll = true;
+    try { localStorage.setItem(WEB_KEY, String(Date.now())); } catch (_) {}
+    wsAgainAt = Date.now() + WS_AGAIN;
+    pollOnce();
+  }
+
+  async function flush() {
+    flushTimer = 0;
+    if (!outbox.length || !keys) return;
+    const batch = outbox.splice(0, 40);
+    try {
+      const r = await (fetchFn || globalThis.fetch)(`${httpBase()}${keys.room}/send${pairQuery("phone")}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch) });
+      if (r.ok) setLaptop((await r.json()).laptop);
+    } catch (_) {}
+    if (outbox.length) flushTimer = setTimeout(flush, 50);
+    schedulePoll(400);   // an answer comes soon: look for it
+  }
+
   function connect() {
     if (!wanted || !keys || (ws && ws.readyState <= 1)) return;
+    if (poll) { schedulePoll(0); return; }
     const W = Socket || globalThis.WebSocket;
     const sock = new W(`${relay}${keys.room}?side=phone&token=${keys.token}`);
     ws = sock;
-    heard = false;
+    let opened = false;
+    // a blocked network often doesn't refuse the line, it just never answers: don't wait for the phone's own long timeout
+    const slow = setTimeout(() => { if (!opened) { try { sock.close(); } catch (_) {} if (sock.onclose) sock.onclose(); sock.onclose = null; } }, WS_WAIT);
     sock.onopen = () => {
+      opened = true;
+      clearTimeout(slow);
+      wsFails = 0;
+      try { localStorage.removeItem(WEB_KEY); } catch (_) {}
+      if (poll) { poll = false; clearTimeout(pollTimer); }
       retry = 0;
       clearInterval(pinger);
       pinger = setInterval(() => { try { sock.send("ping"); } catch (_) {} }, 25e3);
@@ -117,8 +194,14 @@ const Remote = (() => {
       if (msg && fresh(msg)) emit(msg);
     };
     sock.onclose = () => {
+      clearTimeout(slow);
+      sock.onclose = null;
       if (ws === sock) ws = null;
       clearInterval(pinger);
+      if (!opened && ++wsFails >= (recentlyWeb() ? 1 : 2)) {   // this network doesn't let the WebSocket through: plain web requests instead
+        if (wanted) startPolling();
+        return;
+      }
       laptop = false;
       heard = false;
       emit({ type: "status", laptop: false, line: false });
@@ -130,6 +213,8 @@ const Remote = (() => {
   /** Opens the line (or keeps the one that is open) for this secret. */
   async function start(secret, opts = {}) {
     if (opts.WebSocket) Socket = opts.WebSocket;
+    if (opts.fetch) fetchFn = opts.fetch;   // tests only
+    if (opts.wsWait) WS_WAIT = opts.wsWait;   // tests only
     if (opts.relay) relay = opts.relay;   // tests only: a relay on this machine
     if (!secret) return stop();
     if (secret !== secretNow) {
@@ -143,6 +228,8 @@ const Remote = (() => {
 
   function stop() {
     wanted = false;
+    poll = false;
+    clearTimeout(pollTimer);
     clearTimeout(again);
     clearInterval(pinger);
     if (ws) { const s = ws; ws = null; try { s.close(); } catch (_) {} }
@@ -158,15 +245,21 @@ const Remote = (() => {
       const timer = setTimeout(() => finish(laptop), ms);
       start(secret).then(() => {
         if (heard) finish(laptop);
+        else if (poll) schedulePoll(0);
         else if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ relay: "status?" })); } catch (_) {} }
       }).catch(() => finish(false));
     });
   }
 
   async function send(obj) {
-    if (!ws || ws.readyState !== 1 || !keys) throw new Error("not connected");
+    if (!keys || (!poll && (!ws || ws.readyState !== 1))) throw new Error("not connected");
     const msg = { id: hex(globalThis.crypto.getRandomValues(new Uint8Array(8))), t: Date.now(), ...obj };
-    ws.send(await seal(keys, msg));
+    const sealed = await seal(keys, msg);
+    lastSent = Date.now();
+    if (poll) {
+      outbox.push(sealed);
+      if (!flushTimer) flushTimer = setTimeout(flush, 60);   // a burst (a chat sync) goes in few requests
+    } else ws.send(sealed);
     return msg.id;
   }
 
@@ -205,7 +298,8 @@ const Remote = (() => {
     return PLACE.test(t) || (THING.test(t) && ACTION.test(t));
   }
 
-  return { derive, seal, open, start, stop, ready, send, on, label, isLaptopHere: () => laptop, wantsLaptop, b64url, unb64url };
+  return { derive, seal, open, start, stop, ready, send, on, label, isLaptopHere: () => laptop, wantsLaptop, b64url, unb64url,
+    usingWeb: () => poll };
 })();
 if (typeof window !== "undefined") window.Remote = Remote;
 if (typeof module !== "undefined" && module.exports) module.exports = Remote;

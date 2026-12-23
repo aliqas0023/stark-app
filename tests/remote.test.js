@@ -89,3 +89,51 @@ test("Auto sends work for the laptop there, and keeps plain questions on the pho
     assert.equal(R.wantsLaptop(no), false, no);
   }
 });
+
+test("when the network cuts WebSockets, the phone uses plain web requests and still reaches the laptop", async () => {
+  delete require.cache[require.resolve("../www/remote.js")];
+  const R = require("../www/remote.js");
+  const k = await R.derive(SECRET);
+  class DeadSocket {   // never opens: the network cuts it
+    constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 3; this.onclose && this.onclose(); }, 5); }
+    send() {}
+    close() {}
+  }
+  const waiting = [await R.seal(k, { id: "a1", t: Date.now(), type: "text", rid: "r", text: "من اللابتوب" })];
+  const posted = [];
+  const fakeFetch = async (url, init = {}) => {
+    assert.ok(url.startsWith("https://stark.idarb333.workers.dev/v1/remote/" + k.room + "/"), url);
+    assert.ok(url.includes("side=phone&token=" + k.token));
+    if (url.includes("/send")) { posted.push(...JSON.parse(init.body)); return { ok: true, json: async () => ({ ok: true, laptop: true }) }; }
+    const msgs = waiting.splice(0);
+    return { ok: true, json: async () => ({ laptop: true, msgs }) };
+  };
+  const seen = [];
+  R.on((ev) => seen.push(ev));
+  await R.start(SECRET, { WebSocket: DeadSocket, fetch: fakeFetch });
+  const here = await R.ready(SECRET, 3000);
+  assert.equal(here, true, "it finds the laptop through web requests");
+  assert.equal(R.usingWeb(), true);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(seen.some((e) => e.type === "text" && e.text === "من اللابتوب"), "what waited for the phone arrives");
+  await R.send({ type: "chat", text: "a" });
+  await R.send({ type: "chat", text: "b" });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(posted.length, 2, "a burst goes in one request");
+  const opened = await Promise.all(posted.map((s) => R.open(k, s)));
+  assert.deepEqual(opened.map((m) => m.text), ["a", "b"], "sealed as always: the relay can't read them");
+  R.stop();
+});
+
+test("a line that never answers (no refusal, no close) is given up quickly and the web way takes over", async () => {
+  delete require.cache[require.resolve("../www/remote.js")];
+  const R = require("../www/remote.js");
+  class SilentSocket { constructor() { this.readyState = 0; } send() {} close() { this.readyState = 3; } }
+  const fakeFetch = async (url) => ({ ok: true, json: async () => (url.includes("/send") ? { ok: true, laptop: true } : { laptop: true, msgs: [] }) });
+  const t0 = Date.now();
+  await R.start(SECRET, { WebSocket: SilentSocket, fetch: fakeFetch, wsWait: 50 });
+  assert.equal(await R.ready(SECRET, 3000), true);
+  assert.equal(R.usingWeb(), true);
+  assert.ok(Date.now() - t0 < 2500, "no long wait");
+  R.stop();
+});

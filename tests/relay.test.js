@@ -9,7 +9,9 @@ test.before(async () => { Relay = (await import("../server/worker.js")).Relay; }
 function memory() {
   const m = new Map();
   return { get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined), put: async (k, v) => { m.set(k, structuredClone(v)); },
-    delete: async (k) => m.delete(k) };
+    delete: async (k) => { for (const one of [].concat(k)) m.delete(one); },
+    list: async ({ prefix }) => new Map([...m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1))),
+    _m: m };
 }
 function socket(side) {
   const s = { side, sent: [], closed: null, att: null, pingAt: null };
@@ -117,4 +119,41 @@ test("the relay's address checks the room and side before anything else", async 
 test("Cloudflare makes the relay with its settings second: the relay still has a clock", () => {
   const r = new Relay(relayState(), { RELAY: {}, PER_IP: {} });
   assert.equal(typeof r.now(), "number");
+});
+
+const req = (path, init) => new Request("https://relay" + path, init);
+
+test("a phone whose network cuts WebSockets uses plain web requests: it sends, and fetches what waits for it", async () => {
+  const r = new Relay(relayState());
+  const lap = socket("laptop");
+  await r.join(lap, "laptop", TOKEN);
+  const room = "/v1/remote/" + "b".repeat(32);
+  const sent = await r.fetch(req(room + "/send?side=phone&token=" + TOKEN, { method: "POST", body: JSON.stringify(["v1.one", "v1.two", "plain"]) }));
+  assert.equal(sent.status, 200);
+  assert.deepEqual(await sent.json(), { ok: true, laptop: true }, "it hears the laptop is there");
+  assert.deepEqual(lap.sent.filter((m) => m.startsWith("v1.")), ["v1.one", "v1.two"], "only sealed messages reach the laptop");
+  await r.message(lap, "v1.answer-1");
+  await r.message(lap, "v1.answer-2");
+  const got = await (await r.fetch(req(room + "/fetch?side=phone&token=" + TOKEN))).json();
+  assert.deepEqual(got, { laptop: true, msgs: ["v1.answer-1", "v1.answer-2"] }, "in order");
+  const again = await (await r.fetch(req(room + "/fetch?side=phone&token=" + TOKEN))).json();
+  assert.deepEqual(again.msgs, [], "each message once");
+  const wrong = await r.fetch(req(room + "/fetch?side=phone&token=" + "c".repeat(64)));
+  assert.equal(wrong.status, 403, "another token gets nothing");
+});
+
+test("what waits is kept ten minutes, and at most a few hundred messages", async () => {
+  let now = 1e12;
+  const st = relayState();
+  const r = new Relay(st, {}, () => now);
+  const lap = socket("laptop");
+  await r.join(lap, "laptop", TOKEN);
+  for (let i = 0; i < 305; i++) await r.message(lap, "v1.m" + i);
+  let got = await r.waiting("phone");
+  assert.equal(got.length, 300);
+  assert.equal(got[0], "v1.m5", "the oldest go first");
+  await r.message(lap, "v1.late");
+  now += 11 * 60e3;
+  got = await r.waiting("phone");
+  assert.deepEqual(got, [], "too old to matter");
 });

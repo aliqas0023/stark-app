@@ -94,7 +94,8 @@ const ROOM = /^[0-9a-f]{32}$/;
 const ROOM_TOKEN = /^[0-9a-f]{64}$/;
 const RELAY_MAX = 600 * 1024;
 const RELAY_KEEP = 10 * 60e3;
-const RELAY_QUEUE = 60;
+const RELAY_QUEUE = 300;      // messages that wait for a side that is away (a chat sync can be many)
+const RELAY_BATCH = 40;       // messages in one web request (the phone's way when its network cuts WebSockets)
 
 async function sha256Hex(text) {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
@@ -126,20 +127,60 @@ export class Relay {
     for (const ws of this.state.getWebSockets("phone")) { try { ws.send(status); } catch (_) {} }
   }
 
-  /** A side arrives: check its token, hand it what waited for it. Returns false when it is turned away. */
-  async join(ws, side, token) {
+  /** Is this the pair's token? The first one to arrive sets the lock. */
+  async allowed(token) {
     const fp = await sha256Hex(token);
     const lock = await this.storage.get("lock");
     if (lock && lock !== fp) return false;
     if (!lock) await this.storage.put("lock", fp);
-    ws.serializeAttachment({ side, at: this.now() });
+    return true;
+  }
+
+  /** A message waits for a side that is away: each in its own place, oldest dropped past the limit. */
+  async keep(to, text) {
+    this.seq = ((this.seq || 0) + 1) % 1e6;   // keeps the order of messages within the same millisecond
+    const key = "m-" + to + "-" + String(this.now()).padStart(15, "0") + "-" + String(this.seq).padStart(6, "0");
+    await this.storage.put(key, text);
+    const all = await this.storage.list({ prefix: "m-" + to + "-" });
+    const old = [...all.keys()].filter((k) => Number(k.split("-")[2]) < this.now() - RELAY_KEEP);
+    const over = [...all.keys()].slice(0, Math.max(0, all.size - RELAY_QUEUE));
+    const drop = [...new Set(old.concat(over))];
+    if (drop.length) await this.storage.delete(drop);
+  }
+
+  /** What waited for this side (in order), taken away. */
+  async waiting(side) {
+    const out = [];
+    const legacy = (await this.storage.get("q-" + side)) || [];   // kept by an earlier version
+    for (const m of legacy) if (m.at > this.now() - RELAY_KEEP) out.push(m.text);
+    if (legacy.length) await this.storage.delete("q-" + side);
+    const all = await this.storage.list({ prefix: "m-" + side + "-" });
+    for (const [k, v] of all) if (Number(k.split("-")[2]) > this.now() - RELAY_KEEP) out.push(v);
+    if (all.size) await this.storage.delete([...all.keys()]);
+    return out;
+  }
+
+  /** A side arrives: check its token, hand it what waited for it. Returns false when it is turned away. */
+  async join(ws, side, token) {
+    if (!(await this.allowed(token))) return false;
     this.state.acceptWebSocket(ws, [side]);
-    const waiting = ((await this.storage.get("q-" + side)) || []).filter((m) => m.at > this.now() - RELAY_KEEP);
-    for (const m of waiting) { try { ws.send(m.text); } catch (_) {} }
-    if (waiting.length) await this.storage.delete("q-" + side);
+    ws.serializeAttachment({ side, at: this.now() });
+    for (const text of await this.waiting(side)) { try { ws.send(text); } catch (_) {} }
     if (side === "laptop") this.tellPhones();
     else ws.send(JSON.stringify({ relay: "status", laptop: this.laptopHere() }));
     return true;
+  }
+
+  /** A sealed message from `side`: to the other side's line, or kept for it. */
+  async pass(side, text) {
+    if (typeof text !== "string" || !text.startsWith("v1.") || text.length > RELAY_MAX) return;   // only sealed messages pass
+    const to = this.other(side);
+    const there = this.state.getWebSockets(to);
+    if (there.length) {
+      for (const w of there) { try { w.send(text); } catch (_) {} }
+      return;
+    }
+    await this.keep(to, text);
   }
 
   async message(ws, text) {
@@ -149,16 +190,7 @@ export class Relay {
       try { if (JSON.parse(text).relay === "status?") ws.send(JSON.stringify({ relay: "status", laptop: this.laptopHere() })); } catch (_) {}
       return;
     }
-    if (!text.startsWith("v1.") || text.length > RELAY_MAX) return;   // only sealed messages pass
-    const to = this.other(side);
-    const there = this.state.getWebSockets(to);
-    if (there.length) {
-      for (const w of there) { try { w.send(text); } catch (_) {} }
-      return;
-    }
-    const q = ((await this.storage.get("q-" + to)) || []).filter((m) => m.at > this.now() - RELAY_KEEP);
-    q.push({ at: this.now(), text });
-    await this.storage.put("q-" + to, q.slice(-RELAY_QUEUE));
+    await this.pass(side, text);
   }
 
   async closed(ws) {
@@ -170,6 +202,20 @@ export class Relay {
   async fetch(request) {
     const url = new URL(request.url);
     const side = url.searchParams.get("side");
+    const action = url.pathname.split("/")[4] || "";
+    if (action) {
+      // the same line as plain web requests, for a phone whose network cuts WebSockets: it sends with POST and
+      // fetches what waits for it (and whether the laptop is there) every few seconds
+      if (!(await this.allowed(url.searchParams.get("token") || ""))) return new Response("this pair has another lock", { status: 403 });
+      if (action === "send" && request.method === "POST") {
+        let list = [];
+        try { list = await request.json(); } catch (_) { return new Response("bad body", { status: 400 }); }
+        for (const text of (Array.isArray(list) ? list : []).slice(0, RELAY_BATCH)) await this.pass(side, text);
+        return Response.json({ ok: true, laptop: this.laptopHere() });
+      }
+      if (action === "fetch") return Response.json({ laptop: this.laptopHere(), msgs: await this.waiting(side) });
+      return new Response("unknown", { status: 404 });
+    }
     const [client, server] = Object.values(new WebSocketPair());
     if (!(await this.join(server, side, url.searchParams.get("token") || ""))) {
       return new Response("this pair has another lock", { status: 403 });
@@ -183,20 +229,27 @@ export class Relay {
 }
 
 async function remote(request, env, pathname) {
-  const room = pathname.slice("/v1/remote/".length);
+  const [room, action = ""] = pathname.slice("/v1/remote/".length).split("/");
   const url = new URL(request.url);
   const side = url.searchParams.get("side");
   const token = url.searchParams.get("token") || "";
-  if (!ROOM.test(room) || !["phone", "laptop"].includes(side) || !ROOM_TOKEN.test(token)) {
+  if (!ROOM.test(room) || !["phone", "laptop"].includes(side) || !ROOM_TOKEN.test(token) || !["", "send", "fetch"].includes(action)) {
     return new Response("bad pair", { status: 400 });
   }
-  if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") return new Response("websocket only", { status: 426 });
+  if (!action && (request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") return new Response("websocket only", { status: 426 });
   if (env.PER_IP) {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const { success } = await env.PER_IP.limit({ key: "relay:" + ip });
     if (!success) return new Response("slow down", { status: 429 });
   }
-  return env.RELAY.get(env.RELAY.idFromName(room)).fetch(request);
+  const answer = await env.RELAY.get(env.RELAY.idFromName(room)).fetch(request);
+  if (!action) return answer;
+  // the phone's web requests come from its app page: they need the same permission headers as the app's other calls
+  const origin = request.headers.get("Origin") || "";
+  const headers = new Headers(answer.headers);
+  for (const [k, v] of Object.entries(cors(origin))) headers.set(k, v);
+  headers.set("Cache-Control", "no-store");
+  return new Response(answer.body, { status: answer.status, headers });
 }
 
 /* ---------- the daily count and the subscription of one phone (one Durable Object per phone id) ---------- */
