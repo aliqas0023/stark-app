@@ -273,6 +273,9 @@
           <label class="field"><span data-i18n="botName">اسم المساعد</span><input id="bot-name" maxlength="40"></label>
           <label class="field"><span data-i18n="personality">الشخصية</span><textarea id="personality" rows="6" dir="auto"></textarea></label>
           <button class="primary wide" id="profile-save" data-i18n="save">احفظ</button>
+          <h3 class="sub-title" data-i18n="peekTitle">الشخصية فوك مربع الكتابة</h3>
+          <p class="hint" data-i18n="peekHint">.</p>
+          <div class="peek-pick" id="peek-pick" role="radiogroup"></div>
           <h3 class="sub-title" data-i18n="memoryTitle">اللي يتذكره Stark عنك</h3>
           <ul id="memory-list" class="brain-log memory-list"></ul>
           <h3 class="sub-title" data-i18n="remindersTitle">التذكيرات الجاية</h3>
@@ -431,6 +434,7 @@
   <script src="explore.js"></script>
   <script src="remote.js"></script>
   <script src="sync.js"></script>
+  <script src="peek.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

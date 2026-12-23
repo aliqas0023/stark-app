@@ -29,7 +29,7 @@ const Store = {
 };
 
 const hadSettings = !!Store.get("settings", null);
-let settings = Object.assign({ userName: "", mode: "auto" }, Brain.DEFAULTS, Store.get("settings", {}));
+let settings = Object.assign({ userName: "", mode: "auto", peek: "inventor" }, Brain.DEFAULTS, Store.get("settings", {}));
 // Stark's voice used to be a switch over the chosen voice; now it is one of the voices (the default)
 if (!settings.voiceV2) {
   if (settings.voiceStyle !== "plain") {
@@ -424,6 +424,7 @@ function addBot(text, via, pictures, docs) {
       p.className = "note" + (error ? " error" : "");
       p.textContent = message;
       notes.appendChild(p);
+      if (error) Peek.answer({ failed: true });
     },
     action(label, run) {
       const b = document.createElement("button");
@@ -676,7 +677,7 @@ function attachSheet() {
 /* ---------- answering ---------- */
 const CONTINUE = "Your previous reply was cut off by the length limit. Continue exactly from where it stopped: no introduction and no repetition. If it stopped inside a code block, keep writing that code without opening a new block.";
 
-function setBusy(on) { state.busy = on; updateSend(); }
+function setBusy(on) { state.busy = on; updateSend(); Peek.answer({ busy: on }); }
 
 function updateSend() {
   const typed = els.input.value.trim() || state.images.length || state.files.length;
@@ -748,7 +749,7 @@ async function runAnswer(view) {
       let round = "", truncated = false, failed = null, asking = false;
       for await (const ev of brainStream(messages, hasImages, state.abort.signal, view)) {
         if (ev.type === "source" && ev.provider === "local") via = "local";
-        else if (ev.type === "text") { if (asking) { view.status(null); asking = false; askedAt = 0; } round += ev.text; view.set(full + round); }
+        else if (ev.type === "text") { if (asking) { view.status(null); asking = false; askedAt = 0; } round += ev.text; view.set(full + round); Peek.answer({ writing: true }); }
         else if (ev.type === "reset") { round = ""; view.set(full); }
         else if (ev.type === "truncated") truncated = true;
         else if (ev.type === "left") state.left = ev;
@@ -757,8 +758,9 @@ async function runAnswer(view) {
           askedAt = Date.now();
           view.status(t("askingBrain", { name: askedName }));
           asking = true;
+          Peek.answer({ writing: false });
         }
-        else if (ev.type === "tool") { askedAt = 0; view.status(t(Tools.statusKey(ev.name))); }
+        else if (ev.type === "tool") { askedAt = 0; view.status(t(Tools.statusKey(ev.name))); Peek.answer({ writing: false }); }
         else if (ev.type === "tool_done") { view.status(null); view.docsChanged(); }
         else if (ev.type === "limited") offerSubscribe = true;
         else if (ev.type === "error") { failed = ev.message; if (ev.limit) offerSubscribe = true; }
@@ -848,9 +850,9 @@ async function runOnLaptop(view) {
       if (!rid || ev.rid !== rid) return;
       awake();
       if (ev.type === "chat") { chat.laptopChat = ev.chat_id; saveChats(); }
-      else if (ev.type === "text") { full += ev.text || ""; view.status(null); view.set(full); }
+      else if (ev.type === "text") { full += ev.text || ""; view.status(null); view.set(full); Peek.answer({ writing: true }); }
       else if (ev.type === "reset") { full = ev.text || ""; view.set(full); }
-      else if (ev.type === "tool") view.status(Remote.label(ev.name, I18n.lang));
+      else if (ev.type === "tool") { view.status(Remote.label(ev.name, I18n.lang)); Peek.answer({ writing: false }); }
       else if (ev.type === "step") view.status(ev.text || t("laptopWorking"));
       else if (ev.type === "notice") view.note(ev.message || "");
       else if (ev.type === "confirm") {
@@ -918,6 +920,7 @@ async function send(textArg) {
   els.log.querySelectorAll(".acts button[data-act='again']").forEach((b) => b.remove());
   addUser(text, images, files);
   if (textArg === undefined) { els.input.value = ""; autosize(); }
+  Peek.update();
   state.images = [];
   state.files = [];
   renderPreviews();
@@ -1083,6 +1086,7 @@ function startVoiceMode() {
   Voice.stop();
   tap();
   state.voiceMode = true;
+  Peek.hide(true);
   els.voiceBrain.textContent = brainNow() === "local" ? t("voiceLocal") : "";
   els.voice.hidden = false;
   voiceLoop();
@@ -1093,6 +1097,7 @@ function stopVoiceMode() {
   if (state.listening) state.listening.stop();
   Voice.stop();
   if (state.abort) state.abort.abort();
+  Peek.hide(false);
   els.voice.hidden = true;
 }
 
@@ -2025,6 +2030,7 @@ function fillPages() {
   $("#user-name").value = settings.userName || "";
   $("#bot-name").value = settings.name || "Stark";
   $("#personality").value = settings.personality || "";
+  fillPeek();
   fillMemory();
   fillSelect($("#voice-ar"), VOICES.ar, settings.voiceAr);
   fillSelect($("#voice-en"), VOICES.en, settings.voiceEn);
@@ -2033,7 +2039,16 @@ function fillPages() {
   renderModels();
 }
 
+/* The characters that can peek over the typing box: tap one and it is chosen at once. */
+function fillPeek() {
+  const box = $("#peek-pick");
+  box.innerHTML = Peek.KINDS.concat("off").map((k) => `<button type="button" role="radio" data-peek="${k}" aria-checked="${k === settings.peek}"` +
+    ` class="${k === settings.peek ? "on" : ""}">${Peek.picture(k) || `<span class="none">${icon("close")}</span>`}<span>${t("peek_" + k)}</span></button>`).join("");
+}
+
 function applySettings() {
+  Peek.choose(settings.peek);
+  document.body.classList.toggle("chat-has-peek", settings.peek !== "off");
   const name = settings.name || "Stark";
   els.title.textContent = name;
   $("#side-name").textContent = name;
@@ -2339,6 +2354,7 @@ function warmLocal() {
 
 /* ---------- wiring ---------- */
 function wire() {
+  try { Peek.setup({ box: els.input.closest(".box"), input: els.input, kind: settings.peek, onTap: tap }); } catch (_) { /* only for fun */ }
   $("#runner-close").addEventListener("click", () => { tap(); closeRunner(); });
   $("#runner-again").addEventListener("click", () => { tap(); if (runnerShown && runnerShown.code != null) openRunner(runnerShown.kind, runnerShown.code); });
   $("#runner-share").addEventListener("click", () => { tap(); if (runnerShown && runnerShown.pdf) sharePdf(runnerShown.pdf); });
@@ -2494,10 +2510,17 @@ function wire() {
   els.mic.addEventListener("click", toggleDictation);
   els.send.addEventListener("click", () => {
     Voice.unlock();
-    if (state.busy) { if (state.abort) state.abort.abort(); return; }
+    if (state.busy) { Peek.answer({ stopped: true }); if (state.abort) state.abort.abort(); return; }
     if (els.input.value.trim() || state.images.length) { tap(); send(); } else startVoiceMode();
   });
   els.input.addEventListener("input", autosize);
+  $("#peek-pick").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-peek]");
+    if (!b) return;
+    tap();
+    saveSettings({ peek: b.dataset.peek });
+    fillPeek();
+  });
   els.input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && window.matchMedia("(hover: hover)").matches) { e.preventDefault(); send(); }
   });
