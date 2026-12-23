@@ -77,9 +77,13 @@ async def main():
             await page.keyboard.press("Escape")
             await page.wait_for_timeout(400)
             check(await page.locator("#premium").is_hidden(), "back closes the offer")
-            # with the person's own key there is no daily limit, so no pill
-            await page.evaluate("saveSettings({ groqKey: 'gsk_own' }); renderPremium()")
-            check(await pill.is_hidden(), "no pill for someone using their own key")
+            # with the person's own key the pill stays, and the offer says they already have no daily limit
+            await page.evaluate("saveSettings({ groqKey: 'gsk_own' }); state.planInfo = null; renderPremium()")
+            check(await pill.is_visible(), "the pill stays for someone using their own key")
+            await pill.click()
+            await page.wait_for_timeout(400)
+            note = await page.locator("#pm-active").inner_text()
+            check(await page.locator("#pm-active").is_visible() and note.strip(), f"the offer says their own key has no limit [{note}]")
             check(not errors, f"no page errors {errors}")
             await b.close()
     finally:
