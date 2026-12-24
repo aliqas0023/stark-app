@@ -199,6 +199,9 @@ jobs:
           for f in "" privacy terms google3371940acb4aaa92.html; do
             echo "https://stark-ali.pages.dev/$f -> $(curl -s -o /dev/null -w '%{http_code}' -L https://stark-ali.pages.dev/$f)"
           done
+          # what people download is exactly the installer that was tried on Windows
+          curl -sfL -o /tmp/setup.exe https://stark-ali.pages.dev/Stark-Setup.exe
+          cmp /tmp/setup.exe site/Stark-Setup.exe && echo "Stark-Setup.exe on the website is the right one ($(stat -c %s /tmp/setup.exe) bytes)"
 
   release:
     # Android's app and the new pages for both phones go out as soon as Android is built (the iPhone file follows)
