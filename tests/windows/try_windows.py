@@ -227,6 +227,13 @@ def main():
         page.wait_for_function("document.documentElement.dir === 'rtl' && typeof state !== 'undefined' && state.info")
         page.wait_for_timeout(2500)
         page.screenshot(path=OUT / "5a-arabic.png")
+        page.click("#open-skills")
+        page.wait_for_selector("#skills-page .sk-card")
+        page.click("#skills-page .ex-top .ex-tab:nth-of-type(2)")
+        page.wait_for_selector("#skills-page .sk-card[data-name]")
+        page.wait_for_timeout(800)
+        page.screenshot(path=OUT / "5j-skills-ar.png")
+        page.click("#new-chat")
         check("محادثة جديدة" in page.inner_text("body"), "the switch in settings turns it all Arabic")
         speech = page.evaluate("""async () => { const r = await fetch('/api/speak', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text:'هلا بيك، آني ستارك.', lang:'ar'})});
             const b = await r.arrayBuffer(); return [r.status, b.byteLength, r.status===200 ? '' : new TextDecoder().decode(b).slice(0,300)]; }""")
