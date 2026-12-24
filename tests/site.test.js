@@ -107,3 +107,21 @@ test("phones that kept the old web app's offline copy drop it and get the websit
   assert.deepEqual(went, ["https://stark-ali.pages.dev/"]);
   assert.match(site("_headers"), /\/sw\.js\n  Cache-Control: no-cache/);
 });
+
+test("the skill list on the website is sound: tied to one version of open projects, nothing by a real person's name", () => {
+  const list = JSON.parse(site("skills.json"));
+  assert.equal(list.v, 1);
+  assert.ok(list.skills.length > 4000 && list.from.length > 25, `${list.skills.length} from ${list.from.length}`);
+  for (const f of list.from) assert.match(`${f.repo} ${f.commit}`, /^[\w-]+\/[\w.-]+ [0-9a-f]{40}$/);
+  const kinds = new Set(["study", "write", "work", "plan", "sell", "money", "design", "data", "science", "code"]), names = new Set();
+  for (const [name, about, kind, from, file, licence, print] of list.skills) {
+    assert.match(name, /^[a-z0-9][a-z0-9-]{1,59}$/);
+    assert.ok(about.length > 20 && about.length <= 225 && kinds.has(kind) && list.from[from], name);
+    assert.ok(/(^|\/)SKILL\.md$/.test(file) && !file.includes("..") && /^[0-9a-f]{32}$/.test(print), name);
+    assert.ok(["MIT", "Apache-2.0", "BSD", "CC0", "CC-BY-4.0", "ISC"].includes(licence), name);
+    assert.doesNotMatch(name, /altman|musk|steve-jobs|bill-gates/);
+    names.add(name);
+  }
+  assert.equal(names.size, list.skills.length);
+  for (const n of list.first) assert.ok(names.has(n) && list.ar[n].title, n);
+});

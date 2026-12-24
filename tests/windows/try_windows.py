@@ -2,7 +2,7 @@
 something (the real server answers), look at every settings page, run code, change to Arabic, close, update over it,
 uninstall. This Windows is an English one, so Stark must meet them in English.
 python tests/windows/try_windows.py <Stark-Setup.exe> <folder for pictures>"""
-import json, os, subprocess, sys, time, urllib.request, winreg
+import json, os, shutil, subprocess, sys, time, urllib.request, winreg
 from pathlib import Path
 
 SETUP, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
@@ -134,6 +134,59 @@ def main():
         page.click("#new-chat")
         a = ask("Write a Python program that adds up the prime numbers below 1000, run it, and tell me the result", "5-code", 240)
         check("76127" in a.replace(",", "").replace("٬", "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), "he wrote and ran a program")
+        # looking things up, with no keys
+        page.click("#new-chat")
+        a = ask("Search the web: in which year was Python 3.0 released? Give me a link.", "5d-web")
+        check("2008" in a and page.locator("#messages .msg.assistant .body a").count() > 0, "he searched the web and gave a link")
+        # deep research, in his files too
+        trips = next(d for d in docs if d.is_dir())
+        (trips / "tigris lecture.txt").write_text("Lecture 4: the Tigris river is about 1,900 km long and starts in Turkey.", encoding="utf-8")
+        page.click("#new-chat")
+        page.click("#deep")
+        page.check("#extras input")
+        a = ask("How long is the Tigris river, and where does it start?", "5e-research", 300)
+        titles = page.eval_on_selector_all("#messages h2", "hs => hs.map(h => h.textContent)")
+        links = page.eval_on_selector_all("#messages .msg.assistant .body a", "as => as.map(a => a.href)")
+        print("sources:", links)
+        check("Sources" in titles and len(set(links)) >= 2, "a deep research with its sources")
+        check("tigris lecture.txt" in a, "his own file is one of them")
+        # skills: the checked list, one added from GitHub, and used
+        shutil.copy2(SETUP.parent / "skills.json", HOME / "data" / "skills-list.json")
+        page.click("#open-skills")
+        page.click("#skills-page .ex-top .ex-tab:has-text('Add skills')")
+        page.wait_for_selector("#skills-page .sk-card[data-name]")
+        page.wait_for_timeout(800)
+        page.screenshot(path=OUT / "5f-skills.png")
+        page.fill("#skills-page .sk-search input", "swot analysis")
+        page.press("#skills-page .sk-search input", "Enter")
+        page.click("#skills-page [data-name=swot-analysis] .ghost-btn")
+        page.click(".toast-action", timeout=40000)
+        check("wot" in page.inner_text("#extras").lower(), "a skill came from its project and is ready to use")
+        a = ask("A small tea shop near a university", "5g-skill", 200)
+        check("strength" in a.lower() and "threat" in a.lower(), "and he worked by it")
+        # work by himself: a reminder now, and the morning
+        done = page.evaluate("""async () => { const h = {'Content-Type': 'application/json', 'X-Stark-Token': TOKEN};
+            const make = async (b) => (await (await fetch('/api/tasks', {method: 'POST', headers: h, body: JSON.stringify(b)})).json()).tasks;
+            const a = await make({kind: 'remind', title: 'Study', prompt: 'Study the electricity chapter', when: {kind: 'every', hours: 5}});
+            const b = await make({kind: 'morning', title: 'Morning', when: {kind: 'days', at: '08:00'}});
+            const id = (l, t) => l.find((x) => x.title === t).id;
+            await fetch('/api/tasks/' + id(b, 'Study') + '/run', {method: 'POST', headers: h, body: '{}'});
+            return id(b, 'Morning'); }""")
+        page.wait_for_function("document.querySelector('#toast').innerText.includes('Study the electricity')", timeout=20000)
+        time.sleep(1.5)
+        desktop_picture("5h-notification.png")
+        check("No notification" not in LOG.read_text(encoding="utf-8", errors="replace"), "a Windows notification with no trouble")
+        page.evaluate("id => fetch('/api/tasks/' + id + '/run', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Stark-Token': TOKEN}, body: '{}'})", done)
+        page.wait_for_function("document.querySelector('#toast').innerText.startsWith('Morning')", timeout=90000)
+        said = page.evaluate("fetch('/api/tasks', {headers: {'X-Stark-Token': TOKEN}}).then(r => r.json()).then(d => d.tasks.find(t => t.title === 'Morning').last)")
+        print("morning:", said)
+        check(said["ok"] and len(said["text"]) > 80, "he told the morning")
+        page.click("#open-tasks")
+        page.wait_for_selector("#tasks-page .task")
+        page.wait_for_timeout(700)
+        page.screenshot(path=OUT / "5i-tasks.png")
+        check(page.evaluate(ARABIC_LEFT) == [], f"no Arabic left on the tasks {page.evaluate(ARABIC_LEFT)}")
+        page.click("#new-chat")
         page.click("#open-settings")
         page.wait_for_selector("#settings[open]")
         for n, name in enumerate(["identity", "voice", "memory", "brain", "tools", "today", "phone"], 1):
