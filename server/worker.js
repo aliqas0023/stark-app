@@ -40,7 +40,7 @@ const DAY = 86400e3;
 const IRAQ = 3 * 3600e3;         // the day turns over at midnight in Baghdad
 
 // the app's own pages: Android, iPhone, and the browser version
-const ORIGINS = new Set(["https://localhost", "http://localhost", "capacitor://localhost", "https://stark-ali.pages.dev"]);
+const ORIGINS = new Set(["https://localhost", "http://localhost", "capacitor://localhost", "https://stark-ali.pages.dev", "https://www.stark-ali.eu.cc"]);
 const DEVICE = /^[A-Za-z0-9-]{16,64}$/;
 
 function cors(origin) {

@@ -195,20 +195,28 @@ jobs:
           echo "project: $(echo "$project" | jq -c '{success, errors: [.errors[]?.message], branch: .result.production_branch}')"
           branch=$(echo "$project" | jq -r '.result.production_branch // "main"')
           npx -y wrangler@4 pages deploy site --project-name stark-ali --branch "$branch" --commit-dirty=true
-          # the site's own address, next to stark-ali.pages.dev (its DNS is at GNAME: a CNAME to stark-ali.pages.dev)
+          # the site's own address, next to stark-ali.pages.dev. Its DNS is at GNAME: www is a CNAME to stark-ali.pages.dev,
+          # and stark-ali.eu.cc by itself is forwarded there to www (Cloudflare takes a bare domain only with its own DNS)
           domains="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/stark-ali/domains"
-          for d in stark-ali.eu.cc www.stark-ali.eu.cc; do
+          if [ "$(api "$domains/stark-ali.eu.cc" | jq -r '.success')" = true ]; then api -X DELETE "$domains/stark-ali.eu.cc" | jq -c '{success}'; fi
+          for d in www.stark-ali.eu.cc; do
             if [ "$(api "$domains/$d" | jq -r '.success')" != true ]; then
               echo "adding $d: $(api -X POST -H 'Content-Type: application/json' -d "{\"name\":\"$d\"}" "$domains" | jq -c '{success, errors: [.errors[]?.message]}')"
             else
               api -X PATCH "$domains/$d" >/dev/null   # look at its DNS again
             fi
+            for i in $(seq 16); do   # a new address needs a few minutes for its certificate
+              [ "$(api "$domains/$d" | jq -r '.result.status')" = active ] && break; sleep 15; api -X PATCH "$domains/$d" >/dev/null
+            done
             echo "$d: $(api "$domains/$d" | jq -c '.result | {status, dns: .verification_data, certificate: .validation_data}')"
           done
           sleep 5
-          for f in "" privacy terms google3371940acb4aaa92.html; do
-            echo "https://stark-ali.pages.dev/$f -> $(curl -s -o /dev/null -w '%{http_code}' -L https://stark-ali.pages.dev/$f)"
+          for at in https://stark-ali.pages.dev https://www.stark-ali.eu.cc; do
+            for f in "" privacy terms google3371940acb4aaa92.html; do
+              echo "$at/$f -> $(curl -s -m 20 -o /dev/null -w '%{http_code}' -L "$at/$f")"
+            done
           done
+          echo "stark-ali.eu.cc goes to: $(curl -s -m 20 -o /dev/null -w '%{http_code} %{redirect_url}' http://stark-ali.eu.cc/)"
           # what people download is exactly the installer that was tried on Windows
           curl -sfL -o /tmp/setup.exe https://stark-ali.pages.dev/Stark-Setup.exe
           cmp /tmp/setup.exe site/Stark-Setup.exe && echo "Stark-Setup.exe on the website is the right one ($(stat -c %s /tmp/setup.exe) bytes)"

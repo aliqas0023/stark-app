@@ -16,6 +16,7 @@ test("the home page downloads the Android app, explains the Google data it reads
   assert.match(html, /Google Calendar and Google Tasks/);
   assert.doesNotMatch(html, /Gmail/, "it reads only what new links give");
   assert.match(html, /<html lang="ar" dir="rtl">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/www\.stark-ali\.eu\.cc\/">/, "the address given to Google as the home page");
 });
 
 test("the Windows version is there: a real installer small enough for the site, and the file Stark asks for a newer version", () => {
