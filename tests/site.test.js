@@ -125,3 +125,9 @@ test("the skill list on the website is sound: tied to one version of open projec
   assert.equal(names.size, list.skills.length);
   for (const n of list.first) assert.ok(names.has(n) && list.ar[n].title, n);
 });
+
+test("the privacy page says what a search on Windows sends, in both languages", () => {
+  const page = site("privacy.html");
+  assert.equal(page.match(/You\.com/g).length, 2);
+  assert.match(page, /بعد ما توافق/);
+});
