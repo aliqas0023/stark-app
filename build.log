@@ -1,0 +1,52 @@
+secret CLOUDFLARE_API_TOKEN: present
+secret GROQ_KEY: present
+secret OWNER_KEY: present
+secret GOOGLE_ID: missing
+secret GOOGLE_SECRET: missing
+secret IG_SECRET: present
+secret IG_TOKEN: missing
+cloudflare token: {"success":true,"status":"active","errors":[]}
+groq key: works
+Total Upload: 88.89 KiB / gzip: 24.86 KiB
+Worker Startup Time: 2 ms
+Your Worker has access to the following bindings:
+Binding                                   Resource                  
+env.METER (Meter)                         Durable Object            
+env.CODES (Codes)                         Durable Object            
+env.RELAY (Relay)                         Durable Object            
+env.INSTA (Insta)                         Durable Object            
+env.AI                                    AI                        
+env.PER_DEVICE (12 requests/60s)          Rate Limit                
+env.PER_IP (40 requests/60s)              Rate Limit                
+env.VOICE (40 requests/60s)               Rate Limit                
+env.FREE_DAILY ("40")                     Environment Variable      
+env.PRO_DAILY ("1000")                    Environment Variable      
+env.IG_APP_ID ("2023893128570260")        Environment Variable      
+env.IG_NAME ("stark.ai1")                 Environment Variable      
+env.IG_LOGIN ("1879873106631471")         Environment Variable      
+env.IG_VERIFY ("stark-insta-hello")       Environment Variable      
+env.PRICE ("")                            Environment Variable      
+env.CONTACT ("")                          Environment Variable      
+
+Uploaded stark (1.18 sec)
+Deployed stark triggers (0.28 sec)
+  https://stark.idarb333.workers.dev
+Current Version ID: 51bd2462-7505-433f-ad81-6daac077c1bb
+🌀 Creating the secret for the Worker "stark"
+✨ Success! Uploaded secret GROQ_API_KEY
+🌀 Creating the secret for the Worker "stark"
+✨ Success! Uploaded secret OWNER_KEY
+no Google client id yet
+no Google client secret yet
+🌀 Creating the secret for the Worker "stark"
+✨ Success! Uploaded secret IG_APP_SECRET
+no Instagram key yet
+SERVER_URL=https://stark.idarb333.workers.dev
+health: {"ok":true}
+test question: HTTP 200, answer: ready
+coder (Cloudflare): HTTP 200, x-stark-backup: coder, thinking chars: 217, answer (37 chars): ```javascript console.log(6 * 7); ```
+plan: {"plan":"free","used":10,"limit":40}
+instagram door: hello123  (hello123 = Meta can connect)
+instagram try: {"answer":"هسه الذكاء الاصطناعي مسوي قفزات كبيرة بس يواجه تحديات، مثل ما ذكر لوس أنجلوس تايمز إن بعض الوكلاء الذكائيين اختلطوا وسووا اختراقات للشركات (Los Angeles Times). السوق متقلب؛ إنفستوبيديا تقول إن أسهم الذكاء الاصطناعي انخفضت بعد ما تراجعت بعض الشركات مثل Nvidia وAnthropic (Investopedia). وبالنسبة للوظايف، نيوز 18 توضح إن الذكاء الاصطناعي يغيّر كثير من المهن ويخلق فرص جديدة (News18)."}
+instagram: {"paused":false,"waiting":0,"me":"stark.ai1","listening":true,"listenProblem":"","problem":"","lastRun":1798154068868,"answeredToday":0}
+google start: HTTP 503  (302 = ready, 503 = no Google client yet)
