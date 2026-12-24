@@ -7,16 +7,32 @@ const { execFileSync } = require("node:child_process");
 
 const site = (f) => fs.readFileSync(path.join(__dirname, "..", "site", f), "utf8");
 
-test("the home page downloads the Android app, explains the Google data it reads, and links the privacy policy", () => {
-  const html = site("index.html");
-  assert.match(html, /https:\/\/github\.com\/aliqas0023\/stark-app\/releases\/latest\/download\/Stark-android\.apk/);
-  assert.match(html, /href="privacy\.html"/);
-  assert.match(html, /href="terms\.html"/);
-  assert.match(html, /تقويم Google/);
-  assert.match(html, /Google Calendar and Google Tasks/);
-  assert.doesNotMatch(html, /Gmail/, "it reads only what new links give");
-  assert.match(html, /<html lang="ar" dir="rtl">/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/www\.stark-ali\.eu\.cc\/">/, "the address given to Google as the home page");
+const PAGES = [["index.html", "en", "https://www.stark-ali.eu.cc/"], ["ar.html", "ar", "https://www.stark-ali.eu.cc/ar"]];
+
+test("both pages download the app, explain the Google data it reads, and link the privacy policy", () => {
+  for (const [file, lang, address] of PAGES) {
+    const html = site(file);
+    assert.match(html, /https:\/\/github\.com\/aliqas0023\/stark-app\/releases\/latest\/download\/Stark-android\.apk/, file);
+    assert.match(html, /href="Stark-Setup\.exe"/, file);
+    assert.match(html, /href="privacy\.html"/, file);
+    assert.match(html, /href="terms\.html"/, file);
+    assert.match(html, lang === "ar" ? /تقويم Google/ : /Google Calendar and Google Tasks/, file);
+    assert.doesNotMatch(html, /Gmail/, "it reads only what new links give");
+    assert.ok(html.includes(`<html lang="${lang}"`), file);
+    assert.ok(html.includes(`<link rel="canonical" href="${address}">`), "its own address");
+    for (const id of ["screens", "windows", "install", "iphone"]) assert.ok(html.includes(`id="${id}"`), `${file} #${id}`);
+  }
+});
+
+test("the site opens in English, with a button for all of it in Arabic and a short Arabic part on the way down", () => {
+  const en = site("index.html"), ar = site("ar.html");
+  assert.match(en, /<a class="lang" href="\/ar" lang="ar"/);
+  assert.match(ar, /<a class="lang" href="\/" lang="en"/);
+  const short = en.slice(en.indexOf('id="ar"'), en.indexOf("</section>", en.indexOf('id="ar"')));
+  assert.match(short, /lang="ar" dir="rtl"/);
+  assert.match(short, /مساعد ذكي مجاني/);
+  assert.match(short, /href="\/ar"/);
+  assert.ok(!/[\u0600-\u06ff]/.test(en.slice(en.indexOf("<main>"), en.indexOf('id="ar"'))), "nothing in Arabic before it");
 });
 
 test("the Windows version is there: a real installer small enough for the site, and the file Stark asks for a newer version", () => {
@@ -34,13 +50,15 @@ test("the Windows version is there: a real installer small enough for the site, 
 });
 
 test("the pictures of the app are all there, light, and described for people who can't see them", () => {
-  const pictures = [...site("index.html").matchAll(/<img[^>]*src="(shots\/[^"]+)"[^>]*>/g)];
-  assert.ok(pictures.length >= 8);
+  for (const [file] of PAGES) {
+  const pictures = [...site(file).matchAll(/<img[^>]*src="(shots\/[^"]+)"[^>]*>/g)];
+  assert.ok(pictures.length >= 8, file);
   for (const [tag, src] of pictures) {
     const size = fs.statSync(path.join(__dirname, "..", "site", src)).size;
     assert.ok(size > 3000 && size < 150 * 1024, `${src}: ${size} bytes`);
     assert.match(tag, /alt="[^"]{12,}"/, src);
     assert.match(tag, /width="\d+" height="\d+"/, src);
+  }
   }
 });
 

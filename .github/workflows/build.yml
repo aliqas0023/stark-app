@@ -212,7 +212,7 @@ jobs:
           done
           sleep 5
           for at in https://stark-ali.pages.dev https://www.stark-ali.eu.cc; do
-            for f in "" privacy terms google3371940acb4aaa92.html; do
+            for f in "" ar privacy terms google3371940acb4aaa92.html; do
               echo "$at/$f -> $(curl -s -m 20 -o /dev/null -w '%{http_code}' -L "$at/$f")"
             done
           done
