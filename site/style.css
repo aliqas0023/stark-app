@@ -84,6 +84,7 @@ ol.steps li::before {
 .install { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
 
 .shot { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 24px 70px -24px rgba(95, 232, 240, .3); }
+.shot + .shot { margin-top: 1.6rem; }
 
 /* a short part in the other language */
 .other p { max-width: 46rem; }
