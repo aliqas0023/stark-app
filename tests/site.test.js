@@ -33,6 +33,17 @@ test("the Windows version is there: a real installer small enough for the site, 
   assert.ok(fs.existsSync(path.join(__dirname, "..", "site", "windows.jpg")));
 });
 
+test("the pictures of the app are all there, light, and described for people who can't see them", () => {
+  const pictures = [...site("index.html").matchAll(/<img[^>]*src="(shots\/[^"]+)"[^>]*>/g)];
+  assert.ok(pictures.length >= 8);
+  for (const [tag, src] of pictures) {
+    const size = fs.statSync(path.join(__dirname, "..", "site", src)).size;
+    assert.ok(size > 3000 && size < 150 * 1024, `${src}: ${size} bytes`);
+    assert.match(tag, /alt="[^"]{12,}"/, src);
+    assert.match(tag, /width="\d+" height="\d+"/, src);
+  }
+});
+
 test("Google's ownership file says exactly what Search Console expects", () => {
   assert.equal(site("google3371940acb4aaa92.html"), "google-site-verification: google3371940acb4aaa92.html");
 });

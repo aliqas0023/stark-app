@@ -7,7 +7,10 @@
 <meta name="description" content="Stark مساعد ذكاء اصطناعي لويندوز والأندرويد والآيفون يحكي عربي وإنجليزي، ويشتغل حتى بدون إنترنت. تنزيل مجاني.">
 <meta property="og:title" content="Stark">
 <meta property="og:description" content="مساعد ذكي بالعربي والإنجليزي، يشتغل حتى بدون إنترنت.">
-<meta property="og:image" content="https://www.stark-ali.eu.cc/stark.png">
+<meta property="og:image" content="https://www.stark-ali.eu.cc/shots/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="https://www.stark-ali.eu.cc/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://www.stark-ali.eu.cc/">
 <meta name="theme-color" content="#071723">
 <link rel="icon" href="favicon.png">
@@ -44,8 +47,11 @@
   .hero { position: relative; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 2rem; padding: 3rem 0 4rem; }
   .hero h1 { font-weight: 800; font-size: clamp(3.4rem, 11vw, 6.5rem); line-height: 1; margin: 0 0 1.2rem; letter-spacing: -.01em; }
   .hero p.lead { font-size: clamp(1.15rem, 2.6vw, 1.45rem); margin: 0 0 2rem; max-width: 30rem; color: #d3e8f1; }
-  .mark { position: relative; justify-self: center; width: min(78vw, 360px); aspect-ratio: 1; }
-  .mark img { width: 100%; height: 100%; border-radius: 28%; box-shadow: 0 0 0 1px var(--line), 0 30px 90px -20px rgba(95, 232, 240, .35); }
+  .hero .logo { width: 84px; height: 84px; border-radius: 24px; display: block; margin-bottom: 1.4rem; box-shadow: 0 0 0 1px var(--line); }
+  .hero .phone { justify-self: center; width: 300px; box-shadow: 0 0 0 1px #234a60, 0 0 0 9px #040d15, 0 0 0 10px #234a60, 0 40px 120px -20px rgba(95, 232, 240, .45); }
+
+  /* the app itself, as it looks on a phone */
+  .phone { display: block; width: 100%; height: auto; aspect-ratio: 39 / 80; border-radius: 30px; box-shadow: 0 0 0 1px #1d4156, 0 0 0 7px #040d15, 0 0 0 8px #1d4156; }
   .actions { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
   .btn {
     display: inline-flex; align-items: center; gap: .6rem; padding: .95rem 1.5rem; border-radius: 14px;
@@ -63,6 +69,13 @@
   h2 { font-weight: 600; font-size: clamp(1.5rem, 3.4vw, 2rem); margin: 0 0 1.6rem; line-height: 1.35; }
   h3 { font-weight: 600; font-size: 1.15rem; margin: 0 0 .4rem; }
 
+  /* the app's screens: side by side on a laptop, a strip to swipe on a phone */
+  .screens { list-style: none; margin: 0; padding: 8px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 270px)); justify-content: space-between; gap: 3.5rem 2rem; }
+  .screens li:nth-child(3n + 2) { margin-top: 3.5rem; margin-bottom: -3.5rem; }
+  .screens h3 { margin: 1.4rem 0 .2rem; }
+  .screens p { margin: 0; color: var(--muted); font-size: .98rem; }
+  .screens + .note { margin-top: 5.5rem; }
+
   /* what it does: a plain list joined like the logo's nodes, not a grid of cards */
   ul.does { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem; }
   ul.does li { position: relative; padding: 1rem 1.6rem 1rem 0; border-bottom: 1px solid var(--line); }
@@ -73,6 +86,7 @@
   ul.does b { font-weight: 600; display: block; }
   ul.does span { color: var(--muted); font-size: .98rem; }
 
+  .wide { margin-bottom: 2.5rem; }
   .google { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
   .google p { margin: 0 0 1rem; }
   .muted { color: var(--muted); }
@@ -95,10 +109,15 @@
   footer a:hover { color: var(--text); }
 
   @media (max-width: 760px) {
-    .hero { grid-template-columns: 1fr; padding-top: 1.5rem; text-align: center; }
+    .hero { grid-template-columns: 1fr; padding: 1rem 0 3rem; text-align: center; }
+    .hero .logo { margin-inline: auto; }
+    .hero .phone { width: min(66vw, 280px); margin-top: 1rem; }
+    .screens { display: flex; gap: 1.6rem; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -1.25rem; padding: 10px 1.6rem 1rem; scrollbar-width: none; }
+    .screens::-webkit-scrollbar { display: none; }
+    .screens li, .screens li:nth-child(3n + 2) { flex: 0 0 min(66vw, 270px); margin: 0; scroll-snap-align: center; }
+    .screens + .note { margin-top: 1rem; }
     .hero p.lead { margin-inline: auto; }
     .actions { justify-content: center; }
-    .mark { order: -1; width: min(56vw, 240px); }
     ul.does, .google, .install { grid-template-columns: 1fr; gap: 0; }
     .install > div + div { margin-top: 2.5rem; }
     nav.top a.hide-sm { display: none; }
@@ -110,12 +129,13 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="/"><img src="stark.png" alt="" width="34" height="34">Stark</a>
-    <nav class="top"><a class="hide-sm" href="#windows">ويندوز</a><a class="hide-sm" href="#install">التلفون</a><a href="privacy.html">الخصوصية</a><a href="#en" lang="en">English</a></nav>
+    <nav class="top"><a class="hide-sm" href="#screens">الميزات</a><a class="hide-sm" href="#windows">ويندوز</a><a class="hide-sm" href="#install">التلفون</a><a href="privacy.html">الخصوصية</a><a href="#en" lang="en">English</a></nav>
   </header>
 
   <main>
     <section class="hero">
       <div>
+        <img class="logo" src="stark.png" alt="" width="84" height="84">
         <h1>Stark</h1>
         <p class="lead">مساعد ذكي يحكي عربي وإنجليزي، يجاوبك بالكتابة أو بالصوت، ويبقى يشتغل حتى إذا انقطع الإنترنت.</p>
         <div class="actions">
@@ -131,18 +151,31 @@
         </div>
         <p class="note">مجاني، وما يحتاج حساب ولا مفاتيح.</p>
       </div>
-      <div class="mark"><img src="stark.png" alt="شعار Stark" width="256" height="256"></div>
+      <img class="phone" src="shots/chat.webp" alt="محادثة بـStark: خطة سريعة لامتحان فيزياء باللهجة العراقية، وثعلب صغير يطلع فوق مربع الكتابة" width="780" height="1600">
+    </section>
+
+    <section class="part" id="screens">
+      <h2>شوفه شلون يشتغل</h2>
+      <ul class="screens">
+        <li><img class="phone" src="shots/today.webp" alt="شاشة البداية: الطقس ومواعيد اليوم والمهام والأخبار" width="780" height="1600" loading="lazy"><h3>يومك أول ما تفتحه</h3><p>الطقس، ومواعيدك ومهامك من Google، وأخبار بلدك.</p></li>
+        <li><img class="phone" src="shots/pdf.webp" alt="ملف PDF سواه Stark: قوانين الحركة مع جدول ومثال محلول" width="780" height="1600" loading="lazy"><h3>يسويلك ملف PDF مرتب</h3><p>ملخص أو حلول أو تقرير، بالمعادلات والجداول، تشاركه بضغطة.</p></li>
+        <li><img class="phone" src="shots/game.webp" alt="لعبة صيد نجوم بناها Stark وتشتغل داخل التطبيق" width="780" height="1600" loading="lazy"><h3>يبني ويشغّل بمكانه</h3><p>اطلب لعبة أو صفحة أو حاسبة، وتشتغل كدامك داخل التطبيق.</p></li>
+        <li><img class="phone" src="shots/characters.webp" alt="صفحة اختيار الشخصية: ناس وحيوانات كيوت" width="780" height="1600" loading="lazy"><h3>شخصية تسولف وياك</h3><p>تطلع فوق مربع الكتابة وتتابع كلامك. اختار من 33 شخصية، أو طفّيها.</p></li>
+        <li><img class="phone" src="shots/voice.webp" alt="المحادثة الصوتية: Stark يستمع" width="780" height="1600" loading="lazy"><h3>احجي وياه بصوتك</h3><p>محادثة صوتية كاملة، بالعربي أو بالإنجليزي، بدون ما تكتب.</p></li>
+        <li><img class="phone" src="shots/laptop.webp" alt="طلب من التلفون: Stark رتب الصور على اللابتوب" width="780" height="1600" loading="lazy"><h3>لابتوبك من تلفونك</h3><p>اربطه بـStark على ويندوز، واطلب من التلفون واللابتوب ينفّذ.</p></li>
+      </ul>
+      <p class="note">الأسماء والبيانات اللي بالصور للتوضيح.</p>
     </section>
 
     <section class="part">
-      <h2>شنو يسوي Stark</h2>
+      <h2>وهم يسوي</h2>
       <ul class="does">
-        <li><b>يحكي لهجتك</b><span>عربي بلهجتك أو إنجليزي، بالكتابة أو بالصوت.</span></li>
-        <li><b>يشتغل بدون إنترنت</b><span>عقل صغير على التلفون نفسه يرد عليك لما ينقطع النت.</span></li>
-        <li><b>يومك بنظرة وحدة</b><span>مواعيدك ومهامك من Google، والطقس وأخبار بلدك.</span></li>
-        <li><b>ملفات وصور</b><span>يقرا ملفاتك وصورك، ويسوي ملفات PDF وملخصات مرتبة.</span></li>
-        <li><b>يكتب ويشغّل الكود</b><span>يبني صفحات وبرامج صغيرة ويشغّلها داخل التطبيق.</span></li>
-        <li><b>يتحكم بلابتوبك</b><span>مع Stark على ويندوز، تطلب من التلفون واللابتوب ينفّذ.</span></li>
+        <li><b>يشتغل بدون إنترنت</b><span>عقل صغير تنزّله على التلفون نفسه ويرد عليك لما ينقطع النت.</span></li>
+        <li><b>يقرا ملفاتك وصورك</b><span>PDF وWord وExcel، أو صوّر السؤال ودزّه.</span></li>
+        <li><b>يبحث بالإنترنت</b><span>يجيبلك أخبار اليوم والمعلومة الجديدة ويه مصدرها.</span></li>
+        <li><b>يرسم</b><span>اوصف الصورة ويرسمها، وتكدر تطلب يعدلها.</span></li>
+        <li><b>يتذكر ويذكّرك</b><span>كله «ذكرني الساعة 5» ويوصلك تنبيه.</span></li>
+        <li><b>يحكي لهجتك</b><span>عربي بلهجتك أو إنجليزي، مثل ما تكتبله.</span></li>
       </ul>
     </section>
 
@@ -156,6 +189,7 @@
 
     <section class="part" id="windows">
       <h2>Stark على ويندوز</h2>
+      <img class="shot wide" src="shots/browser.webp" alt="نافذة Stark على ويندوز: المحادثة بجهة والمتصفح بجهة، وStark قارن أسعار السماعات بجدول" width="1400" height="975" loading="lazy">
       <div class="install">
         <div>
           <img class="shot" src="windows.jpg" alt="نافذة Stark على ويندوز: كتب برنامج وشغّله وجاوب بالنتيجة" width="1120" height="780" loading="lazy">
