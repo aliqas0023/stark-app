@@ -82,7 +82,7 @@ async def main():
             check(await page.locator("#explore").is_visible(), "the Explore tab opens Explore")
             check(await page.locator("#tab-explore").get_attribute("aria-current") == "page", "and shows that it is on")
             check(await page.locator("#tabbar").is_visible(), "the tabs stay on screen in Explore")
-            check(await page.locator(".ex-q").count() == 4, "four quick actions")
+            check(await page.locator(".ex-q").count() == 7, "seven quick actions")
             check(await page.locator(".ex-group h4").count() >= 6, "the idea groups")
             await page.wait_for_function("document.querySelectorAll('.ex-item').length === 3", timeout=8000)
             await page.wait_for_function("[...document.querySelectorAll('.ex-item img')].every((i) => i.complete && i.naturalWidth > 0)", timeout=8000)

@@ -762,6 +762,9 @@ const privacy = () => doc("Stark – الخصوصية / Privacy", `
 <p>إذا ربطت حسابك، Stark يقرا تقويم Google ومهام Google، ويضيف موعد أو مهمة بس لما تطلب وتوافق. الربط الجديد ما يعطي Stark بريدك ولا ملفات Drive؛ إذا ربطت بنسخة قديمة طلبتهن، يقراهن (قراءة فقط) لما تطلب لحد ما تفك الربط.
 مفتاح الربط يبقى على تلفونك، وسيرفر Stark ما يحتفظ بيه. اللي يقراه Stark يروح للعقل بس حتى يجاوبك، وما يستخدم لأي شي ثاني.
 تكدر تفك الربط بأي وقت من الإعدادات ← حساب Google، أو من myaccount.google.com/permissions.</p>
+<h2>البحث والمهارات والمهام على التلفون</h2>
+<p>من يدور Stark بالنت، كلمات البحث تروح من تلفونك لمحرك بحث (You.com، وإذا ما رد DuckDuckGo أو Bing أو Wikipedia)، ويفتح الصفحات منه مباشرة، واللي يقراه يروح للعقل بس حتى يكتبلك الجواب.
+المهارات تنزل من GitHub وتنحفظ على تلفونك. المهام ومواعيدها ونتائجها محفوظة على التلفون بس، والمهمة تقرا وتدور بس، وما ترسل ولا تغيّر شي وحدها.</p>
 <h2>Stark على إنستغرام</h2>
 <p>لما أحد يكتب اسم حساب Stark (@) بتعليق، إنستغرام يدز للسيرفر نص التعليق واسم صاحبه ومنشوره، وStark يجاوب تحته بتعليق عام. النص يروح للعقل وللبحث بس حتى يطلع الجواب، وما ينحفظ.
 السيرفر يحتفظ برقم التعليق ثلاثة أيام حتى ما يجاوبه مرتين، وبعدّاد يومي مشفّر لكل شخص. حتى تمسح جواب Stark: امسح تعليقك، أو راسلنا على البريد جوه ونمسحه.</p>
@@ -789,6 +792,11 @@ myaccount.google.com/permissions.</p>
 <p>Stark's use and transfer of information received from Google APIs adheres to the
 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
 including the Limited Use requirements.</p>
+<h2>Search, skills and tasks on the phone</h2>
+<p>When Stark searches the web, the search words go from your phone to a search engine (You.com, or DuckDuckGo, Bing or Wikipedia when it
+doesn't answer), and he opens the pages from there himself; what he reads goes to the AI only to write your answer. Skills are downloaded from
+GitHub and kept on your phone. Your scheduled tasks, their times and their results are kept on the phone only, and a task only reads and looks
+things up: it never sends or changes anything by itself.</p>
 <h2>Stark on Instagram</h2>
 <p>When someone writes Stark's account name (@) in a comment, Instagram sends the server the text of that comment, who wrote it and the
 post it is under, and Stark answers with a public comment. The text goes to the AI and to web search only to produce the answer, and is not

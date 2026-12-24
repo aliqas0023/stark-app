@@ -174,8 +174,18 @@
         out.push({ role: m.role, content: text });
       }
     });
+    let more = 0;
+    if (opts.skill && opts.skill.text) {   // the skill picked for this message; said beside the message too: weaker brains forget what is only in their rules
+      out[0].content += "\nThe user picked this skill for the message:\n" + opts.skill.text;
+      more = opts.skill.text.length;
+      const last = out[out.length - 1], nudge = `\n\n(I picked the skill "${opts.skill.id}" for this: do it now, the way it says. Ask me only for something it can't start without.)`;
+      if (last.role === "user") {
+        if (typeof last.content === "string") last.content += nudge;
+        else last.content[0].text += nudge;
+      }
+    }
     // Gemini reads a million tokens: with it the chat (and the files in it) is kept far longer
-    return trim(out, (settings.geminiKey || "").trim() && !opts.local ? BIG_CHARS : MAX_CHARS);
+    return trim(out, ((settings.geminiKey || "").trim() && !opts.local ? BIG_CHARS : MAX_CHARS) + more);
   }
 
   /** How to reach Groq: with the person's own key, or through Stark's server with the phone's random id. */

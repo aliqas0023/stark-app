@@ -128,6 +128,18 @@ test("the skill list on the website is sound: tied to one version of open projec
 
 test("the privacy page says what a search on Windows sends, in both languages", () => {
   const page = site("privacy.html");
-  assert.equal(page.match(/You\.com/g).length, 2);
+  assert.equal(page.match(/You\.com/g).length, 4);   // Windows and the phone, in two languages
   assert.match(page, /بعد ما توافق/);
+});
+
+test("the privacy page says what the phone's search, skills and tasks send, in both languages", () => {
+  const page = site("privacy.html");
+  assert.match(page, /<h2>Search, skills and tasks on the phone<\/h2>/);
+  assert.match(page, /<h2>البحث والمهارات والمهام على التلفون<\/h2>/);
+  assert.equal(page.match(/GitHub/g).length, 4);
+});
+
+test("the site tells about the phone's skills and scheduled tasks, and is honest that a tap is needed", () => {
+  assert.match(site("index.html"), /Works at the time you set<\/b><span>[^<]*tap/);
+  assert.match(site("ar.html"), /يشتغل بالموعد<\/b><span>[^<]*دوس/);
 });

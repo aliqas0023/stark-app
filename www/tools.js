@@ -86,7 +86,7 @@ const Tools = (() => {
   const STATUS = { web_search: "toolSearching", open_page: "toolReading", make_image: "toolDrawing", make_pdf: "toolPdf",
     run_python: "toolPython", make_file: "toolFile", make_chart: "toolChart", restyle_pdf: "toolPdf", remember: "toolRemember", forget: "toolRemember",
     set_reminder: "toolReminder", list_reminders: "toolReminder", cancel_reminder: "toolReminder",
-    today_brief: "toolToday",
+    today_brief: "toolToday", use_skill: "toolSkill", find_skill: "toolSkill", add_skill: "toolSkill", make_task: "toolTask",
     calendar_events: "toolCalendar", calendar_add_event: "toolCalendar", tasks_list: "toolTasks", tasks_add: "toolTasks",
     gmail_search: "toolMail", gmail_read: "toolMail", drive_search: "toolDrive", drive_read: "toolDrive" };
 
@@ -190,8 +190,17 @@ const Tools = (() => {
       "short line that the file is ready; do not paste the document again." };
   }
 
+  /* Stark's server takes 24 tools in one question: these stay out first when there are more. */
+  const MOST = 24, SPARE = ["restyle_pdf", "forget", "list_reminders", "cancel_reminder", "drive_read", "drive_search", "make_chart", "gmail_read", "gmail_search"];
+
+  /** The tools for one message: the usual ones, and what the message brings with it (a skill, setting up a task). */
+  function offer(message = "") {
+    const extra = new Map((deps.more ? deps.more(String(message)) : []).filter(Boolean).map((x) => [x.spec.function.name, x]));
+    return { specs: specs(extra), run: (name, args, how) => (extra.has(name) ? extra.get(name).run(args || {}, how) : run(name, args, how)) };
+  }
+
   /** Which tools the brain is offered right now. */
-  function specs() {
+  function specs(extra = new Map()) {
     const names = ["web_search", "open_page", "today_brief", "make_pdf", "make_file", "make_chart", "remember", "forget"];
     if (deps.remind) names.push("set_reminder", "list_reminders", "cancel_reminder");
     if (deps.lastDoc) names.push("restyle_pdf");
@@ -202,7 +211,8 @@ const Tools = (() => {
       const part = { gmail: "gmail", drive: "drive" };
       names.push(...GOOGLE_TOOLS.filter((n) => { const k = part[n.split("_")[0]]; return !k || deps.google.can(k); }));
     }
-    return names.map((name) => ({ type: "function", function: { name, description: SPECS[name][0], parameters: SPECS[name][1] } }));
+    for (const spare of SPARE) if (names.length + extra.size > MOST && names.includes(spare)) names.splice(names.indexOf(spare), 1);
+    return names.map((name) => ({ type: "function", function: { name, description: SPECS[name][0], parameters: SPECS[name][1] } })).concat([...extra.values()].map((x) => x.spec));
   }
 
   /** One question for all of Google; "Allow" is kept for every kind until the person turns one off in Settings. */
@@ -384,7 +394,7 @@ const Tools = (() => {
 
   const statusKey = (name) => STATUS[name] || "toolWorking";
 
-  return { setup, newAnswer, specs, run, statusKey, GOOGLE_TOOLS, GROUPS, tidy };
+  return { setup, newAnswer, specs, offer, run, statusKey, GOOGLE_TOOLS, GROUPS, tidy };
 })();
 if (typeof window !== "undefined") window.Tools = Tools;
 if (typeof module !== "undefined" && module.exports) module.exports = Tools;

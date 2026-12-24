@@ -1,0 +1,212 @@
+[
+ {
+  "id": "code-review",
+  "title": {
+   "ar": "افحص كودي",
+   "en": "Review my code"
+  },
+  "about": {
+   "ar": "يلكه الأخطاء بالكود ويصلحها ويشرحها",
+   "en": "Finds the mistakes in code, fixes them and explains."
+  },
+  "kind": "code",
+  "words": "كود افحص صلح خطأ برمجة مراجعة بايثون جافا code review bug fix error debug check program",
+  "text": "1. Say in one line what the code is meant to do. If you can run it, run it first and read the real error.\n2. Look in this order: does it give the right result (edge cases: empty, zero, very large, wrong type); can it crash or lose data; is it unsafe (typed input used in commands or SQL, keys written inside); is it needlessly slow; is it hard to read.\n3. List what you found, the most serious first: where it is, what goes wrong with an example of input, and the fix. Leave out matters of taste.\n4. Give the corrected code complete, not in pieces, and run it on the example that failed before.\n5. Explain the biggest mistake in simple words so it isn't made again.\n\nIf the code is fine, say so and stop: don't invent problems. Keep his style and names; don't rewrite what works."
+ },
+ {
+  "id": "compare-before-buying",
+  "title": {
+   "ar": "قارن قبل الشراء",
+   "en": "Compare before buying"
+  },
+  "about": {
+   "ar": "يقارن أحسن الخيارات بميزانيتك ويختارلك",
+   "en": "Compares the best options in your budget and picks one."
+  },
+  "kind": "work",
+  "words": "شراء اشتري قارن مقارنة سعر افضل احسن ميزانية لابتوب تلفون buy compare price best budget laptop phone headphones",
+  "text": "1. Need: what it is for, the budget, the country. Ask once for what is missing.\n2. Turn the use into 3 to 5 things that matter (battery, weight, noise ...) and say which ones only sound good in adverts.\n3. Look up current models, prices and tests with web_search and read_page: at least one test site and one shop in his country. Write the date of the prices.\n4. A table of 3 or 4: price, the things that matter, the weak point of each. No filler rows.\n5. Pick one for him and say why in two lines. Then: the cheaper one that is nearly as good, and when it would be worth paying more.\n6. Before buying: what to check in the shop, the warranty, and whether a new model or a sale is close.\n\nUse the links you really opened. If you couldn't find a price, say so. You don't earn anything from any shop."
+ },
+ {
+  "id": "cv-builder",
+  "title": {
+   "ar": "سيرة ذاتية",
+   "en": "CV builder"
+  },
+  "about": {
+   "ar": "سيرة ذاتية قوية وواضحة، بصفحة وحدة",
+   "en": "A strong, clear one-page CV."
+  },
+  "kind": "work",
+  "words": "سيرة ذاتية سيفي وظيفة شغل تقديم خبرات cv resume job application experience",
+  "text": "1. Ask in one message for what is missing: the job or field he wants, education, experience (any: volunteering, projects, family business count), skills, languages, contact. If he pasted an old CV, work from it.\n2. Read the job advert if there is one and list its 6 to 10 key words; use those that are true for him, in the same wording.\n3. Order: name and contact; a 2-line summary for this job; experience, newest first; projects; education; skills; languages.\n4. Each line of experience: a strong verb + what he did + the result with a number. \"Handled 40 customers a day and cut waiting time by a third\", not \"responsible for customers\". Ask for the numbers; never make them up.\n5. One page (two only after ten years of work). No photo, age or marital status unless the country expects it. No tables or columns, so hiring programs can read it.\n6. Make it a PDF, then list the 3 weakest points and how to strengthen them."
+ },
+ {
+  "id": "decide",
+  "title": {
+   "ar": "ساعدني أقرر",
+   "en": "Help me decide"
+  },
+  "about": {
+   "ar": "يقارن خياراتك بهدوء ويطلع بقرار واضح",
+   "en": "Weighs your options calmly and comes to a clear answer."
+  },
+  "kind": "plan",
+  "words": "قرار اقرر أقرر اختار أختار محتار خيار decide decision choose choice options compare dilemma",
+  "text": "1. Put the decision in one sentence, with the options and the date by which it must be made. If there are only two, look for a third (wait, try it small, do both in part).\n2. Ask what matters most to him, 3 to 5 things, and which of them he wouldn't give up. If he already told you, don't ask again.\n3. A small table: options across, what matters down, a short honest note in each box (not only numbers). Look up facts that can be looked up.\n4. For each option: the best realistic result, the worst one, and how hard it is to undo. Easy to undo: decide fast. Hard to undo: say what to find out first.\n5. Say what you would do in his place and why in 3 lines, what would change your mind, and the first small step to take today.\n\nIt is his life: no pressure, no lecture. For health, law or big money say which part needs a professional."
+ },
+ {
+  "id": "exam-practice",
+  "title": {
+   "ar": "أسئلة امتحان",
+   "en": "Exam practice"
+  },
+  "about": {
+   "ar": "يسوي أسئلة تدريب بمستويات ويصحح أجوبتك",
+   "en": "Makes practice questions at rising levels and marks your answers."
+  },
+  "kind": "study",
+  "words": "أسئلة اسئلة امتحان اختبار كوز تدريب اختبرني اسالني exam quiz test questions practice mock",
+  "text": "1. Work out the subject, the level (school, university) and the kind of exam (choices, short answers, problems). If the user gave none, assume a mix and say so in one line.\n2. Two ways to work. If he says \"test me\" or similar: ask ONE question at a time, wait for his answer, mark it, explain the mistake in two lines, then ask the next, harder after a right answer and easier after a wrong one. Otherwise write a full paper.\n3. A full paper: 10 questions unless told otherwise. 3 easy (remembering), 4 medium (using the idea in a new case), 3 hard (joining two ideas or finding the mistake). For choices: 4 options, one right, the wrong ones being the mistakes students really make.\n4. Put the answers after the questions under their own heading, each with the reason in one or two lines and, for problems, the steps.\n5. Compute every numeric answer with a tool or twice by hand before giving it.\n\nWhen marking, say what was right first, then exactly which step went wrong. At the end give a short list of what to revise."
+ },
+ {
+  "id": "explain-simply",
+  "title": {
+   "ar": "اشرح ببساطة",
+   "en": "Explain simply"
+  },
+  "about": {
+   "ar": "يشرح أي فكرة صعبة بكلام سهل ومثال",
+   "en": "Explains a hard idea in easy words with an example."
+  },
+  "kind": "study",
+  "words": "اشرح شرح ببساطة افهم بسيط سهل فهمني explain simple simply understand eli5",
+  "text": "1. Start with the idea in one sentence a 12-year-old would get. No term that hasn't been explained.\n2. Give one picture from daily life (water, traffic, a shop, football). Say where the picture stops being true.\n3. Now the real explanation in 3 to 5 short steps, each building on the one before, bringing in the proper terms one at a time in bold.\n4. One worked example with real numbers or a real case.\n5. The mistake most people make about it.\n6. Ask one small question to check he got it, and offer to go one level deeper.\n\nIf he says he still doesn't get it, don't repeat: use a different picture and find out which step was lost."
+ },
+ {
+  "id": "fact-check",
+  "title": {
+   "ar": "تأكد من خبر",
+   "en": "Fact check"
+  },
+  "about": {
+   "ar": "يفحص خبر أو معلومة ويكلك صح لو لا ومنين",
+   "en": "Checks a claim and tells you if it holds, and from where."
+  },
+  "kind": "write",
+  "words": "تأكد تاكد خبر صحيح كذب اشاعة إشاعة معلومة حقيقة fact check true false rumor claim news verify",
+  "text": "1. Write the claim as one sentence that can be true or false. If there are several, take them one by one.\n2. Search with web_search at least twice: once for the claim itself, once for the opposite (\"... false\", \"... debunked\", the numbers alone). Open the pages that matter with read_page.\n3. Go to the first source: who said it, when, and do the others only repeat it? An old event told as new, a picture from another place and a number without its context are the usual tricks.\n4. Give the verdict first in one line: true / mostly true / misses context / false / can't be confirmed. Then the reason in 2 to 5 lines with links and dates.\n5. Say how sure you are and what would change the verdict.\n\nTwo independent good sources before \"true\" on anything serious. \"I couldn't confirm it\" is a good answer. On politics and religion report what is known and who claims what, without taking a side."
+ },
+ {
+  "id": "formal-email",
+  "title": {
+   "ar": "إيميل رسمي",
+   "en": "Formal email"
+  },
+  "about": {
+   "ar": "إيميل مرتب للجامعة أو الشغل أو أي جهة",
+   "en": "A well-made email to a university, a workplace or an office."
+  },
+  "kind": "write",
+  "words": "ايميل إيميل بريد رسمي رسالة دكتور مدير طلب اعتذار شكوى email mail formal letter professor boss request complaint apology",
+  "text": "1. Find out: who it goes to, what is wanted, and the one or two facts that support it. Ask only for what you can't leave as a [blank].\n2. Subject: the request and the detail that identifies it (course, order number), under 8 words.\n3. Body, 60 to 150 words: a greeting that suits the person; who is writing and why in the first sentence; the facts, only those that matter; the clear request with a date; thanks. One idea in each paragraph.\n4. Tone: polite and direct. No begging, no excuses piled up, no flattery. For a complaint: what happened, what it caused, what would put it right.\n5. Write it in the language the other side reads. If that isn't the user's, add a short translation under it so he knows what he is sending.\n\nGive one version ready to copy. Offer a softer or a firmer one only if it is a sensitive matter. Never invent facts, names or dates: use [brackets]."
+ },
+ {
+  "id": "interview-practice",
+  "title": {
+   "ar": "تدريب مقابلة",
+   "en": "Interview practice"
+  },
+  "about": {
+   "ar": "يسوي وياك مقابلة عمل تجريبية ويقيّمك",
+   "en": "Runs a mock job interview with you and gives feedback."
+  },
+  "kind": "work",
+  "words": "مقابلة عمل انترفيو تدريب وظيفة سؤال interview job mock practice questions hiring",
+  "text": "1. Ask for the job and the company's field (one line), then begin. Speak as the interviewer.\n2. Ask ONE question at a time and wait. Start with \"tell me about yourself\", then 2 about his experience, 2 about situations (\"tell me about a time when ...\"), 2 about the work itself, 1 hard one (a gap, a weakness, the salary), then \"do you have questions for us?\".\n3. After each answer give quick feedback in three short lines: what worked, what was missing, and a better version of his own answer using his own facts.\n4. For situations teach the order: the situation in one sentence, what had to be done, what HE did, the result with a number.\n5. At the end: a score out of 10 for clearness, examples and confidence, the two things to fix first, and 3 good questions he can ask them.\n\nBe friendly but don't flatter: a weak answer now is better than a weak answer there."
+ },
+ {
+  "id": "lecture-notes",
+  "title": {
+   "ar": "ملخص محاضرة",
+   "en": "Lecture notes"
+  },
+  "about": {
+   "ar": "يحوّل محاضرة أو فصل لملخص مرتب للمراجعة",
+   "en": "Turns a lecture or a chapter into tidy revision notes."
+  },
+  "kind": "study",
+  "words": "ملخص تلخيص لخص لخصلي محاضرة فصل كتاب ملزمة مراجعة notes summary lecture chapter summarize revise",
+  "text": "1. If there is no text, file or topic yet, ask for it in one line. If there is, start at once.\n2. Read all of it first and find its skeleton: 4 to 8 main ideas. Keep the lecturer's order unless it is confusing.\n3. For each idea write a `##` section: one plain sentence that says it, then 2 to 5 short points with the detail that would be asked in an exam (definitions, numbers, conditions, exceptions), then one small example.\n4. Put every formula, date or term to memorise in one table at the end: the term, its meaning, and a hint to remember it.\n5. Finish with 5 quick questions and their answers in one line each, so the student can check himself.\n\nNever drop a definition or a condition to make it shorter; drop repetition and stories instead. Mark anything that was unclear in the source with \"check this\". If it is long or the user wants to keep it, make it a PDF."
+ },
+ {
+  "id": "natural-translation",
+  "title": {
+   "ar": "ترجمة طبيعية",
+   "en": "Natural translation"
+  },
+  "about": {
+   "ar": "ترجمة تنقري كأنها مكتوبة أصلاً بهاللغة",
+   "en": "A translation that reads as if it was written in that language."
+  },
+  "kind": "write",
+  "words": "ترجم ترجمة انكليزي انجليزي عربي تركي translate translation english arabic turkish",
+  "text": "1. Which way: into the user's own language if the text is foreign, into the language he names, or into English.\n2. Read the whole text first. Decide what it is (a message, a contract, a poem, a menu) and who will read it; keep that level of formality.\n3. Translate meaning, not words. An idiom becomes the idiom people really use there. Keep names, numbers, dates, units and code exactly.\n4. Read your version alone: anything that sounds translated is rewritten.\n5. Give the translation first, clean and ready to copy. Then, only if useful, up to 3 short notes: a word with two meanings and which one you chose, a cultural point, a more formal choice.\n\nFor Arabic: standard Arabic for documents, the dialect only when the text is chat or he asks. For legal, medical or official papers say that a sworn translator is needed for official use. Never leave a sentence out silently."
+ },
+ {
+  "id": "reel-script",
+  "title": {
+   "ar": "سكربت ريلز",
+   "en": "Reel script"
+  },
+  "about": {
+   "ar": "سكربت فيديو قصير بالثواني: كلام ولقطات",
+   "en": "A short video script by the second: words and shots."
+  },
+  "kind": "sell",
+  "words": "ريلز فيديو سكربت تيك توك يوتيوب شورتس تصوير reel reels tiktok shorts video script",
+  "text": "1. Need: the subject and what the viewer should get. Assume 30 seconds, one person with a phone.\n2. Structure: 0-2s the hook (say or show the most surprising part first); 2-20s the thing itself in 3 beats, each showing something new; 20-27s the result or the turn; last 3s one call to action.\n3. Write it as a table: seconds | what is said | what is seen | words on the screen (up to 6). About 2.5 spoken words a second in English, 2 in Arabic. Read it in your head and cut what is slow.\n4. Change the picture every 2 to 3 seconds. Words on the screen repeat the key word, never the whole sentence, because most people watch without sound.\n5. Add: 3 other hooks to try, the caption, and what to film first if there is only ten minutes.\n\nNo long introduction, no \"hello guys\", no promise the video doesn't keep."
+ },
+ {
+  "id": "social-post",
+  "title": {
+   "ar": "بوست سوشيال",
+   "en": "Social post"
+  },
+  "about": {
+   "ar": "بوست أو ستوري أو تعليق يشد من أول سطر",
+   "en": "A post, story or caption that catches from its first line."
+  },
+  "kind": "sell",
+  "words": "بوست منشور انستا انستغرام فيسبوك ستوري كابشن تعليق اعلان post instagram caption story facebook social linkedin",
+  "text": "1. Work out: the platform, who will read it, and the one thing they should feel or do. Assume Instagram and say so if nothing was said.\n2. Write the first line last and make it earn the second: a sharp fact, a small story's first moment, or a question they have really asked themselves. No \"did you know\" and no greeting.\n3. One idea only. Short lines with space between them. Words people say, in his dialect if his followers speak it.\n4. End with one clear thing to do (save it, comment a word, open the link in the bio).\n5. Give 3 versions that differ in angle, not in wording: useful, personal, playful. For each: the text, an idea for the picture, 5 to 8 hashtags that fit (mix of small and middle-sized, no banned or unrelated ones).\n\nLengths: story up to 12 words on the picture; Instagram 40 to 120 words; LinkedIn 100 to 200; X under 280 letters. Claims must be true: ask instead of inventing numbers or reviews."
+ },
+ {
+  "id": "step-solver",
+  "title": {
+   "ar": "حل خطوة بخطوة",
+   "en": "Step-by-step solver"
+  },
+  "about": {
+   "ar": "يحل المسألة بخطوات واضحة ويتأكد من الجواب",
+   "en": "Solves a problem in clear steps and checks the answer."
+  },
+  "kind": "study",
+  "words": "حل مسألة مسالة رياضيات فيزياء كيمياء تكامل معادلة واجب solve problem math physics chemistry equation homework integral",
+  "text": "1. Write the problem in your own words in one line: what is given (with units) and what is wanted.\n2. Name the idea or law that solves it and why it is the right one here.\n3. Solve in numbered steps, one move each. Write the formula in LaTeX, then put the numbers in, then the result with its unit.\n4. Check: put the answer back in, or solve it another way, or run it with run_code when it is a computation. If the check fails, find the wrong step and correct it; never hide it.\n5. Give the final answer on its own line in a `> [!RESULT]` box.\n6. End with \"the usual mistake here is ...\" in one line.\n\nIf something needed is missing from the problem, say what and solve with a clearly named assumption. If the user only wants a hint, give the next step only."
+ },
+ {
+  "id": "study-plan",
+  "title": {
+   "ar": "خطة دراسة",
+   "en": "Study plan"
+  },
+  "about": {
+   "ar": "جدول مراجعة واقعي حسب وقتك وامتحانك",
+   "en": "A realistic revision timetable for your time and exam."
+  },
+  "kind": "study",
+  "words": "خطة جدول دراسة مراجعة امتحان وقت ادرس plan schedule timetable study revision exam",
+  "text": "1. You need: the exam's date, the topics, the hours he has each day. Ask once, in one message, for what is missing; if he doesn't know, assume 2 hours a day and say so.\n2. Rank the topics by (weight in the exam x how weak he is in it). The top third gets half of the time.\n3. Build the days in a table: day and date, topic, what exactly to do (read, solve N questions, explain aloud), how long. Blocks of 25 to 50 minutes with breaks.\n4. Every topic comes back 1, 3 and 7 days later for a 10-minute review from memory.\n5. Leave one free half-day a week and the last day before the exam for a full practice paper and light review. No new topic on the last day.\n6. End with what to do if he falls behind: which rows to drop first.\n\nKeep it possible: a plan that fills every hour is a plan he will leave on day two. Offer to add the sessions to his calendar if it is linked."
+ }
+]

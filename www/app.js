@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s);
 const els = {
   app: $("#app"), sidebar: $("#sidebar"), scrim: $("#scrim"), sideList: $("#side-list"), search: $("#search"),
   log: $("#log"), welcome: $("#welcome"), greeting: $("#greeting"), setupCard: $("#setup-card"),
-  input: $("#input"), send: $("#send"), mic: $("#mic"), previews: $("#previews"),
+  input: $("#input"), send: $("#send"), mic: $("#mic"), previews: $("#previews"), extras: $("#extras"),
   title: $("#title"), brainLabel: $("#brain-label"), brainDot: $("#brain-dot"),
   settings: $("#settings"), pages: $("#pages"), pageTitle: $("#page-title"),
   sheet: $("#sheet"), sheetScrim: $("#sheet-scrim"), sheetTitle: $("#sheet-title"), sheetBody: $("#sheet-body"),
@@ -54,7 +54,9 @@ if (!settings.deviceId) {
 }
 let chats = Store.get("chats", []);
 const state = { chat: null, busy: false, abort: null, images: [], files: [], voiceMode: false, listening: null, dictation: null,
-  online: navigator.onLine, pages: [] };
+  online: navigator.onLine, pages: [],
+  skill: null, deep: false,      // what goes with the next message: a skill (its id), or a deep research
+  working: 0 };                  // tasks he is doing by himself right now
 
 const t = (key, vars) => I18n.t(key, vars);
 const sizeText = (mb) => (mb >= 1000 ? t("sizeGB", { n: (mb / 1000).toFixed(1) }) : t("sizeMB", { n: mb }));
@@ -97,13 +99,23 @@ function relabel() {
     if (page === "today") renderTodayPage();
   }
   renderSide();
+  renderExtras();
+  Over.redraw();
   if (!state.busy) renderChat();
 }
 
 /* ---------- small helpers ---------- */
 let toastTimer = null;
-function toast(text, ms = 3800) {
+function toast(text, ms = 3800, action = null) {
   els.toast.textContent = text;
+  els.toast.classList.toggle("acting", !!action);
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = action.label;
+    b.addEventListener("click", () => { tap(); els.toast.hidden = true; action.run(); });
+    els.toast.appendChild(b);
+  }
   els.toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { els.toast.hidden = true; }, ms);
@@ -204,6 +216,8 @@ function renderMarkdown(target, text, opts = {}) {
   const math = MathText.extract(text || "");
   target.innerHTML = DOMPurify.sanitize(marked.parse(math.text));
   target.querySelectorAll("p, li, h1, h2, h3, blockquote, td, th").forEach((n) => n.setAttribute("dir", "auto"));
+  // an English line in an Arabic list has its number on the other side: it needs room there
+  target.querySelectorAll("ol, ul").forEach((l) => l.classList.toggle("both", new Set([...l.children].map((li) => /^[^A-Za-z\u0600-\u06ff]*[A-Za-z]/.test(li.textContent))).has(document.documentElement.dir === "rtl")));
   MathText.fill(target, math.items);
   if (math.items.length && !MathText.ready()) {
     target._md = text;
@@ -282,7 +296,7 @@ function fileChip(f, onRemove) {
   return chip;
 }
 
-function addUser(text, images, files) {
+function addUser(text, images, files, how = {}) {
   showWelcome(false);
   const row = document.createElement("div");
   row.className = "msg user";
@@ -297,6 +311,8 @@ function addUser(text, images, files) {
   });
   (files || []).forEach((f) => bubble.appendChild(fileChip(f)));
   if (text) bubble.appendChild(document.createTextNode(text));
+  const skill = how.skill && Skills.get(how.skill);
+  if (how.research || skill) bubble.appendChild(exEl("small", "with", how.research ? t("deepResearch") : t("skillUsed", { name: skill.title })));
   row.appendChild(bubble);
   let press = null;
   bubble.addEventListener("touchstart", () => { press = setTimeout(() => { tap(); copyText(text); }, 550); }, { passive: true });
@@ -475,7 +491,7 @@ function renderChat() {
   const msgs = state.chat ? state.chat.messages : [];
   showWelcome(!msgs.length);
   msgs.forEach((m, i) => {
-    if (m.role === "user") addUser(m.content + (m.hadImage ? t("imageSuffix") : ""), m.images, m.files);
+    if (m.role === "user") addUser(m.content + (m.hadImage ? t("imageSuffix") : ""), m.images, m.files, m);
     else addBot(m.content, m.via, m.pictures, m.docs).finish(i === msgs.length - 1);
   });
   scrollDown(true);
@@ -575,6 +591,7 @@ function chatActions(c) {
 function openChat(id) {
   if (state.busy) return;
   state.chat = chats.find((c) => c.id === id) || null;
+  setSkill(null);
   Store.set("last", id);
   renderChat();
   if (wide.matches) renderSide();
@@ -583,6 +600,7 @@ function openChat(id) {
 function newChat() {
   if (state.busy) return;
   state.chat = null;
+  setSkill(null);
   Store.set("last", null);
   renderChat();
   if (wide.matches) renderSide();
@@ -671,7 +689,33 @@ function attachSheet() {
     { icon: "camera", label: t("takePhoto"), run: () => $("#file-camera").click() },
     { icon: "image", label: t("fromAlbum"), run: () => $("#file-photo").click() },
     { icon: "doc", label: t("attachFile"), run: () => $("#file-doc").click() },
+    { choice: true, on: state.deep, icon: "search", label: t("deepResearch"), detail: t("deepHint"), run: () => { setDeep(!state.deep); els.input.focus(); } },
+    { choice: true, on: !!state.skill, icon: "spark", label: t("skill"), detail: t("skillHint"), run: () => SkillsPage.pick() },
   ]);
+}
+
+/* What goes with the next message, shown as chips over the words: a deep research (for one message) or a skill (it stays
+   until it is taken off, or another chat is opened). */
+function setSkill(id) { state.skill = id && Skills.get(id) ? id : null; if (state.skill) state.deep = false; renderExtras(); }
+function setDeep(on) { state.deep = !!on; if (on) state.skill = null; renderExtras(); }
+function renderExtras() {
+  const chip = (name, label, off) => {
+    const c = exEl("span", "file-chip extra");
+    c.innerHTML = icon(name);
+    const b = exEl("b", "", label), x = exEl("button");
+    b.dir = "auto";
+    x.type = "button";
+    x.innerHTML = icon("close");
+    x.setAttribute("aria-label", t("remove"));
+    x.addEventListener("click", () => { tap(); off(); });
+    c.append(b, x);
+    return c;
+  };
+  const skill = state.skill && Skills.get(state.skill);
+  els.extras.replaceChildren(...[state.deep && chip("search", t("deepResearch"), () => setDeep(false)), skill && chip("spark", skill.title, () => setSkill(null))].filter(Boolean));
+  els.extras.hidden = !els.extras.children.length;
+  els.input.placeholder = t(state.deep ? "deepPh" : skill ? "skillPh" : "typeMessage");
+  updateSend();
 }
 
 /* ---------- answering ---------- */
@@ -680,10 +724,17 @@ const CONTINUE = "Your previous reply was cut off by the length limit. Continue 
 function setBusy(on) { state.busy = on; updateSend(); Peek.answer({ busy: on }); }
 
 function updateSend() {
-  const typed = els.input.value.trim() || state.images.length || state.files.length;
+  const typed = els.input.value.trim() || state.images.length || state.files.length || state.skill;
   els.send.innerHTML = icon(state.busy ? "stop" : typed ? "send" : "wave");
   els.send.setAttribute("aria-label", state.busy ? t("stop") : typed ? t("send") : t("voiceChat"));
 }
+
+/** The person's own words in the last message, without what was added for the brain. */
+function lastWords(messages) {
+  const last = [...messages].reverse().find((m) => m.role === "user"), c = last && last.content;
+  return (typeof c === "string" ? c : Array.isArray(c) ? c.filter((p) => p.type === "text").map((p) => p.text).join(" ") : "").split("\n\n(I picked the skill")[0].slice(0, 1500);
+}
+const skillRoom = () => (brainNow() === "local" ? 1500 : (settings.geminiKey || "").trim() ? 24000 : ownKey() ? 7000 : 4500);
 
 async function* brainStream(messages, hasImages, signal, view) {
   const which = brainNow();
@@ -694,7 +745,7 @@ async function* brainStream(messages, hasImages, signal, view) {
     return;
   }
   let netFailed = false, limited = false;
-  const tools = { specs: Tools.specs(), run: Tools.run };
+  const tools = Tools.offer(lastWords(messages));
   for await (const ev of Brain.answer({ settings, messages, hasImages, signal, tools })) {
     if (ev.type === "error" && ev.message === Brain.NOTICES.net) { netFailed = true; break; }
     if (ev.type === "error" && ev.limit && settings.mode === "auto" && Local.ready() && !hasImages) { limited = true; break; }
@@ -719,15 +770,55 @@ async function* brainStream(messages, hasImages, signal, view) {
   }
 }
 
+/** Deep research: its steps show as it goes, then the report, every fact with the number of its source. */
+async function runResearch(view) {
+  const chat = state.chat, last = chat.messages[chat.messages.length - 1];
+  let full = "", fresh = false, offerSubscribe = false;
+  state.abort = new AbortController();
+  view.thinking();
+  try {
+    if (brainNow() === "local") view.note(t("deepNeedsNet"), true);
+    else {
+      const before = chat.messages.slice(-5, -1).map((m) => `${m.role}: ${String(m.content || "").slice(0, 700)}`).join("\n").slice(-2500);
+      for await (const ev of Research.run({ question: last.content, before, web: Web, name: settings.name, quick: !ownKey(), signal: state.abort.signal,
+        files: (last.files || []).map((f) => ({ name: f.name, text: f.block || "" })), ask: (fit, signal) => Brain.answer({ settings, fit, signal }) })) {
+        if (ev.type === "step") { view.status(t("deep_" + ev.key, { n: ev.n, what: ev.what })); Peek.answer({ writing: false }); }
+        else if (ev.type === "text") { view.status(null); full = fresh ? ev.text : full + ev.text; fresh = false; view.set(full); Peek.answer({ writing: true }); }
+        else if (ev.type === "reset") fresh = true;
+        else if (ev.type === "left") state.left = ev;
+        else if (ev.type === "truncated") view.note(t("truncated"));
+        else if (ev.type === "error") { view.note(ev.key ? t(ev.key) : ev.message, true); offerSubscribe = !!ev.limit; }
+      }
+    }
+  } catch (e) {
+    if (!state.abort.signal.aborted) view.note(t("errorPrefix") + (e.message || e), true);
+  }
+  if (offerSubscribe && !ownKey()) view.action(t("subscribe"), () => openPremium());
+  state.abort = null;
+  view.status(null);
+  if (full.trim()) {
+    chat.messages.push({ role: "assistant", content: full });
+    chat.updated = Date.now();
+    saveChats();
+  }
+  view.set(full);
+  view.finish(true);
+  return full;
+}
+
 async function runAnswer(view) {
-  if (settings.mode === "laptop") return runOnLaptop(view);
+  const asked = state.chat.messages[state.chat.messages.length - 1] || {};
+  if (asked.research) return runResearch(view);
+  const skill = asked.skill && Skills.get(asked.skill);
+  if (settings.mode === "laptop" && !skill) return runOnLaptop(view);
   // Auto: something to do on the laptop goes to the laptop by itself, when it is linked and there
-  if (settings.mode === "auto" && settings.remote && await laptopFor(state.chat)) return runOnLaptop(view);
+  if (settings.mode === "auto" && !skill && settings.remote && await laptopFor(state.chat)) return runOnLaptop(view);
   const chat = state.chat;
   const history = chat.messages.slice();
   const last = history[history.length - 1];
   const hasImages = !!(last && last.images && last.images.length);
-  let messages = Brain.toApi(settings, history, new Date(), { tools: brainNow() !== "local", local: brainNow() === "local" });
+  let messages = Brain.toApi(settings, history, new Date(), { tools: brainNow() !== "local", local: brainNow() === "local",
+    skill: skill ? { id: skill.id, text: Skills.block(skill.id, skillRoom()) } : null });
   let full = "", via = "online", continues = 0, offerSubscribe = false;
   state.left = null;
   const made = [];
@@ -897,11 +988,13 @@ async function runOnLaptop(view) {
 
 async function send(textArg) {
   if (state.busy) return "";
-  const text = (textArg === undefined ? els.input.value : textArg).trim();
+  const skill = state.skill;
+  const text = (textArg === undefined ? els.input.value : textArg).trim() || (skill && !state.images.length && !state.files.length ? t("skillGo") : "");
   const images = state.images.slice();
   const files = state.files.slice();
   if (!text && !images.length && !files.length) return "";
-  if (settings.mode === "laptop" && !settings.remote) { toast(t("laptopNotLinked")); return ""; }
+  const research = !!text && !images.length && (state.deep || Research.ASKED.test(text));
+  if (settings.mode === "laptop" && !settings.remote && !research && !skill) { toast(t("laptopNotLinked")); return ""; }
   if (settings.mode !== "laptop" && !hasKey() && !Local.ready()) { toast(Brain.NOTICES.nokey); return ""; }
   if (!state.chat) {
     state.chat = { id: newId(), title: (text || (files[0] && files[0].name) || t("image")).slice(0, 48), created: Date.now(),
@@ -915,10 +1008,13 @@ async function send(textArg) {
   const message = { role: "user", content: text };
   if (images.length) message.images = images;
   if (files.length) message.files = files;
+  if (research) message.research = true;
+  else if (skill) message.skill = skill;
   state.chat.messages.push(message);
   saveChats();
   els.log.querySelectorAll(".acts button[data-act='again']").forEach((b) => b.remove());
-  addUser(text, images, files);
+  addUser(text, images, files, message);
+  if (state.deep) setDeep(false);
   if (textArg === undefined) { els.input.value = ""; autosize(); }
   Peek.update();
   state.images = [];
@@ -1459,7 +1555,7 @@ function setupHelpers() {
     settings: () => settings, save: (patch) => saveSettings(patch), server, device: () => settings.deviceId || "",
     google: Google, web: Web, today: Today, t, now: () => new Date(), python: (code) => PyRun.run(code),
     chart: (spec) => Office.chart(spec),
-    remind: Reminders.ok() ? Reminders : null,
+    remind: Reminders.ok() ? Reminders : null, more: extraTools,
     lastPicture: latestPicture,
     lastDoc: latestPdf,
     ui: { ask: askPermission, confirm: askConfirm, showImage: (b64) => { if (state.showPicture) state.showPicture(b64); },
@@ -1470,6 +1566,109 @@ function setupHelpers() {
     allowed: (group) => (settings.perms || {})[group] === "always",
   });
   $("#file-doc").setAttribute("accept", Files.ACCEPT);
+  Skills.setup({ lang: () => I18n.lang, get: (u) => Web.get(u), think: thinkAside });
+  Skills.load().then(() => { if (state.chat && !state.busy) renderChat(); }).catch(() => {});
+  Tasks.setup({
+    store: { get: () => Store.get("tasks", []), set: (v) => Store.set("tasks", v) }, lang: () => I18n.lang, settings: () => settings, title: () => t("tkMorning"),
+    think: thinkAside, answer: taskAnswer, research: taskResearch, keep: keepResult, tell: tellResult, alarms: setAlarms,
+    day: async () => { const { at, lang, ...day } = await Today.brief({ refresh: true, forBrain: true }); if (day.google) delete day.google.note; return day; },
+    search: async (q) => (await Web.search(q, { limit: 5 })).results.map((r) => `- ${r.title}: ${(r.snippet || "").slice(0, 300)}`).join("\n"),
+  });
+}
+
+/* ---------- skills and tasks in a chat ---------- */
+const ABOUT_SKILLS = /مهار[ةه]|مهارات|\bskills?\b/i;
+function extraTools(message) {
+  const S = { type: "string" }, spec = (name, description, props, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties: props, required } } });
+  const out = [Skills.tool(message, skillRoom()), Tasks.tool(message, (lines) => askConfirm({ title: t("tkConfirm"), lines, action: t("tkMake") }))];
+  if (ABOUT_SKILLS.test(message)) out.push(
+    { spec: spec("find_skill", "Look for a skill to add among thousands from open projects (English keywords).", { words: S }, ["words"]),
+      run: async ({ words }) => { try { return (await Skills.find({ q: String(words || ""), most: 8 })).items.map((i) => ({ name: i.name, about: i.about, from: i.repo })); } catch (e) { return { error: problem(e) }; } } },
+    { spec: spec("add_skill", "Add a skill found with find_skill, when the user wants it. The app shows it to him to confirm.", { name: S }, ["name"]),
+      run: async ({ name }) => {
+        if (!(await askConfirm({ title: t("skAdd"), lines: [String(name || "")], action: t("skAddIt") }))) return { error: "The user chose not to add it." };
+        try { return { ok: true, note: `Added: ${(await Skills.add(String(name))).title}. He can pick it with + in the message box.` }; } catch (e) { return { error: problem(e) }; }
+      } });
+  return out;
+}
+
+/** What a task asks the brain: only tools that read, and of Google's only what is already allowed. */
+async function taskAnswer(prompt, rules, allowed) {
+  if (settings.mode === "local") throw new Error("local only");
+  const offered = Tools.offer(prompt), perms = settings.perms || {};
+  const group = { calendar_events: "calendar", tasks_list: "tasks", gmail_search: "gmail", gmail_read: "gmail", drive_search: "drive", drive_read: "drive" };
+  const may = (name) => allowed.has(name) && (!group[name] || perms[group[name]] === "always");
+  const tools = { specs: offered.specs.filter((s) => may(s.function.name)), run: async (name, args, how) => (may(name) ? offered.run(name, args, how) : { error: "this can't be used in a task done alone" }) };
+  let text = "", failed = "";
+  for await (const ev of Brain.answer({ settings, tools, messages: [{ role: "system", content: Brain.systemPrompt(settings, new Date(), { tools: true }) + "\n" + rules }, { role: "user", content: prompt }] })) {
+    if (ev.type === "text") text += ev.text;
+    else if (ev.type === "reset") text = "";
+    else if (ev.type === "error") failed = ev.message;
+  }
+  if (!text.trim()) throw new Error(failed || "no answer");
+  return text;
+}
+async function taskResearch(question) {
+  if (settings.mode === "local") throw new Error("local only");
+  let text = "";
+  for await (const ev of Research.run({ question, web: Web, name: settings.name, quick: !ownKey(), ask: (fit, signal) => Brain.answer({ settings, fit, signal }) })) if (ev.type === "done") text = ev.text;
+  return text;
+}
+/** Each task has one chat, with what it said every time. */
+function keepResult(task, text) {
+  let c = chats.find((x) => x.id === task.chat);
+  if (!c) c = { id: newId(), title: `⏰ ${task.title}`.slice(0, 48), created: Date.now(), updated: 0, messages: [] };
+  c.messages = c.messages.slice(-60).concat([{ role: "user", content: `⏰ ${task.prompt || task.title}`.slice(0, 600) }, { role: "assistant", content: text }]);
+  c.updated = Date.now();
+  chats = [c].concat(chats.filter((x) => x !== c));
+  saveChats();
+  if (state.chat && state.chat.id === c.id && !state.busy) { state.chat = c; renderChat(); }
+  return c.id;
+}
+function tellResult(e) {
+  TasksPage.again();
+  if (e.quiet) { toast(t("tkNoNews", { when: t("today") })); return; }
+  if (state.openResult === e.id && e.chat && !state.busy) { els.toast.hidden = true; Over.close(); showTab("chat"); openChat(e.chat); }
+  else toast(e.ok ? `${e.title}: ${e.text.slice(0, 180)}` : `${e.title}: ${t("tkFailed")}`, e.kind === "remind" ? 30000 : 12000,
+    e.chat ? { label: t("tkOpen"), run: () => { if (state.busy) return; Over.close(); showTab("chat"); openChat(e.chat); } } : null);
+  if (e.speak && !state.voiceMode && !state.dictation) Voice.speak(e.text).catch(() => {});
+}
+async function doTask(id, how = {}) {
+  const task = Tasks.get(id);
+  if (!task) return;
+  state.working += 1;
+  if (how.open) state.openResult = id;
+  if (task.kind !== "remind") toast(t("tkDoing", { name: task.title }), 20000);
+  try { await Tasks.run(id, how); } finally { state.working -= 1; state.openResult = null; }
+}
+/** What came due while Stark was closed (or just now) is done, while he is on the screen and there is internet. */
+async function doDueTasks() {
+  if (document.visibilityState !== "visible" || state.voiceMode || !state.online) return;
+  state.working += 1;
+  try { await Tasks.catchUp(); } finally { state.working -= 1; }
+}
+
+/* The phone's own notifications for them: they come at the time even with Stark closed, and a tap does the work. */
+const NOTICE_ID = 2000000001;   // the reminders' own numbers are smaller
+let alarmTurn = Promise.resolve();
+async function mayNotify() {
+  const ln = Reminders.ok() && plugin("LocalNotifications");
+  if (!ln) return true;
+  let perm = await ln.checkPermissions().catch(() => ({ display: "prompt" }));
+  if (perm.display !== "granted") perm = await ln.requestPermissions().catch(() => ({ display: "denied" }));
+  return perm.display === "granted";
+}
+function setAlarms(list) {
+  alarmTurn = alarmTurn.then(async () => {
+    const ln = Reminders.ok() && plugin("LocalNotifications");
+    if (!ln) return;
+    const old = ((await ln.getPending()).notifications || []).filter((n) => n.extra && n.extra.task).map((n) => ({ id: n.id }));
+    if (old.length) await ln.cancel({ notifications: old });
+    const notices = Tasks.notices(list, (x) => [x.title, x.kind === "remind" ? x.prompt : t(x.kind === "morning" ? "tkTapMorning" : "tkTapWork")]);
+    if (!notices.length || !(await mayNotify())) return;
+    await ln.schedule({ notifications: notices.map((n, i) => ({ id: NOTICE_ID + i, title: n.title, body: n.body, schedule: n.schedule, extra: { task: n.task } })) });
+  }).catch(() => {});
+  return alarmTurn;
 }
 
 function openSettings(page) {
@@ -1523,7 +1722,7 @@ const Reminders = {
   async list() {
     const ln = plugin("LocalNotifications");
     const { notifications } = await ln.getPending();
-    return (notifications || []).map((n) => ({ id: n.id, text: (n.extra && n.extra.text) || n.body,
+    return (notifications || []).filter((n) => !(n.extra && n.extra.task)).map((n) => ({ id: n.id, text: (n.extra && n.extra.text) || n.body,
       at: (n.extra && n.extra.at) || (n.schedule && n.schedule.at) })).sort((a, b) => new Date(a.at) - new Date(b.at));
   },
   async cancel(id) {
@@ -1714,6 +1913,7 @@ function back() {
   if (scanning) { stopScan(); return true; }
   if (state.voiceMode) { stopVoiceMode(); return true; }
   if (premiumOpen()) { closePremium(); return true; }
+  if (Over.back()) return true;
   if (exploreOpen()) { closeExplore(); return true; }
   if (!els.settings.hidden) {
     state.pages.pop();
@@ -1761,8 +1961,11 @@ function closeExplore() { showTab("chat"); }
 /** An idea from Explore: a new chat that sends it, or waits for the rest (or a file) first. */
 function useIdea(it) {
   tap();
+  if (it.how === "skills") { SkillsPage.open(); return; }
+  if (it.how === "tasks") { TasksPage.open(); return; }
   closeExplore();
   newChat();
+  if (it.how === "deep") { setDeep(true); els.input.focus(); return; }
   if (it.how === "send") { send(it.text); return; }
   els.input.value = it.text;
   els.input.dispatchEvent(new Event("input"));
@@ -2167,7 +2370,7 @@ async function settleWebState() {
 }
 
 /** Nothing is going on, so the app can switch to the new copy without disturbing anyone. */
-const idle = () => !state.busy && !state.voiceMode && !els.input.value.trim() && document.visibilityState === "visible";
+const idle = () => !state.busy && !state.working && !Over.now() && !state.voiceMode && !els.input.value.trim() && document.visibilityState === "visible";
 
 /** Removes old downloaded copies, but keeps the newest unused one as the spare the next update is built from
     (only the files that changed are then written, so an update takes a moment instead of seconds). */
@@ -2365,6 +2568,9 @@ function wire() {
   els.scrim.addEventListener("click", closeSide);
   $("#side-new").addEventListener("click", () => { newChat(); closeSide(); els.input.focus(); });
   $("#open-explore").addEventListener("click", () => { tap(); openExplore(); });
+  $("#open-skills").addEventListener("click", () => { tap(); SkillsPage.open(); });
+  $("#open-tasks").addEventListener("click", () => { tap(); TasksPage.open(); });
+  $("#over-back").addEventListener("click", () => { tap(); back(); });
   document.querySelectorAll("#tabbar .tab").forEach((b) => b.addEventListener("click", () => {
     if ($("#tabbar").dataset.on === b.dataset.tab) return;
     tap();
@@ -2515,6 +2721,7 @@ function wire() {
     if (els.input.value.trim() || state.images.length) { tap(); send(); } else startVoiceMode();
   });
   els.input.addEventListener("input", autosize);
+  els.input.addEventListener("input", () => { if (els.input.value === "/") { els.input.value = ""; autosize(); els.input.blur(); SkillsPage.pick(); } });
   $("#peek-pick").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-peek]");
     if (!b) return;
@@ -2529,7 +2736,7 @@ function wire() {
   let sx = null, sy = 0;
   document.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
   document.addEventListener("touchend", (e) => {
-    if (sx === null || !els.settings.hidden) return;
+    if (sx === null || !els.settings.hidden || Over.now()) return;
     const dx = e.changedTouches[0].clientX - sx, dy = Math.abs(e.changedTouches[0].clientY - sy);
     // the menu sits on the right in Arabic and on the left in English
     const rtl = document.documentElement.dir !== "ltr";
@@ -2614,6 +2821,16 @@ function boot() {
     Loader.setCdn(cdnFor());
     $("#about-version").textContent = t("version", { v: runningVersion() }) + (native ? "" : t("browserSuffix"));
   }).catch(() => {});
+  // work he does by himself: what came due while he was closed, then every half minute while he is on the screen
+  const due = () => doDueTasks().catch(() => {});
+  setTimeout(due, 5000);
+  setInterval(due, 30e3);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(due, 2500); });
+  const notices = Reminders.ok() && plugin("LocalNotifications");
+  if (notices) listen(notices, "localNotificationActionPerformed", (e) => {
+    const id = e && e.notification && e.notification.extra && e.notification.extra.task;
+    if (id) { closeSide(); doTask(id, { open: true, speak: (Tasks.get(id) || {}).speak }).catch(() => {}); }
+  });
   const app = plugin("App");
   let leftAt = 0;
   if (app) {

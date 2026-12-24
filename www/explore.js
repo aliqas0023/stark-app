@@ -9,6 +9,9 @@ const Explore = (() => {
       { icon: "📄", label: "لخّص ملف", text: "لخّص هذا الملف واشرحه بأبسط طريقة، وحطه بملف PDF مرتب ومريح للعين.", how: "file" },
       { icon: "🎨", label: "ارسم صورة", text: "ارسم ", how: "fill" },
       { icon: "🧮", label: "حل مسألة", text: "حل هالمسألة خطوة بخطوة وتأكد من الجواب: ", how: "fill" },
+      { icon: "🔎", label: "بحث عميق", text: "بحث عميق", how: "deep" },
+      { icon: "✨", label: "المهارات", text: "المهارات", how: "skills" },
+      { icon: "⏰", label: "يشتغل لوحده", text: "يشتغل لوحده", how: "tasks" },
     ],
     groups: [
       { icon: "📚", title: "الدراسة", items: [
@@ -54,6 +57,9 @@ const Explore = (() => {
       { icon: "📄", label: "Summarise a file", text: "Summarise this file, explain it simply, and put it in a tidy, easy-to-read PDF.", how: "file" },
       { icon: "🎨", label: "Draw a picture", text: "Draw ", how: "fill" },
       { icon: "🧮", label: "Solve a problem", text: "Solve this step by step and check the answer: ", how: "fill" },
+      { icon: "🔎", label: "Deep research", text: "Deep research", how: "deep" },
+      { icon: "✨", label: "Skills", text: "Skills", how: "skills" },
+      { icon: "⏰", label: "Scheduled tasks", text: "Scheduled tasks", how: "tasks" },
     ],
     groups: [
       { icon: "📚", title: "Study", items: [

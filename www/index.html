@@ -78,6 +78,8 @@
       <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
       <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.6a2.4 2.4 0 0 0 1.5 1.5L21 12l-5.6 1.9a2.4 2.4 0 0 0-1.5 1.5L12 21l-1.9-5.6a2.4 2.4 0 0 0-1.5-1.5L3 12l5.6-1.9a2.4 2.4 0 0 0 1.5-1.5z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.6 1.8M5 3.5L2.5 6M19 3.5L21.5 6"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
     </defs>
   </svg>
@@ -91,6 +93,8 @@
       </div>
       <button class="side-new" id="side-new"><svg><use href="#i-compose"/></svg><span data-i18n="newChat">محادثة جديدة</span></button>
       <button class="side-new side-explore" id="open-explore"><svg><use href="#i-compass"/></svg><span data-i18n="explore">استكشف</span></button>
+      <button class="side-new side-explore" id="open-skills"><svg><use href="#i-spark"/></svg><span data-i18n="skills">المهارات</span></button>
+      <button class="side-new side-explore" id="open-tasks"><svg><use href="#i-clock"/></svg><span data-i18n="tasks">يشتغل لوحده</span></button>
       <label class="side-search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="ابحث في المحادثات" data-i18n-ph="searchChats" autocomplete="off"></label>
       <div class="side-list" id="side-list"></div>
       <button class="profile" id="open-settings">
@@ -130,6 +134,7 @@
 
       <footer class="composer">
         <div class="box">
+          <div id="extras" class="extras" hidden></div>
           <div id="previews" class="previews" hidden></div>
           <textarea id="input" rows="1" dir="auto" placeholder="اكتب رسالتك" data-i18n-ph="typeMessage" enterkeyhint="send"></textarea>
           <div class="tools">
@@ -197,6 +202,16 @@
       <button class="tab on" id="tab-chat" data-tab="chat" aria-current="page"><svg><use href="#i-chat"/></svg><span data-i18n="tabChat">المحادثة</span></button>
       <button class="tab" id="tab-explore" data-tab="explore"><svg><use href="#i-compass"/></svg><span data-i18n="explore">استكشف</span></button>
     </nav>
+
+    <!-- the skills and the work he does by himself open here, over the app -->
+    <section id="over" class="settings" hidden aria-labelledby="over-title">
+      <header class="page-top">
+        <button class="icon-btn" id="over-back" aria-label="رجوع" data-i18n-aria="back"><svg><use href="#i-back"/></svg></button>
+        <h2 id="over-title">.</h2>
+        <span class="icon-btn ghost"></span>
+      </header>
+      <div class="pages over" id="over-body"></div>
+    </section>
 
     <!-- settings -->
     <section id="settings" class="settings" hidden aria-label="الإعدادات" data-i18n-aria="settings">
@@ -419,6 +434,11 @@
   <script src="google.js"></script>
   <script src="web.js"></script>
   <script src="files.js"></script>
+  <script src="rank.js"></script>
+  <script src="research.js"></script>
+  <script src="skillcheck.js"></script>
+  <script src="skills.js"></script>
+  <script src="tasks.js"></script>
   <script src="tools.js"></script>
   <script src="today.js"></script>
   <script src="voicefx.js"></script>
@@ -435,6 +455,7 @@
   <script src="remote.js"></script>
   <script src="sync.js"></script>
   <script src="peek.js"></script>
+  <script src="more.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
