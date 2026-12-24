@@ -66,6 +66,9 @@ ul.does li::before {
 }
 ul.does b { font-weight: 600; display: block; }
 ul.does span { color: var(--muted); font-size: .98rem; }
+ul.does.one { grid-template-columns: 1fr; margin-bottom: 1.4rem; }
+ul.does.one li { padding-block: .7rem; }
+ul.does.one li::before { top: 1.25rem; }
 
 .wide { margin-bottom: 2.5rem; }
 .google { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
