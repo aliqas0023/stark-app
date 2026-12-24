@@ -18,6 +18,20 @@ test("the home page downloads the Android app, explains the Google data it reads
   assert.match(html, /<html lang="ar" dir="rtl">/);
 });
 
+test("the Windows version is there: a real installer small enough for the site, and the file Stark asks for a newer version", () => {
+  const html = site("index.html");
+  assert.match(html, /id="windows"/);
+  assert.match(html, /href="Stark-Setup\.exe"/);
+  const file = path.join(__dirname, "..", "site", "Stark-Setup.exe"), size = fs.statSync(file).size;
+  assert.ok(size > 15e6 && size < 25 * 1024 * 1024, "Cloudflare Pages takes files up to 25 MB");
+  const fd = fs.openSync(file, "r"), mz = Buffer.alloc(2);
+  fs.readSync(fd, mz, 0, 2, 0);
+  assert.equal(mz.toString(), "MZ");
+  const newest = JSON.parse(site("windows.json"));
+  assert.match(newest.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "site", "windows.jpg")));
+});
+
 test("Google's ownership file says exactly what Search Console expects", () => {
   assert.equal(site("google3371940acb4aaa92.html"), "google-site-verification: google3371940acb4aaa92.html");
 });

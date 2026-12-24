@@ -1,0 +1,30 @@
+name: Try Stark for Windows
+
+# The installer on the website (site/Stark-Setup.exe), tried on a clean Windows whenever it changes.
+on:
+  push:
+    paths: ["site/Stark-Setup.exe", "tests/windows/**", ".github/workflows/windows-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install -q playwright pillow
+      - run: python tests/windows/try_windows.py site/Stark-Setup.exe pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-pictures
+          path: pictures
