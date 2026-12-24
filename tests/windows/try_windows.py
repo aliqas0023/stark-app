@@ -137,6 +137,7 @@ def main():
         # looking things up, with no keys
         page.click("#new-chat")
         a = ask("Search the web: in which year was Python 3.0 released? Give me a link.", "5d-web")
+        check("tool web_search" in LOG.read_text(encoding="utf-8", errors="replace"), "the search was a real one")
         check("2008" in a and page.locator("#messages .msg.assistant .body a").count() > 0, "he searched the web and gave a link")
         # deep research, in his files too
         trips = next(d for d in docs if d.is_dir())
@@ -165,6 +166,19 @@ def main():
         a = ask("A small tea shop near a university", "5g-skill", 200)
         check("strength" in a.lower() and "threat" in a.lower(), "and he worked by it")
         # work by himself: a reminder now, and the morning
+        def keys(*pressed):
+            import ctypes
+            for k in pressed:
+                ctypes.windll.user32.keybd_event(k, 0, 0, 0)
+            for k in reversed(pressed):
+                ctypes.windll.user32.keybd_event(k, 0, 2, 0)
+        keys(0x5B, 0x4E)   # Win+N, where a new Windows starts with "do not disturb" on; its button is the first
+        time.sleep(3)
+        keys(0x0D)
+        time.sleep(1)
+        desktop_picture("5h-0-quiet-off.png")
+        keys(0x1B)
+        time.sleep(1)
         done = page.evaluate("""async () => { const h = {'Content-Type': 'application/json', 'X-Stark-Token': TOKEN};
             const make = async (b) => (await (await fetch('/api/tasks', {method: 'POST', headers: h, body: JSON.stringify(b)})).json()).tasks;
             const a = await make({kind: 'remind', title: 'Study', prompt: 'Study the electricity chapter', when: {kind: 'every', hours: 5}});
@@ -175,13 +189,10 @@ def main():
         page.wait_for_function("document.querySelector('#toast').innerText.includes('Study the electricity')", timeout=20000)
         time.sleep(1.5)
         desktop_picture("5h-notification.png")
-        import ctypes
-        for key, up in ((0x5B, 0), (0x4E, 0), (0x4E, 2), (0x5B, 2)):   # Win+N: Windows' own list of notifications
-            ctypes.windll.user32.keybd_event(key, 0, up, 0)
+        keys(0x5B, 0x4E)
         time.sleep(2.5)
         desktop_picture("5h-notification-list.png")
-        ctypes.windll.user32.keybd_event(0x1B, 0, 0, 0)
-        ctypes.windll.user32.keybd_event(0x1B, 0, 2, 0)
+        keys(0x1B)
         time.sleep(1)
         check("No notification" not in LOG.read_text(encoding="utf-8", errors="replace"), "a Windows notification with no trouble")
         page.evaluate("id => fetch('/api/tasks/' + id + '/run', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Stark-Token': TOKEN}, body: '{}'})", done)
