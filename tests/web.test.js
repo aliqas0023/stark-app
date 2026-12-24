@@ -16,10 +16,10 @@ const DDG = `<html><body>
 
 test("search results come back clean: real links, no ads, no markup", async () => {
   const asked = [];
-  Web.setup({ get: async (u) => { asked.push(u); return { status: 200, text: DDG }; } });
+  Web.setup({ get: async (u) => { asked.push(u); return u.includes("you.com") ? { status: 500, text: "" } : { status: 200, text: DDG }; } });
   const r = await Web.search("سعر الذهب");
-  assert.match(asked[0], /^https:\/\/html\.duckduckgo\.com\/html\/\?q=/);
-  assert.equal(new URL(asked[0]).searchParams.get("q"), "سعر الذهب");
+  assert.match(asked[1], /^https:\/\/html\.duckduckgo\.com\/html\/\?q=/);
+  assert.equal(new URL(asked[1]).searchParams.get("q"), "سعر الذهب");
   assert.deepEqual(r.results, [
     { title: "سعر الذهب اليوم", url: "https://news.example.com/gold?a=1&b=2", snippet: "ارتفع سعر الذهب & الفضة" },
     { title: "Direct & plain", url: "https://direct.example.org/page", snippet: "A snippet" },
@@ -31,11 +31,13 @@ test("when DuckDuckGo gives nothing, Wikipedia in the query's language is tried"
   const asked = [];
   Web.setup({ get: async (u) => {
     asked.push(u);
+    if (u.includes("you.com")) return { status: 429, text: "" };
+    if (u.includes("bing")) return { status: 200, text: "<rss></rss>" };
     if (u.includes("duckduckgo")) return { status: 200, text: "<html>anomaly</html>" };
     return { status: 200, text: JSON.stringify({ query: { search: [{ title: "بغداد", snippet: "<span>عاصمة</span> العراق" }] } }) };
   } });
   const r = await Web.search("بغداد");
-  assert.match(asked[1], /^https:\/\/ar\.wikipedia\.org\/w\/api\.php/);
+  assert.match(asked[3], /^https:\/\/ar\.wikipedia\.org\/w\/api\.php/);
   assert.deepEqual(r.results, [{ title: "بغداد", url: "https://ar.wikipedia.org/wiki/%D8%A8%D8%BA%D8%AF%D8%A7%D8%AF", snippet: "عاصمة العراق" }]);
   assert.equal(r.source, "wikipedia");
 });
@@ -80,4 +82,48 @@ test("a page without an article still loses its scripts, menus and footer", asyn
 <div><p>Useful text here.</p></div><style>.x{color:red}</style><footer>Copyright</footer></body></html>` }) });
   const r = await Web.openPage("https://example.com/plain");
   assert.equal(r.text, "Useful text here.");
+});
+
+test("You.com's free search answers first; when its share for today is used up it is left alone", async () => {
+  const asked = [];
+  let status = 200;
+  Web._wake();
+  Web.setup({ get: async (u, o) => {
+    asked.push([u, o]);
+    if (u.includes("you.com")) return { status, text: JSON.stringify({ results: { web: [{ title: "Tigris &amp; rivers", url: "https://en.wikipedia.org/wiki/Tigris", snippets: ["1,750 km", "Turkey"], page_age: "2026-10-20T00:00:00" },
+      { title: "again", url: "https://en.wikipedia.org/wiki/Tigris" }], news: [{ title: "News", url: "https://n.example/1", description: "d" }] } }) };
+    return { status: 200, text: DDG };
+  } });
+  const r = await Web.search("tigris", { limit: 5 });
+  assert.equal(r.source, "you.com");
+  assert.equal(new URL(asked[0][0]).searchParams.get("query"), "tigris");
+  assert.match(asked[0][1].headers["User-Agent"], /^Stark/);
+  assert.deepEqual(r.results, [{ title: "Tigris & rivers", url: "https://en.wikipedia.org/wiki/Tigris", snippet: "1,750 km … Turkey", date: "2026-10-20" }, { title: "News", url: "https://n.example/1", snippet: "d", date: "" }]);
+  status = 429;
+  assert.equal((await Web.search("x")).source, "duckduckgo");
+  asked.length = 0;
+  assert.equal((await Web.search("y")).source, "duckduckgo");
+  assert.ok(!asked.some(([u]) => u.includes("you.com")), "not asked again for a while");
+  Web._wake();
+});
+
+test("Bing answers when the first two don't", async () => {
+  Web.setup({ get: async (u) => (u.includes("bing.com") ? { status: 200, text: "<rss><channel><item><title>A &amp; B</title><link>https://a.example/?x=1&amp;y=2</link><description>&lt;b&gt;hi&lt;/b&gt; there</description></item></channel></rss>" } : { status: 503, text: "" }) });
+  const r = await Web.search("tea");
+  assert.deepEqual([r.source, r.results], ["bing", [{ title: "A & B", url: "https://a.example/?x=1&y=2", snippet: "hi there" }]]);
+});
+
+test("several pages are read a few at a time, long, and one that hangs or fails is passed over", async () => {
+  let now = 0, most = 0;
+  Web.setup({ get: async (u) => {
+    now += 1; most = Math.max(most, now);
+    await new Promise((r) => setTimeout(r, 5));
+    now -= 1;
+    if (u.includes("/3")) throw new Error("cut");
+    if (u.includes("/4")) return new Promise(() => {});
+    return { status: 200, text: `<p>${"word ".repeat(5000)}</p>` };
+  } });
+  const got = await Web.readMany([1, 2, 3, 4, 5, 6].map((n) => `https://a.example/${n}`), { patience: 60 });
+  assert.deepEqual(got.map((p) => !!p), [true, true, false, false, true, true]);
+  assert.ok(got[0].text.length > 20000 && most <= 4);
 });

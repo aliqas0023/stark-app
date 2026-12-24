@@ -8,5 +8,8 @@
   Cache-Control: no-store
   Referrer-Policy: no-referrer
 
+/skills.json
+  Access-Control-Allow-Origin: *
+
 /sw.js
   Cache-Control: no-cache

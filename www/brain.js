@@ -354,10 +354,58 @@
     return `(${content.length} characters, already added to the PDF.${heads ? " Its sections:\n" + heads : ""})`;
   }
 
-  async function* answer({ settings, messages, hasImages = false, fetchFn, signal, tools, waits }) {
+  /* A brain that has no tools (the server's backup) writes the request as its whole answer: {"name": "web_search",
+     "arguments": {...}}, or only the arguments. That is the request, not something to show. Brains also give a tool
+     another name now and then ("browser.search"). */
+  const TOOLISH = /^\s*(?:\{|```(?:json)?\s*\{)/;
+  const MAYBE_TOOL = /^\s*(?:$|\{|`{1,3}$|```(?:j|js|jso|json)?\s*$|```(?:json)?\s*\{)/;
+  function writtenCall(text, specs, asked) {
+    const said = String(text || "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+    if (!said.startsWith("{") || said.length > 60000 || /json/i.test(asked || "")) return null;
+    let got = null;
+    try { got = JSON.parse(said); } catch (_) {   // two requests one after the other: the first now, it can ask again
+      const cut = said.search(/\}\s*\n\s*\{/);
+      if (cut > 0) try { got = JSON.parse(said.slice(0, cut + 1)); } catch (_) { /* an answer after all */ }
+    }
+    if (!got || typeof got !== "object" || Array.isArray(got)) return null;
+    const known = specs.map((s) => s.function);
+    if (typeof got.name === "string" && ("arguments" in got || "parameters" in got)) {
+      let args = got.arguments !== undefined ? got.arguments : got.parameters;
+      if (typeof args === "string") try { args = JSON.parse(args); } catch (_) { return null; }
+      const call = { id: "", type: "function", function: { name: got.name, arguments: JSON.stringify(args || {}) } };
+      understood(call, specs);
+      return known.some((f) => f.name === call.function.name) ? call : null;
+    }
+    const fits = known.filter((f) => {
+      const p = f.parameters || {}, need = p.required || [];
+      return need.length && need.every((k) => k in got && (((p.properties || {})[k] || {}).type !== "string" || typeof got[k] === "string"));
+    });
+    const web = fits.find((f) => f.name === "web_search");
+    const one = fits.length === 1 ? fits[0] : web && ["top_n", "topn", "source", "recency_days"].some((k) => k in got) ? web : null;
+    if (!one) return null;
+    const props = (one.parameters || {}).properties || {};
+    return { id: "", type: "function", function: { name: one.name, arguments: JSON.stringify(Object.fromEntries(Object.entries(got).filter(([k]) => k in props))) } };
+  }
+  function understood(call, specs) {
+    const names = new Set(specs.map((s) => s.function.name));
+    let name = call.function.name;
+    if (!names.has(name) && names.has(name.split(".").pop())) name = name.split(".").pop();
+    if (!names.has(name)) {
+      let args = {};
+      try { args = JSON.parse(call.function.arguments || "{}") || {}; } catch (_) { /* told below */ }
+      if (names.has("web_search") && typeof args.query === "string" && /search|browse|web|google|bing/i.test(name)) name = "web_search";
+      else if (names.has("open_page") && typeof args.url === "string" && /open|fetch|browse|read|visit|page|web/i.test(name)) name = "open_page";
+    }
+    call.function.name = name;
+    return call;
+  }
+  const ROOM = { gemini: 90000, own: 20000, server: 11000 };   // characters a packed job (a report) may give each brain
+
+  /* fit(room) -> messages: for a job that packs its own material (a deep research), as much as each brain takes. */
+  async function* answer({ settings, messages = [], hasImages = false, fetchFn, signal, tools, waits, fit }) {
     const go = fetchFn || ((u, o) => fetch(u, o));
-    const building = !hasImages && wantsBuild(messages);
-    const light = !hasImages && isLight(messages);
+    const building = !fit && !hasImages && wantsBuild(messages);
+    const light = !fit && !hasImages && isLight(messages);
     // how long a brain may stay silent before the next one is asked
     const firstWait = (waits && waits.first) || (light ? 20000 : 60000);
     // Gemini thinks first and sends a tool call (a whole PDF part) only when it is complete: it needs longer
@@ -376,7 +424,8 @@
       let attempt = 0;
       while (attempt < 2) {
         // calmer than the default (1.0): fewer slips in the dialect, same substance
-        const body = { model: t.model, messages: forBrain(convo, t), stream: true, temperature: 0.6, top_p: 0.9 };
+        const room = gemini ? ROOM.gemini : (settings.groqKey || "").trim() ? ROOM.own : ROOM.server;
+        const body = { model: t.model, messages: fit ? fit(room) : forBrain(convo, t), stream: true, temperature: 0.6, top_p: 0.9 };
         if (!gemini && t.model.startsWith("qwen/")) body.reasoning_effort = "none";
         if (!gemini && t.model.startsWith("openai/gpt-oss")) body.reasoning_effort = building ? "medium" : "low";
         if (t.model === "stark/coder") body.max_completion_tokens = 8192;      // room for a whole app
@@ -385,6 +434,7 @@
         if (offered) {
           body.tools = offered.specs;
           if (!toolsOn) body.tool_choice = "none";      // enough searching: answer now
+          else if (!gemini && !(settings.groqKey || "").trim()) body.written_tools = true;   // the server's backup brain asks in words
         }
         let resp;
         const started = Date.now();
@@ -430,12 +480,16 @@
         if (left !== null && left !== undefined && left !== "") {
           yield { type: "left", left: Number(left), plan: resp.headers.get("X-Stark-Plan") || "free" };
         }
-        let got = false, said = "";
+        let got = false, said = "", held = "";   // held: the start of an answer that may be a written tool request
         const calls = [];
         try {
           for await (const ev of readStream(resp, ac.signal)) {
             if ((ev.text || ev.tools) && timer) clearTimeout(timer), timer = null;   // it is talking: no more limit
-            if (ev.text) { got = true; said += ev.text; yield { type: "text", text: ev.text }; }
+            if (ev.text) {
+              said += ev.text;
+              held += ev.text;
+              if (!toolsOn || got || !MAYBE_TOOL.test(said) || said.length > 60000) { got = true; yield { type: "text", text: held }; held = ""; }
+            }
             if (ev.tools) mergeCalls(calls, ev.tools);
             if (ev.finish === "length") yield { type: "truncated" };
           }
@@ -448,9 +502,16 @@
         }
         settle();
         if (signal && signal.aborted) throw new DOMException("stopped", "AbortError");
-        if (slow && !got && !calls.length) { note(t, started, "slow"); break; }   // said nothing in time: the next brain
+        if (slow && !said && !calls.length) { note(t, started, "slow"); break; }   // said nothing in time: the next brain
         note(t, started, "ok");
         const wanted = calls.filter((c) => c && c.function && c.function.name);
+        if (toolsOn && !wanted.length && TOOLISH.test(said)) {
+          const lastAsked = [...convo].reverse().find((m) => m.role === "user");
+          const written = writtenCall(said, offered.specs, lastAsked && typeof lastAsked.content === "string" ? lastAsked.content.slice(-1500) : "");
+          if (written) { wanted.push(written); said = held = ""; if (got) yield { type: "reset" }; got = false; }
+        }
+        if (toolsOn) wanted.forEach((c) => understood(c, offered.specs));
+        if (held) { got = true; yield { type: "text", text: held }; held = ""; }
         if (toolsOn && wanted.length) {
           rounds += 1;
           if (got) yield { type: "reset" };    // "let me look…" is replaced by the real answer
@@ -463,7 +524,12 @@
           if (wanted.every((c) => c.function.name === "make_pdf")) pdfRounds += 1;   // parts of one long file
           for (const c of wanted) {
             let args = null;
-            try { args = JSON.parse(c.function.arguments || "{}"); } catch (_) { args = null; }
+            try { args = JSON.parse(c.function.arguments || "{}"); } catch (_) {
+              const raw = c.function.arguments.trim();
+              if (c.function.name === "run_python" && !/^[{[]/.test(raw)) args = { code: raw };   // the code itself
+              // what goes back to a brain is always sound JSON: some services refuse the whole chat over a broken request
+              c.function = { ...c.function, arguments: JSON.stringify(args || { not_json: raw.slice(0, 300) }) };
+            }
             // the brain needn't read the document again in every later round: it is already in the file
             if (args && c.function.name === "make_pdf" && typeof args.content === "string") {
               const short = { ...args, content: outline(args.content) };
@@ -566,6 +632,7 @@
     const note = lang0 === "ar" ? " الكود موجود بالشاشة. " : " The code is on the screen. ";
     let t = text
       .replace(/```[\s\S]*?(```|$)/g, note)
+      .replace(/\[\[\d+\]\]\(<?[^)\s]*?>?\)/g, "")   // the numbers of a report's sources
       .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
       .replace(/https?:\/\/\S+/g, " ")

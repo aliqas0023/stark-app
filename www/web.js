@@ -1,7 +1,7 @@
 "use strict";
 
 /* Searching the web and reading a page, from the person's own phone (not through Stark's server):
-   DuckDuckGo's plain page for search, with Wikipedia as a fallback. No key, nothing to pay, nothing kept.
+   You.com's free search first, then DuckDuckGo's plain page, Bing and Wikipedia. No key, nothing to pay, nothing kept.
    In the app the phone's native HTTP is used, so websites that do not allow browser pages still answer. */
 const Web = (() => {
   const UA = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
@@ -14,10 +14,10 @@ const Web = (() => {
   }
 
   let deps = {
-    async get(url, { signal } = {}) {
+    async get(url, { signal, headers } = {}) {
       const native = nativeHttp();
       if (native) {
-        const r = await native.request({ url, method: "GET", headers: { "User-Agent": UA, "Accept-Language": "ar,en;q=0.8" },
+        const r = await native.request({ url, method: "GET", headers: { "User-Agent": UA, "Accept-Language": "ar,en;q=0.8", ...headers },
           responseType: "text", connectTimeout: 15000, readTimeout: 15000 });
         return { status: r.status, text: typeof r.data === "string" ? r.data : JSON.stringify(r.data), url: r.url || url };
       }
@@ -66,6 +66,32 @@ const Web = (() => {
     return out;
   }
 
+  /* You.com answers without a key, a share of searches a day for each address; when it is used up it rests a while. */
+  const YOU_REST = 3600e3;
+  let youRest = 0;
+  async function you(query, limit, signal) {
+    if (Date.now() < youRest) return [];
+    const r = await deps.get("https://api.you.com/v1/agents/search?" + new URLSearchParams({ query, count: String(limit) }),
+      { signal, headers: { "User-Agent": "Stark/1.0", Accept: "application/json" } });
+    if ([401, 402, 403, 429].includes(r.status)) youRest = Date.now() + YOU_REST;
+    if (r.status !== 200) return [];
+    const found = JSON.parse(r.text).results || {};
+    return [...(found.web || []), ...(found.news || [])].map((x) => ({ title: stripTags(x.title || ""), url: String(x.url || ""),
+      snippet: stripTags((x.snippets || []).join(" … ") || x.description || "").slice(0, 1200), date: String(x.page_age || "").slice(0, 10) }));
+  }
+
+  async function duck(query, limit, signal) {
+    const r = await deps.get("https://html.duckduckgo.com/html/?" + new URLSearchParams({ q: query }), { signal });
+    return r.status === 200 ? parseResults(r.text, limit) : [];
+  }
+
+  async function bing(query, limit, signal) {
+    const r = await deps.get("https://www.bing.com/search?" + new URLSearchParams({ q: query, format: "rss", setlang: /[\u0600-\u06FF]/.test(query) ? "ar" : "en" }), { signal });
+    if (r.status !== 200) return [];
+    const tag = (item, name) => stripTags(unescape((item.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)) || [])[1] || ""));
+    return String(r.text).split(/<item>/).slice(1).map((i) => ({ title: tag(i, "title"), url: tag(i, "link"), snippet: tag(i, "description") }));
+  }
+
   async function wikipedia(query, limit, signal) {
     const lang = /[\u0600-\u06FF]/.test(query) ? "ar" : "en";
     const url = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({ action: "query", list: "search", srsearch: query,
@@ -80,17 +106,14 @@ const Web = (() => {
   async function search(query, { limit = 6, signal } = {}) {
     const q = String(query || "").trim().slice(0, 300);
     if (!q) return { results: [], error: "empty query" };
-    let results = [];
-    try {
-      const r = await deps.get("https://html.duckduckgo.com/html/?" + new URLSearchParams({ q }), { signal });
-      if (r.status === 200) results = parseResults(r.text, limit);
-    } catch (e) { if (signal && signal.aborted) throw e; }
-    let source = "duckduckgo";
-    if (!results.length) {
-      try { results = await wikipedia(q, limit, signal); source = "wikipedia"; } catch (e) { if (signal && signal.aborted) throw e; }
+    for (const [source, ask] of [["you.com", you], ["duckduckgo", duck], ["bing", bing], ["wikipedia", wikipedia]]) {
+      let found = [];
+      try { found = await ask(q, limit, signal); } catch (e) { if (signal && signal.aborted) throw e; }
+      const seen = new Set();
+      const results = found.filter((r) => r.title && /^https?:\/\//.test(r.url) && !seen.has(r.url) && seen.add(r.url)).slice(0, limit);
+      if (results.length) return { query: q, source, results };
     }
-    if (!results.length) return { results: [], error: "search is not reachable right now" };
-    return { query: q, source, results };
+    return { results: [], error: "search is not reachable right now" };
   }
 
   function safeUrl(raw) {
@@ -113,7 +136,7 @@ const Web = (() => {
     return { title, text };
   }
 
-  async function openPage(url, { signal } = {}) {
+  async function openPage(url, { signal, most = MAX_TEXT } = {}) {
     const safe = safeUrl(url);
     if (!safe) return { error: "only public http(s) pages can be opened" };
     let r;
@@ -123,11 +146,28 @@ const Web = (() => {
     }
     if (r.status >= 400) return { url: safe, error: `the page answered ${r.status}` };
     const { title, text } = readable(r.text);
-    return { url: safe, title, text: text.slice(0, MAX_TEXT), cut: text.length > MAX_TEXT };
+    return { url: safe, title, text: text.slice(0, most), cut: text.length > most };
+  }
+
+  /** Several pages, a few at a time; null for the ones that can't be read. For the deep research: much more of each page. */
+  async function readMany(urls, { signal, most = 80000, together = 4, patience = 14000 } = {}) {
+    const out = urls.map(() => null);
+    let next = 0;
+    const worker = async () => {
+      while (next < urls.length) {
+        const i = next++;
+        try {
+          const page = await Promise.race([openPage(urls[i], { signal, most }), new Promise((r) => setTimeout(() => r(null), patience))]);
+          if (page && page.text) out[i] = page;
+        } catch (e) { if (signal && signal.aborted) throw e; }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(together, urls.length) }, worker));
+    return out;
   }
 
   const get = (url, opts) => deps.get(url, opts);
-  return { setup, search, openPage, get, _parseResults: parseResults, _readable: readable, _safeUrl: safeUrl };
+  return { setup, search, openPage, readMany, get, _wake: () => { youRest = 0; }, _parseResults: parseResults, _readable: readable, _safeUrl: safeUrl };
 })();
 if (typeof window !== "undefined") window.Web = Web;
 if (typeof module !== "undefined" && module.exports) module.exports = Web;

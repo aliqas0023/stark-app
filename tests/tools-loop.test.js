@@ -226,3 +226,55 @@ test("if Gemini can't answer a long file, Groq still gets the request with as mu
   assert.ok(user.length <= 13000, `cut to what Groq can take (${user.length})`);
   assert.ok(bodies[0].messages.find((m) => m.role === "user").content.length > 40000, "Gemini got all of it");
 });
+
+/* The server's backup brain has no tools of its own: it writes the request, and the app does it. */
+const server = { ...Brain.DEFAULTS, groqKey: "", deviceId: "device-1234567890" };
+const two = [...specs, { type: "function", function: { name: "open_page", description: "read", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } }];
+two[0] = { type: "function", function: { ...specs[0].function, parameters: { ...specs[0].function.parameters, required: ["query"] } } };
+
+async function wrote(first, words = "which year?") {
+  const ran = [], bodies = [], replies = [stream([text(first.slice(0, 7)), text(first.slice(7)), end("stop")]), stream([text("In 2008."), end("stop")])];
+  const events = await collect(Brain.answer({ settings: server, messages: [{ role: "user", content: words }], tools: { specs: two, run: async (name, args) => { ran.push([name, args]); return "ok"; } },
+    fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return replies.shift(); } }));
+  return { ran, bodies, shown: events.filter((e) => e.type === "text").map((e) => e.text).join("") };
+}
+
+test("a tool request written as plain text is done, and never shown", async () => {
+  for (const first of ['{"name": "web_search", "arguments": {"query": "python 3"}}', '```json\n{"query": "python 3", "top_n": 5}\n```', '{"query": "python 3", "source": "news"}',
+    '{"name": "browser.search", "arguments": "{\\"query\\": \\"python 3\\"}"}', '{"name": "web_search", "arguments": {"query": "python 3"}}\n{"name": "open_page", "arguments": {"url": "https://a"}}']) {
+    const { ran, bodies, shown } = await wrote(first);
+    assert.deepEqual(ran, [["web_search", { query: "python 3" }]], first);
+    assert.equal(shown, "In 2008.", first);
+    assert.equal(bodies[0].written_tools, true);
+  }
+});
+
+test("JSON that is an answer stays an answer", async () => {
+  for (const [first, words] of [['{"color": "red"}', "x"], ['{"query": "tea"}', "write me a json example"], ["{ is a brace in C.", "x"], ["```python\nprint(1)\n```", "x"]]) {
+    const { ran, shown } = await wrote(first, words);
+    assert.deepEqual([ran, shown], [[], first], first);
+  }
+});
+
+test("other names for the web tools are understood, and a broken request goes back as sound JSON", async () => {
+  const ran = [], bodies = [];
+  const broken = stream([call({ index: 0, id: "a", type: "function", function: { name: "web_search", arguments: '{"query": "te' } }), end("tool_calls")]);
+  const replies = [askFor("web.run_browser_query", { query: "tea" }), askFor("browser.open", { url: "https://a.example" }, "c2"), broken, stream([text("ok"), end("stop")])];
+  await collect(Brain.answer({ settings, messages: [{ role: "user", content: "tea?" }], tools: { specs: two, run: async (n, a) => { ran.push([n, a]); return "ok"; } },
+    fetchFn: async (u, o) => { bodies.push(JSON.parse(o.body)); return replies.shift(); } }));
+  assert.deepEqual(ran, [["web_search", { query: "tea" }], ["open_page", { url: "https://a.example" }]]);
+  assert.equal(bodies[0].written_tools, undefined, "only Stark's server knows it");
+  for (const m of bodies.at(-1).messages) for (const c of m.tool_calls || []) JSON.parse(c.function.arguments);
+});
+
+test("a job that packs its own material gets each brain's room, whatever words are in it", async () => {
+  const rooms = [], models = [];
+  const both = { ...server, geminiKey: "AIza-x" };
+  const replies = [new Response("busy", { status: 503 }), new Response("busy", { status: 503 }), new Response("busy", { status: 503 }), stream([text("done"), end("stop")])];
+  const events = await collect(Brain.answer({ settings: both, fit: (room) => { rooms.push(room); return [{ role: "user", content: "سويلي لعبة " + room }]; },
+    fetchFn: async (u, o) => { models.push(JSON.parse(o.body).model); return replies.shift(); } }));
+  assert.deepEqual(rooms, [90000, 90000, 90000, 11000]);
+  assert.ok(!models.includes("stark/coder"));
+  assert.equal(events.at(-1).type, "done");
+  Brain.resetRest();
+});
