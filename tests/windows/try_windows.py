@@ -133,7 +133,7 @@ def main():
         check(any(d.is_dir() for d in docs), "he really made the folder")
         page.click("#new-chat")
         a = ask("Write a Python program that adds up the prime numbers below 1000, run it, and tell me the result", "5-code", 240)
-        check("76127" in a.replace(",", "").replace("٬", "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), "he wrote and ran a program")
+        check("76127" in "".join(c for c in a if c not in ",٬\u202f\u00a0\u2009 ").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), "he wrote and ran a program")
         # looking things up, with no keys
         page.click("#new-chat")
         a = ask("Search the web: in which year was Python 3.0 released? Give me a link.", "5d-web")
@@ -175,6 +175,14 @@ def main():
         page.wait_for_function("document.querySelector('#toast').innerText.includes('Study the electricity')", timeout=20000)
         time.sleep(1.5)
         desktop_picture("5h-notification.png")
+        import ctypes
+        for key, up in ((0x5B, 0), (0x4E, 0), (0x4E, 2), (0x5B, 2)):   # Win+N: Windows' own list of notifications
+            ctypes.windll.user32.keybd_event(key, 0, up, 0)
+        time.sleep(2.5)
+        desktop_picture("5h-notification-list.png")
+        ctypes.windll.user32.keybd_event(0x1B, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(0x1B, 0, 2, 0)
+        time.sleep(1)
         check("No notification" not in LOG.read_text(encoding="utf-8", errors="replace"), "a Windows notification with no trouble")
         page.evaluate("id => fetch('/api/tasks/' + id + '/run', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Stark-Token': TOKEN}, body: '{}'})", done)
         page.wait_for_function("document.querySelector('#toast').innerText.startsWith('Morning')", timeout=90000)
