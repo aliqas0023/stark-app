@@ -644,3 +644,32 @@ test("Google can send people back through Stark's website (an address Google let
   assert.equal(new URLSearchParams(calls[0].init.body).get("redirect_uri"), "https://stark-ali.pages.dev/oauth/google",
     "the code is swapped with the same address it was given for");
 });
+
+test("the backup brain is never shown notes it could copy, and learns from words what a tool gave back", async () => {
+  const runs = [];
+  upstream([], () => new Response("{}", { status: 429 }));
+  const messages = [{ role: "system", content: "You are Stark." }, { role: "user", content: "Search it" },
+    { role: "assistant", content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "web_search", arguments: '{"query":"tea"}' } }] },
+    { role: "tool", tool_call_id: "c1", content: "Tea is a plant." }];
+  const tools = [{ type: "function", function: { name: "web_search", description: "Search the web.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } }];
+  await worker.fetch(chat({ ...good, messages, tools }), env({ AI: fakeAI(runs) }));
+  let sent = runs[0].input.messages;
+  assert.doesNotMatch(JSON.stringify(sent.filter((m) => m.role === "assistant")), /used|web_search/);
+  assert.match(sent.at(-1).content, /web_search[^]*Tea is a plant/);
+  assert.match(sent[0].content, /^You are Stark\.[^]*no tools/i);   // an app that can't read written requests: he answers in words
+  // an app that can: he is told the tools and how to ask for one
+  await worker.fetch(chat({ ...good, messages, tools, written_tools: true }), env({ AI: fakeAI(runs) }));
+  sent = runs[1].input.messages;
+  assert.match(sent[0].content, /"name"[^]*"arguments"[^]*web_search\(query\)[^]*Search the web/);
+  assert.equal(runs[1].input.written_tools, undefined);
+  // and with no tools at all nothing is added
+  await worker.fetch(chat({ ...good, messages: messages.slice(0, 2) }), env({ AI: fakeAI(runs) }));
+  assert.equal(runs[2].input.messages[0].content, "You are Stark.");
+});
+
+test("the note about written tools never reaches Groq", async () => {
+  const calls = [];
+  upstream(calls);
+  await worker.fetch(chat({ ...good, written_tools: true }), env());
+  assert.ok(!String(calls[0].init ? calls[0].init.body : calls[0].body).includes("written_tools"));
+});

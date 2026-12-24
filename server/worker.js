@@ -376,20 +376,36 @@ async function relay(upstream, origin) {
   return reply(502, "the brain is not answering right now", origin);
 }
 
-/** Messages for a brain without tools: earlier tool calls and their results become plain text it can read. */
+/** Messages for a brain without tools: what the tools gave back becomes plain text it can read. Nothing is put in the
+    brain's own mouth: it copies notes like "(used: …)" into its next answers. */
 function plainMessages(messages) {
-  const out = [];
+  const out = [], names = {};
   for (const m of messages) {
     if (!m || typeof m !== "object") continue;
     const text = typeof m.content === "string" ? m.content
       : Array.isArray(m.content) ? m.content.filter((p) => p && p.type === "text").map((p) => p.text).join("\n") : "";
-    if (m.role === "tool") out.push({ role: "user", content: "(result of a tool Stark used)\n" + text });
+    if (m.role === "tool") out.push({ role: "user", content: "(This is what the tool " + (names[m.tool_call_id] || m.name || "") + " gave back, not the user's words.)\n" + text });
     else if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
-      const used = m.tool_calls.map((c) => (c.function && c.function.name) || "tool").join(", ");
-      out.push({ role: "assistant", content: (text ? text + "\n" : "") + "(used: " + used + ")" });
+      for (const c of m.tool_calls) if (c && c.id) names[c.id] = (c.function && c.function.name) || "";
+      if (text.trim()) out.push({ role: "assistant", content: text });
     } else if (["system", "user", "assistant"].includes(m.role)) out.push({ role: m.role, content: text });
   }
   return out;
+}
+
+const NO_TOOLS = "In this answer you have no tools. Never write a tool request, JSON for one, or a note about one. Answer in words, from "
+  + "what the tools already gave back above and what you know, and say plainly what you could not look up or do.";
+
+/** How a brain without tools can still ask for one, when the app understands it: it writes the request as its whole answer. */
+function writtenTools(tools) {
+  const lines = tools.map((t) => (t && t.function) || {}).filter((f) => f.name).map((f) => {
+    const p = f.parameters || {}, needed = new Set(p.required || []);
+    const args = Object.keys(p.properties || {}).map((k) => (needed.has(k) ? k : k + "?")).join(", ");
+    return "- " + f.name + "(" + args + "): " + String(f.description || "").slice(0, 260);
+  });
+  return 'When a tool is needed for this answer, write only one line of JSON and nothing around it: {"name": "tool", "arguments": {"key": "value"}}. '
+    + "You then get what it gave back, and go on. Otherwise answer in words, with no JSON and no notes about tools. Never say a tool did "
+    + "something when you didn't see its result. The tools (? means it can be left out):\n" + lines.join("\n");
 }
 
 /** Cloudflare streams either OpenAI-style chunks or {"response": "..."}; the app always gets OpenAI-style chunks. */
@@ -420,9 +436,15 @@ function asOpenAI(stream) {
 }
 
 /** Answers from Cloudflare's brains, trying each in turn; null when none of them can answer right now. */
-async function cloudflare(env, models, clean, origin, tag) {
+async function cloudflare(env, models, clean, origin, tag, written = false) {
   if (!env.AI) return null;
-  const input = { messages: plainMessages(clean.messages), stream: true,
+  const messages = plainMessages(clean.messages);
+  if (Array.isArray(clean.tools) && clean.tools.length) {
+    const note = written ? writtenTools(clean.tools) : NO_TOOLS;
+    if (messages[0] && messages[0].role === "system") messages[0].content += "\n\n" + note;
+    else messages.unshift({ role: "system", content: note });
+  }
+  const input = { messages, stream: true,
     max_tokens: Math.min(CF_MAX_ANSWER, Number(clean.max_completion_tokens) || CF_MAX_ANSWER) };
   if (typeof clean.temperature === "number") input.temperature = clean.temperature;
   for (const model of models) {
@@ -460,7 +482,7 @@ async function chat(request, env, origin) {
   } catch (_) { upstream = null; }
   // Groq busy or down: the server switches to Cloudflare's brain by itself
   if (!upstream || upstream.status === 429 || upstream.status >= 500) {
-    const backup = await cloudflare(env, CF_BACKUP, clean, origin, "cloudflare");
+    const backup = await cloudflare(env, CF_BACKUP, clean, origin, "cloudflare", body.written_tools === true);
     if (backup) return backup;
     if (!upstream) return reply(502, "the brain is not answering right now", origin);
   }
