@@ -743,8 +743,12 @@ const privacy = () => doc("Stark – الخصوصية / Privacy", `
 <h2>Stark على إنستغرام</h2>
 <p>لما أحد يكتب اسم حساب Stark (@) بتعليق، إنستغرام يدز للسيرفر نص التعليق واسم صاحبه ومنشوره، وStark يجاوب تحته بتعليق عام. النص يروح للعقل وللبحث بس حتى يطلع الجواب، وما ينحفظ.
 السيرفر يحتفظ برقم التعليق ثلاثة أيام حتى ما يجاوبه مرتين، وبعدّاد يومي مشفّر لكل شخص. حتى تمسح جواب Stark: امسح تعليقك، أو راسلنا على البريد جوه ونمسحه.</p>
+<h2>Stark على ويندوز</h2>
+<p>محادثاتك وإعداداتك ومفاتيحك محفوظة على اللابتوب نفسه بس. إذا حطيت مفتاحك (Groq أو Gemini أو غيرهم)، رسائلك تروح من لابتوبك للخدمة مباشرة، مو عن طريق سيرفرنا.
+من يشتغل Stark بملفاتك أو بالشاشة أو بالمتصفح اللي بيه، اللي يحتاجه من نص الصفحة أو أسماء الملفات أو صورة الشاشة يروح للعقل بس حتى يكمل طلبك. من تحذف البرنامج يسألك تمسح محادثاتك وإعداداتك لو تبقى.
+كلما ينفتح يسأل موقعنا إذا أكو نسخة جديدة، بدون ما يرسل أي شي عنك.</p>
 <h2>الموقع</h2><p>للطقس والأخبار يستخدم مدينتك التقريبية، والموقع الدقيق بس إذا سمحت.</p>
-<h2>حذف بياناتك</h2><p>محادثاتك وإعداداتك محفوظة على تلفونك بس. تكدر تمسح أي محادثة من التطبيق، وإذا حذفت التطبيق تنمسح كلها.
+<h2>حذف بياناتك</h2><p>محادثاتك وإعداداتك محفوظة على جهازك بس. تكدر تمسح أي محادثة من التطبيق، وإذا حذفت التطبيق تنمسح كلها.
 فك ربط Google يلغي مفتاح الربط عند Google نفسها. السيرفر ما عنده شي يخصك حتى ينمسح، غير عدّاد الرسائل اليومي اللي ينتهي وحده.</p>
 <h2>اللي ما نسويه</h2><p>لا نبيع بياناتك، ولا إعلانات، ولا تتبّع.</p>
 <p>للتواصل: ${CONTACT_EMAIL}</p></section>
@@ -766,8 +770,13 @@ including the Limited Use requirements.</p>
 post it is under, and Stark answers with a public comment. The text goes to the AI and to web search only to produce the answer, and is not
 stored. The server keeps the comment's number for three days, so it never answers twice, and a scrambled daily count for each person.
 To remove an answer, delete your comment or write to us at the address below and we will delete it.</p>
+<h2>Stark for Windows</h2>
+<p>Your chats, settings and keys are kept on that computer only. If you add your own key (Groq, Gemini or another), your messages go
+from your computer straight to that service, not through our server. When Stark works with your files, your screen or his browser, the
+page text, file names or screenshot he needs go to the AI only to finish what you asked. The uninstaller asks whether to erase your chats
+and settings. Each time it opens it asks our website whether there is a newer version, and sends nothing about you.</p>
 <h2>Location</h2><p>Weather and news use your approximate city; precise location only if you allow it.</p>
-<h2>Deleting your data</h2><p>Your chats and settings are kept on your phone only. You can delete any chat in the app, and deleting
+<h2>Deleting your data</h2><p>Your chats and settings are kept on your own device only. You can delete any chat in the app, and deleting
 the app deletes them all. Unlinking Google revokes the link key at Google itself. The server keeps nothing about you to delete,
 apart from the daily message count, which expires by itself.</p>
 <h2>What we don't do</h2><p>We do not sell your data, show ads or track you.</p>
