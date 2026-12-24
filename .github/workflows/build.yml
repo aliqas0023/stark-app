@@ -195,6 +195,16 @@ jobs:
           echo "project: $(echo "$project" | jq -c '{success, errors: [.errors[]?.message], branch: .result.production_branch}')"
           branch=$(echo "$project" | jq -r '.result.production_branch // "main"')
           npx -y wrangler@4 pages deploy site --project-name stark-ali --branch "$branch" --commit-dirty=true
+          # the site's own address, next to stark-ali.pages.dev (its DNS is at GNAME: a CNAME to stark-ali.pages.dev)
+          domains="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/stark-ali/domains"
+          for d in stark-ali.eu.cc www.stark-ali.eu.cc; do
+            if [ "$(api "$domains/$d" | jq -r '.success')" != true ]; then
+              echo "adding $d: $(api -X POST -H 'Content-Type: application/json' -d "{\"name\":\"$d\"}" "$domains" | jq -c '{success, errors: [.errors[]?.message]}')"
+            else
+              api -X PATCH "$domains/$d" >/dev/null   # look at its DNS again
+            fi
+            echo "$d: $(api "$domains/$d" | jq -c '.result | {status, dns: .verification_data, certificate: .validation_data}')"
+          done
           sleep 5
           for f in "" privacy terms google3371940acb4aaa92.html; do
             echo "https://stark-ali.pages.dev/$f -> $(curl -s -o /dev/null -w '%{http_code}' -L https://stark-ali.pages.dev/$f)"
