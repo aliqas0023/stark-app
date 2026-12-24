@@ -11,3 +11,4 @@ node_modules/
 # made by scripts/build-site.mjs from the server pages
 site/privacy.html
 site/terms.html
+__pycache__/

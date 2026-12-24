@@ -1,5 +1,6 @@
 """Stark for Windows on a clean Windows, the way somebody new meets it: install, open, answer the first questions, ask
-something (the real server answers), look at every settings page, run code, close, update over it, uninstall.
+something (the real server answers), look at every settings page, run code, change to Arabic, close, update over it,
+uninstall. This Windows is an English one, so Stark must meet them in English.
 python tests/windows/try_windows.py <Stark-Setup.exe> <folder for pictures>"""
 import json, os, subprocess, sys, time, urllib.request, winreg
 from pathlib import Path
@@ -11,6 +12,9 @@ KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Stark"
 URL = "http://127.0.0.1:8765"
 LOG = HOME / "data/app.log"
 FAILS = []
+# Arabic words on the page, other than the language's own name in the language switches
+ARABIC_LEFT = r"""() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { const n = w.currentNode;
+  if (/[\u0600-\u06ff]/.test(n.data) && !n.parentElement.closest('.lang-pick, [name=ui_lang], label:has([name=ui_lang]), script')) out.push(n.data.trim().slice(0, 60)); } return out; }"""
 
 
 def check(cond, what):
@@ -81,13 +85,15 @@ def main():
         page.wait_for_selector("#hello[open]", timeout=30000)
         page.wait_for_timeout(2500)
         print("free:", page.inner_text("#hello-free"))
-        check("٤٠" in page.inner_text("#hello-free"), "the server says 40 a day")
+        check("40" in page.inner_text("#hello-free"), "the server says 40 a day")
+        check(page.evaluate("document.documentElement.lang + document.documentElement.dir") == "enltr" and "I'm Stark" in page.inner_text("#hello"), "an English Windows is met in English")
+        check(page.evaluate(ARABIC_LEFT) == [], f"no Arabic left at the start {page.evaluate(ARABIC_LEFT)}")
         desktop_picture("0-window.png")
         page.screenshot(path=OUT / "1-hello.png")
-        page.fill("#hello-form [name=user_name]", "سارة")
-        page.fill("#hello-form [name=city]", "بغداد")
+        page.fill("#hello-form [name=user_name]", "Sara")
+        page.fill("#hello-form [name=city]", "London")
         page.click("#hello-form [type=submit]")
-        page.wait_for_function("document.querySelector('#greeting').textContent.includes('سارة')")
+        page.wait_for_function("document.querySelector('#greeting').textContent.includes('Sara')")
         try:
             page.wait_for_selector("#today:not([hidden])", timeout=30000)
         except Exception:
@@ -120,13 +126,13 @@ def main():
             page.screenshot(path=OUT / f"{name}.png")
             desktop_picture(f"{name}-window.png")
             return answer
-        a = ask("هلو، شلونك؟ شنو تكدر تسويلي على هذا اللابتوب؟", "3-chat")
-        check(len(a) > 60 and "مفتاح" not in a[:80], "a real answer with no keys")
-        a = ask("سويلي مجلد اسمه رحلات بالمستندات", "4-folder")
-        docs = [Path(os.environ["USERPROFILE"]) / "Documents" / "رحلات", Path(os.environ["USERPROFILE"]) / "OneDrive/Documents/رحلات"]
+        a = ask("Hi! What can you do for me on this laptop?", "3-chat")
+        check(len(a) > 60 and "key" not in a[:80] and not any("\u0600" <= c <= "\u06ff" for c in a), "a real answer in English, with no keys")
+        a = ask("Make a folder called Trips in my Documents", "4-folder")
+        docs = [Path(os.environ["USERPROFILE"]) / "Documents" / "Trips", Path(os.environ["USERPROFILE"]) / "OneDrive/Documents/Trips"]
         check(any(d.is_dir() for d in docs), "he really made the folder")
         page.click("#new-chat")
-        a = ask("اكتب برنامج بايثون يحسب مجموع الأعداد الأولية تحت 1000 وشغّله وكلي الناتج", "5-code", 240)
+        a = ask("Write a Python program that adds up the prime numbers below 1000, run it, and tell me the result", "5-code", 240)
         check("76127" in a.replace(",", "").replace("٬", "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")), "he wrote and ran a program")
         page.click("#open-settings")
         page.wait_for_selector("#settings[open]")
@@ -134,12 +140,22 @@ def main():
             page.click(f"#settings .set-row[data-page={name}]")
             page.wait_for_timeout(1500 if name == "brain" else 600)
             page.screenshot(path=OUT / f"settings-{n}-{name}.png")
+            check(page.evaluate(ARABIC_LEFT) == [], f"no Arabic left on {name} {page.evaluate(ARABIC_LEFT)}")
         page.click("#settings .set-row[data-page=identity]")
         page.check("[name=start_with_windows]")
         page.click("#settings-form [type=submit]")
         page.wait_for_timeout(2500)
         startup = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/Stark.lnk"
         check(startup.exists(), "start with Windows works from the installed copy")
+        page.click("#open-settings")
+        page.wait_for_selector("#settings[open]")
+        page.click("#settings .set-row[data-page=identity]")
+        page.select_option("[name=ui_lang]", "ar")
+        page.click("#settings-form [type=submit]")
+        page.wait_for_function("document.documentElement.dir === 'rtl' && typeof state !== 'undefined' && state.info")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=OUT / "5a-arabic.png")
+        check("محادثة جديدة" in page.inner_text("body"), "the switch in settings turns it all Arabic")
         speech = page.evaluate("""async () => { const r = await fetch('/api/speak', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text:'هلا بيك، آني ستارك.', lang:'ar'})});
             const b = await r.arrayBuffer(); return [r.status, b.byteLength, r.status===200 ? '' : new TextDecoder().decode(b).slice(0,300)]; }""")
         print("speech:", speech)
@@ -167,7 +183,7 @@ def main():
     check(not (HOME / "app" / "old_file.py").exists(), "and leaves no old program files")
     p = open_stark()
     i = info() or {}
-    check(i.get("user_name") == "سارة" and not i.get("first_time"), "after it he knows her still")
+    check(i.get("user_name") == "Sara" and not i.get("first_time"), "after it he knows her still")
     time.sleep(4)
     desktop_picture("7-after-update.png")
     p.terminate()
