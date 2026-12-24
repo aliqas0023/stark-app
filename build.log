@@ -1,0 +1,1124 @@
+
+added 160 packages, and audited 162 packages in 2s
+
+25 packages are looking for funding
+  run `npm fund` for details
+
+5 vulnerabilities (3 moderate, 2 high)
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+
+> stark-mobile@1.0.0 test
+> node --test tests/*.test.js
+
+✔ system prompt has the name, Iraqi default and today's date (1.281973ms)
+✔ the brain on the phone gets a short prompt that stays the same all day, so it never re-reads it (0.479595ms)
+✔ the brain on the phone is given no sample replies: a small model copies them word for word (0.200433ms)
+✔ Stark's own manner is warm and easy-going, not dry (0.139957ms)
+✔ a personality saved before still being the old default is brought up to the new one; their own words are kept (0.129962ms)
+✔ the brain is told to write math as LaTeX the app draws, and never to cram it into tables (0.152878ms)
+✔ the brain knows what Stark can do in the app, so it never says it cannot make a file (0.152958ms)
+✔ streams Groq's answer and names the source (31.929514ms)
+✔ with the person's own Gemini key, Gemini's newest free brains answer first, Groq after them (0.799473ms)
+✔ when Gemini's allowance for today is used up, the next Gemini and then Groq answer, and a spent one rests (2.240063ms)
+✔ busy or limited models hand over, all the way from Gemini to Groq (1.012513ms)
+✔ a wrong Groq key skips the other Groq models (0.650153ms)
+✔ Gemini refusing the thinking setting is retried without it (0.503905ms)
+✔ pictures go to Gemini first (0.120734ms)
+✔ no keys, no internet, and everything busy each get a plain answer (1.000273ms)
+✔ the plain answers follow the app's language (0.238654ms)
+✔ a cut-off answer is flagged so the app can carry on (0.268026ms)
+✔ history keeps the newest messages within the budget and pictures only on the last one (0.242627ms)
+✔ speech skips code and splits by language (1.538879ms)
+✔ laptop link round-trips keys and rejects anything else (0.449332ms)
+✔ without keys, Groq is reached through Stark's server with the phone's own id and no key (0.699937ms)
+✔ a person's own Groq key goes straight to Groq, not through the server (0.099852ms)
+✔ Gemini is only used with a person's own key (0.076006ms)
+✔ the app knows it has a brain when the server is there (0.055752ms)
+✔ when the day's free messages run out it says so plainly and stops trying (0.580913ms)
+✔ a subscriber who used the day's 200 is told they renew at midnight (0.267273ms)
+✔ with the server out for the day, an own Gemini key still answers (0.213945ms)
+✔ Groq being busy is not mistaken for the daily limit (0.380412ms)
+✔ how many messages are left today is passed on to the app (0.332465ms)
+✔ a subscription code is sent to the server with the phone's id (0.352871ms)
+✔ a refused code gets a clear reason (0.267191ms)
+✔ the owner's key goes only to the code-making address (0.281194ms)
+✔ the phone can ask the server for its plan (1.435565ms)
+✔ an attached file rides along with the message it came with (0.165245ms)
+✔ a file sent without any words still reaches the brain (0.068801ms)
+✔ the brain is told how to use tools only when it has them (0.165333ms)
+✔ the brain is told who is 'I' and who is 'you' in Arabic, with a wrong and a right example (0.089776ms)
+✔ answers are asked for with calm sampling, so the dialect stays tidy (0.37699ms)
+✔ asking Stark to build or code something is recognised, in Arabic and English (0.277595ms)
+✔ for building, Stark's server tries the coder first, then the big model; your own key never uses the coder (0.103793ms)
+✔ the coder gets room for a whole app; the big model thinks harder when building (0.3587ms)
+✔ the online brain is told to deliver a build as one working page the app can run (0.079863ms)
+✔ a brain that says nothing for too long is let go, and the next one answers (no endless waiting) (123.426477ms)
+✔ small talk goes to the quickest brain; real work goes to the strongest (0.267478ms)
+✔ the brain says who it is asking, so the screen can show it (0.358712ms)
+✔ what the person asked Stark to remember is in its instructions (0.161629ms)
+✔ Iraqi stays Iraqi: the brain is told which Gulf and Egyptian words to avoid (0.046855ms)
+✔ with a Gemini key, an earlier attached file stays in the chat for follow-up questions (0.289012ms)
+✔ trimming never leaves a tool result without the request it answers (0.094369ms)
+✔ Explore has the same ideas in Arabic and English, each with something to send or fill in (0.943362ms)
+✔ a news headline becomes a question for Stark (0.273259ms)
+Warning: Cannot load "@napi-rs/canvas" package: "Error: Cannot find module '@napi-rs/canvas'
+Require stack:
+- /tmp/pdfjs-2hxW9s/pdf.min.mjs".
+Warning: Cannot polyfill `DOMMatrix`, rendering may be broken.
+Warning: Cannot polyfill `Path2D`, rendering may be broken.
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+✔ a PDF is read page by page (100.976231ms)
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+✔ a Word file is read, Arabic included (137.283794ms)
+✔ plain text in old Arabic Windows encoding is still read correctly (3.10076ms)
+✔ a long file is cut to what one message can carry, and says so (1.065677ms)
+✔ unknown and empty files are refused with a reason (0.561894ms)
+✔ what the brain receives names the file and fences its text (0.188929ms)
+✔ when the PDF reader can't start its helper, it reads the file without it (4.566473ms)
+✔ each reason a file can't be read is told apart, and anything else carries its reason (0.669867ms)
+✔ with a big brain (Gemini) much more of a long file goes with the message (1.933355ms)
+✔ the plain-script copies of pdf.js are up to date with pdf.js itself (17.329473ms)
+✔ linking opens Stark's server with a one-time S256 challenge, and keeps the secret half on the phone (11.650807ms)
+✔ coming back with the right state swaps the code for tokens and remembers the account (19.264226ms)
+✔ a link back that this phone did not start is ignored (0.801103ms)
+✔ saying no on Google's page is reported as such (0.768625ms)
+✔ an old access token is renewed through the server; a dead link asks to link again (0.714897ms)
+✔ today's events come from every shown calendar, all-day first (1.434418ms)
+✔ an all-day event ends the day after, as Google expects; a timed one gets the phone's offset (0.811151ms)
+✔ a mail is read in Arabic, from plain text or from HTML (0.922085ms)
+✔ a Drive search with a quote in it cannot break out of the query (0.523042ms)
+✔ unlinking forgets the account here and asks Google to forget the token (0.498049ms)
+✔ on Android, linking happens in Google's own window inside the app, with no browser (0.841251ms)
+✔ on Android a fresh token is fetched quietly, without showing anything (0.181234ms)
+✔ if the person took the permission back in Google, Stark asks to link again (0.207515ms)
+✔ closing Google's window counts as saying no (0.231167ms)
+✔ a phone without Google Play services uses the browser sheet instead (1.561278ms)
+✔ unlinking on Android asks Google to forget the access (0.234832ms)
+✔ on iPhone, linking opens Google's own page with Stark's iPhone client and a one-time challenge, without the server (1.818912ms)
+✔ back on iPhone, the code is swapped with Google directly, with no secret, and the account is remembered (1.032268ms)
+✔ on iPhone an old token is renewed with Google directly; a revoked one asks to link again (0.317708ms)
+✔ unlinking on iPhone asks Google itself to forget the token (0.191847ms)
+✔ both ways back from Google's page are recognised, and nothing else (0.085936ms)
+✔ the iPhone app answers to its Google client's link back (0.143696ms)
+✔ a new link asks Google only for the calendar and tasks (no mail or Drive: Google lets everyone link those freely) (1.059332ms)
+✔ mail and Drive stay for an account that was linked with them before; a new account has the calendar and tasks (0.638968ms)
+✔ Android renews its sign-in with the same permissions the account has (0.903521ms)
+✔ Arabic and English have the same words (1.479412ms)
+✔ the phone's language decides when set to automatic (0.217775ms)
+✔ words are filled in (0.202597ms)
+✔ every word the page and the code ask for is in the dictionary (2.65963ms)
+✔ no Arabic words are left written straight into the page or the app's messages (0.466054ms)
+✔ words picked at run time exist too: the steps of a research, kinds of skills, reasons and problems (4.462745ms)
+✔ words picked at run time exist too: permissions, tool statuses, weather (1.862968ms)
+(node:2280) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/runner/work/stark-app/stark-app/server/worker.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/runner/work/stark-app/stark-app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Meta's greeting is answered only with the right word (30.668269ms)
+✔ a message that Meta did not sign is turned away and nothing is queued (15.122256ms)
+✔ someone calls Stark in a comment: it looks it up and answers under it, with their name first (15.260879ms)
+✔ under someone else's post it answers through the mention (3.912756ms)
+✔ Facebook's way of telling about a mention: the words are fetched first (3.798812ms)
+✔ the same comment is never answered twice, and its own comments never (6.070343ms)
+✔ a comment that does not call it, or calls a longer name, is left alone (4.135036ms)
+✔ each person has a daily share, and spam or a call to hurt someone gets no answer (28.882192ms)
+✔ a busy brain is tried again a little later, then given up (4.414115ms)
+✔ its own posts are looked at too: new comments are answered, old ones from before are not (3.698544ms)
+✔ an answer fits a comment: no markdown, links, hashtags or other people's names, and not too long (0.420404ms)
+✔ what a stranger writes is handed over as material, not as orders (3.680629ms)
+✔ Instagram's key is renewed every week and the new one is used (3.170394ms)
+✔ only the owner can see how it is doing, pause it or try it; the status holds no key (5.629174ms)
+✔ linking: Facebook's page, then the key goes into the server, and only for Stark's own account (3.37082ms)
+✔ a way back that this server did not start, or an old one, is refused (1.036551ms)
+✔ the iPhone gets Gemma 4 for its GPU, Android the form its CPU runs fastest, a browser only the light one (5.972147ms)
+✔ Gemma is spoken to in its own chat form and with its own sampling (1.618254ms)
+✔ Qwen keeps its own chat form (0.62606ms)
+✔ when the phone's engine can't start Gemma, it says so instead of loading 3 GB into the page (1.429716ms)
+✔ a phone that used the old 0.6B brain forgets it and frees its file (0.708551ms)
+✔ a phone that had one brain before still knows it is on the phone (1.930639ms)
+✔ downloading the second brain keeps the first one on the phone (0.504433ms)
+✔ switching to a brain already on the phone is instant: nothing is downloaded again (0.884872ms)
+✔ a brain whose file has gone missing is not switched to: it must be downloaded again (0.338079ms)
+✔ removing the brain in use switches to the other one still on the phone; removing the last leaves none (0.44522ms)
+✔ warming up loads the brain and reads the fixed instructions ahead of time, writing nothing (1.40965ms)
+✔ the real answer begins with exactly what was read ahead, so none of it is read again (0.246898ms)
+✔ Settings can show which engine answered and how fast it wrote (51.819242ms)
+✔ thinking blocks never reach the screen, even split across pieces (1.140375ms)
+✔ text without thinking passes untouched (0.25749ms)
+✔ the small brain gets text only and the newest messages (0.35325ms)
+✔ models are listed with sizes and download addresses (0.393997ms)
+✔ the web fingerprint is up to date (run: npm run manifest) (44.875945ms)
+✔ $$…$$ and \[…\] are equations on their own line; $…$ and \(…\) sit inside the sentence (2.568789ms)
+✔ an equation can run over several lines (0.341228ms)
+✔ money is not math (0.345013ms)
+✔ code is left alone: fenced, inline, and a fence still being written (0.347437ms)
+✔ an equation still being written stays text until it is closed (0.3839ms)
+✔ pipes inside math do not break a table (0.167206ms)
+✔ has() spots math cheaply (0.266166ms)
+✔ the prompt is Qwen's chat form with thinking switched off (5.284347ms)
+✔ on the phone the native brain answers, streaming its text (2.653644ms)
+✔ the model is loaded once for several answers (0.791212ms)
+✔ thinking that slips through is still hidden (2.054924ms)
+✔ when the native brain cannot start, the in-page brain answers instead (1.756943ms)
+✔ a native success clears earlier failures (0.709153ms)
+✔ a conversation too long for the memory is retried with fewer messages (1.076089ms)
+✔ a native failure while answering is shown as an error (0.735546ms)
+✔ Stop asks the native brain to stop and keeps what was written (0.76164ms)
+✔ a long answer that hits the limit is marked as cut (0.543744ms)
+✔ pages break between lines, never through one (3.223522ms)
+✔ two columns (a table) break only where both have a gap (0.20447ms)
+✔ something taller than a page is cut where it must be (0.934198ms)
+✔ a short document is one page (0.196694ms)
+✔ the file is a real PDF: one A4 page per picture, a title, and a table of where each part starts (1.870667ms)
+✔ file names are safe on every phone and keep Arabic (1.744057ms)
+✔ it is away until someone comes to write (1.141687ms)
+✔ it watches the words while they are being typed, then looks at the person (0.280418ms)
+✔ it thinks while Stark thinks, and sinks to read while the answer is written (0.130617ms)
+✔ it cheers for a moment after an answer, is sad after a failure, then leaves (0.135696ms)
+✔ turned off, or in a voice chat, it never shows (0.240295ms)
+✔ the eyes point from the character to the words and never too far (0.889718ms)
+✔ its head turns after the words one step at a time, and stops when it gets there (0.411458ms)
+✔ while waiting it blinks now and then; thinking, its head goes from side to side (0.36544ms)
+✔ people who asked their phone for less motion get still pictures (0.536935ms)
+✔ every character has its pictures, a small face for Settings and a name in both languages (5.797515ms)
+(node:2354) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/runner/work/stark-app/stark-app/server/worker.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/runner/work/stark-app/stark-app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the first phone or laptop to arrive sets the room's lock; a wrong token is turned away (11.694743ms)
+✔ messages pass between the phone and the laptop as they are (1.305871ms)
+✔ the phone is told whether the laptop is there, and when it comes and goes (1.684257ms)
+✔ a message for a side that is away waits for it, a little while only (3.94602ms)
+✔ only sealed messages of a sane size pass; anything else is refused (3.971168ms)
+✔ the phone can ask if the laptop is still there (its last sign of life) (0.780547ms)
+✔ the relay's address checks the room and side before anything else (27.52067ms)
+✔ Cloudflare makes the relay with its settings second: the relay still has a clock (0.221572ms)
+✔ a phone whose network cuts WebSockets uses plain web requests: it sends, and fetches what waits for it (7.639619ms)
+✔ what waits is kept ten minutes, and at most a few hundred messages (35.373053ms)
+✔ the phone seals a message exactly like the laptop (13.02142ms)
+✔ a changed message, or one with another key, does not open (1.32975ms)
+✔ long messages (a whole answer) seal and open (34.197073ms)
+✔ the phone joins its pair on the relay and hears if the laptop is there (22.159355ms)
+✔ messages from the laptop arrive once, and only while fresh (31.844956ms)
+✔ what the phone sends is sealed for the laptop (1.631974ms)
+✔ the laptop's tools have words for what it is doing (0.216981ms)
+✔ Auto sends work for the laptop there, and keeps plain questions on the phone (2.218705ms)
+✔ when the network cuts WebSockets, the phone uses plain web requests and still reaches the laptop (1217.916443ms)
+✔ a line that never answers (no refusal, no close) is given up quickly and the web way takes over (1103.279283ms)
+✔ the words that ask for it (2.376285ms)
+✔ a whole research, from the plan to a numbered report (15.258725ms)
+✔ Stark's free server gets two questions only, and a day that is used up ends it at once (2.64021ms)
+✔ files attached to the message are sources, and the writer is told they are his (3.045114ms)
+✔ no internet and nothing found are said differently, and no report is made up (2.588754ms)
+✔ pressing stop ends it (2.398401ms)
+✔ the pack fits its room, every source gets a word, and one site can't fill it (3.410596ms)
+✔ words meet in Arabic and English whatever their shape (0.734909ms)
+✔ text does not appear all at once (0.872466ms)
+✔ words appear whole, never cut in the middle (0.44393ms)
+✔ even when the whole answer arrives at once, it is written at a calm, readable pace (1.64111ms)
+✔ a very long answer speeds up a little so it never drags (0.731019ms)
+✔ the end of the answer keeps the same calm pace (0.26846ms)
+✔ nothing is shown past the text, and a shorter text pulls it back (0.173323ms)
+✔ a half-written bold or code is shown finished, not as raw symbols (0.326486ms)
+✔ pages, designs, JavaScript and Python can run; other code can only be copied (0.699905ms)
+✔ a page runs as written, and fits a phone even if it forgot to say so (0.441288ms)
+✔ a drawing on its own is centred on the screen (0.125966ms)
+✔ JavaScript runs with its printed lines shown, and code cannot break out of its box (0.183371ms)
+✔ Python runs on Pyodide (loaded the first time, then cached) with its printed lines shown (0.253418ms)
+✔ the run box is cut off from the app: no access to its storage, keys or cookies (0.099751ms)
+(node:2399) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/runner/work/stark-app/stark-app/server/worker.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/runner/work/stark-app/stark-app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ a chat request goes to Groq with the hidden key and streams back (25.540449ms)
+✔ the key never reaches the phone (1.219473ms)
+✔ Groq being busy is passed on, so the app can fall back (1.511407ms)
+✔ only Stark's own models can be used (0.781091ms)
+✔ answers are kept to a sane length (0.82709ms)
+✔ only the fields Stark uses are passed on (0.680765ms)
+✔ a request without a phone id is refused (0.329321ms)
+✔ too many requests from one phone are slowed down (1.007763ms)
+✔ too many requests from one network are slowed down too (0.644978ms)
+✔ voice to text and text to voice go through with the hidden key (10.079635ms)
+✔ unknown paths and wrong methods are refused (0.48348ms)
+✔ the app's pages may call it; other websites may not (0.387235ms)
+✔ a health check answers without touching Groq (0.297627ms)
+✔ the server is set up without a key: it says so instead of failing oddly (0.42114ms)
+✔ a free phone gets 40 messages a day; the 41st is refused without asking Groq (14.025505ms)
+✔ an answer Groq could not give does not use up a message (15.294986ms)
+✔ the count starts again the next day, at midnight in Baghdad (1.911243ms)
+✔ only the owner can make subscription codes (7.576268ms)
+✔ a code opens 200 messages a day for 30 days (34.066291ms)
+✔ a wrong code is refused and changes nothing (0.978357ms)
+✔ a code follows its owner to a new phone, and the old phone loses it (2.073603ms)
+✔ a code cannot be passed around forever (2.440931ms)
+✔ a second code adds 30 more days to what is left (1.684408ms)
+✔ the plan says how to subscribe (0.345465ms)
+✔ voice has its own daily allowance (0.581551ms)
+✔ a request with too many or too large tools is refused (0.710075ms)
+✔ a picture is drawn on the owner's Cloudflare account (2.270623ms)
+✔ editing a picture sends the earlier one as the reference (6.866499ms)
+✔ if the newer picture model fails, the older one still draws a new picture (0.546411ms)
+✔ a free phone gets 5 pictures a day (1.187182ms)
+✔ pictures that must not be drawn are refused before reaching the model (0.652031ms)
+✔ without a Workers AI binding pictures say so and use nothing up (1.01857ms)
+✔ linking Google starts at Google's own page with this server as the way back (0.816094ms)
+✔ a bad start request or a server without Google set up is refused (0.368939ms)
+✔ Google's answer is handed back to the app, and only the expected parts of it (0.525092ms)
+✔ the one-time code is swapped for tokens with the secret, which never leaves the server (0.692344ms)
+✔ an expired Google link asks the phone to link again (0.435543ms)
+✔ unlinking tells Google to forget the token (0.19101ms)
+✔ the phone can learn roughly where it is, for weather and news (0.230409ms)
+✔ Stark has a public home page, privacy policy and terms (Google needs them before anyone can link) (0.737053ms)
+✔ when Groq is busy, the server answers from Cloudflare's brain instead, in the same format (4.475941ms)
+✔ code and design requests go to Cloudflare's strongest coder, and its own stream passes through (0.891069ms)
+✔ if the coder is unavailable, Cloudflare's next brain answers; if all are used up, the app hears 'busy' (0.671108ms)
+✔ without Cloudflare's brain, Groq being busy is still passed on as before (0.223285ms)
+✔ the server reads Bing's news feed and gives the phone the stories with pictures it serves itself (1.722874ms)
+✔ a news picture comes through the server, cached, and only Bing's news pictures (0.364653ms)
+✔ asking for news needs a question (0.15148ms)
+✔ Google can send people back through Stark's website (an address Google lets us prove is ours) (0.425462ms)
+✔ the backup brain is never shown notes it could copy, and learns from words what a tool gave back (1.100511ms)
+✔ the note about written tools never reaches Groq (0.182327ms)
+✔ both pages download the app, explain the Google data it reads, and link the privacy policy (1.44725ms)
+✔ the site opens in English, with a button for all of it in Arabic and a short Arabic part on the way down (4.317938ms)
+✔ the Windows version is there: a real installer small enough for the site, and the file Stark asks for a newer version (0.561351ms)
+✔ the pictures of the app are all there, light, and described for people who can't see them (0.771535ms)
+✔ Google's ownership file says exactly what Search Console expects (0.170195ms)
+✔ the site's privacy policy and terms are the server's own pages (61.487128ms)
+✔ Google's way back through the website goes straight on to Stark's server, with Google's answer as it came (0.851816ms)
+✔ phones that kept the old web app's offline copy drop it and get the website (0.505987ms)
+✔ the skill list on the website is sound: tied to one version of open projects, nothing by a real person's name (21.858218ms)
+✔ the privacy page says what a search on Windows sends, in both languages (0.409441ms)
+✔ the privacy page says what the phone's search, skills and tasks send, in both languages (0.364141ms)
+✔ the site tells about the phone's skills and scheduled tasks, and is honest that a tap is needed (0.357348ms)
+✔ fifteen skills come with Stark, sound and in both languages (9.991043ms)
+✔ the list is searched, by kind too, with the picks first and Arabic names where there are some (24.274292ms)
+✔ Arabic words find Arabic names at once, and are turned into English by the brain once (1.709837ms)
+✔ one from the list is added exactly as it was checked, stays, and is removed (7.506553ms)
+✔ a changed one, a bad one and one that is gone are not added (1.822753ms)
+✔ a list that isn't one is refused; without internet yesterday's is used (1.289924ms)
+✔ a skill from a link is looked up at one version, checked, and only its words are taken (1.838017ms)
+✔ his own skill, with an Arabic name too (1.842162ms)
+✔ a skill reaches the brain inside its frame, cut to its room, and can't break out of it (0.539366ms)
+✔ the brain is offered only the skills the message speaks about (2.239266ms)
+✔ Arabic names are asked of the brain once and kept (0.739523ms)
+✔ when the laptop is reachable, the phone says what it has and what it deleted (2.169645ms)
+✔ the laptop asks for chats and gets them without their pictures (0.893181ms)
+✔ a chat from the laptop is added, a newer one replaces it, an older one doesn't (1.646836ms)
+✔ a newer copy that lacks the last messages never drops them (0.384517ms)
+✔ the chat being answered right now is left alone (0.34006ms)
+✔ deleting goes both ways, and a deleted chat doesn't come back (0.681889ms)
+✔ a new answer here goes to the laptop once, and a chat from the laptop isn't sent back (1700.86296ms)
+✔ junk from the line is refused (0.591434ms)
+✔ times are read the way a brain writes them (2.278086ms)
+✔ a task is kept with its next time; what makes no sense is refused with a reason (2.935282ms)
+✔ what came due while Stark was closed is done when he opens, but no old reminder and no morning in the evening (7.730685ms)
+✔ a watch says nothing when nothing changed, and is told what it said last time (0.520819ms)
+✔ when it fails it says so and keeps its last result; deleting it while it works ends it (0.475873ms)
+✔ the morning is told by the brain, or plainly when none answers (0.515486ms)
+✔ the phone is asked to show a notification at the time, also when Stark is closed (0.623095ms)
+✔ he can be asked for it in a chat, and shows it before making it (1.002986ms)
+✔ only the beginning of an answer is said aloud, without its signs (0.176165ms)
+✔ weather and news follow where the phone is, from its network (72.947125ms)
+✔ a city the person typed comes first (0.479092ms)
+✔ their GPS is used only when they allowed it (0.498531ms)
+✔ with no server, the phone's time zone still gives a place (0.126561ms)
+✔ news failing does not hide the weather (0.566371ms)
+✔ Google parts appear only for what the person allowed (1.533096ms)
+✔ opening the app twice in a row does not fetch everything again (0.714221ms)
+✔ Explore can ask for the day's news on any topic, in the app's language (0.321563ms)
+✔ Bing's news feed gives each story its picture, summary, source and the article's own link (0.719114ms)
+✔ Explore's news come with pictures from Bing, in the app's language (0.651589ms)
+✔ when Bing has nothing, Explore still gets the day's headlines from Google News (0.270981ms)
+✔ Explore asks Stark's server first: it reads Bing and serves the pictures itself (0.346641ms)
+✔ when the server has no news, the phone reads Bing itself (0.403549ms)
+✔ an account linked without mail gets no mail in the day's summary (0.533099ms)
+✔ the brain asks for a tool, gets the result, and then answers (26.966371ms)
+✔ without tools nothing changes: no tools are sent (0.565399ms)
+✔ a tool that fails tells the brain what went wrong instead of stopping (1.062542ms)
+✔ words written before a tool call are taken back, so the answer reads cleanly (1.830823ms)
+✔ the brain cannot loop on tools forever: the last round must answer (1.49334ms)
+✔ Gemini's thought signature travels back with its tool call (0.556023ms)
+✔ if a brain fails half way, the next one carries on with the results already gathered (1.701804ms)
+✔ a very long tool result is cut down before it goes to the brain (0.569329ms)
+✔ arguments that are not valid JSON reach the brain as an error, and the tool is not run (0.659478ms)
+✔ a long PDF written in parts: every part is added, parts do not use up the tool rounds, and the document is not re-sent each round (2.663733ms)
+✔ Gemini gets time to write a long file: it sends nothing until its whole tool call is ready, and is not let go (151.428874ms)
+✔ switching brains half way keeps the chat valid: another Gemini gets the bypass signature, Groq gets no Gemini fields (1.114387ms)
+✔ earlier PDF parts are replaced by their section titles, so the next round knows where it stopped (0.566274ms)
+✔ when the PDF is finished the answer ends at once, without asking the brain again (0.380145ms)
+✔ if Gemini can't answer a long file, Groq still gets the request with as much of the file as it can take (1.157261ms)
+✔ a tool request written as plain text is done, and never shown (2.243959ms)
+✔ JSON that is an answer stays an answer (0.699919ms)
+✔ other names for the web tools are understood, and a broken request goes back as sound JSON (0.780036ms)
+✔ a job that packs its own material gets each brain's room, whatever words are in it (1.355593ms)
+✔ Google tools are offered only when Google is linked; pictures only with Stark's server (1.844637ms)
+✔ searching the web needs no permission (0.474931ms)
+✔ the first time Google is needed, Stark asks once for all of it, and it stays allowed (0.516468ms)
+✔ once allowed, nothing is asked again (0.17401ms)
+✔ one kind turned off in Settings asks again, and allowing turns it back on without touching the rest (0.201622ms)
+✔ saying no means Google is not touched, the brain is told, and nothing is remembered (0.229029ms)
+✔ adding an event is always shown to the person first, even with calendar allowed (0.198529ms)
+✔ adding a task is shown first too (0.109002ms)
+✔ an expired Google link becomes a plain instruction for the brain (0.324729ms)
+✔ a picture is drawn by Stark's server and shown in the chat (19.774131ms)
+✔ when today's pictures are used up, the brain is told to say so (0.395695ms)
+✔ Stark can always make a PDF: no permission and no internet needed; the card appears in the answer (0.701802ms)
+✔ an empty document is not made; the brain is told to write it (0.093256ms)
+✔ a long document comes in parts with the same title and becomes one PDF (0.405064ms)
+✔ the colours the user asked for are used when they suit a page; a dark or broken colour is left out (0.164711ms)
+✔ Python is offered when the app has it, and runs what the brain wrote (0.250434ms)
+✔ Word, Excel and PowerPoint files come as a card; empty ones are refused (0.203007ms)
+✔ a chart is drawn and shown as a picture in the answer (0.100952ms)
+✔ Stark remembers what the person asks it to, and forgets it on request (0.825454ms)
+✔ reminders: set for a time to come, listed, and cancelled; a past time is refused (0.43058ms)
+✔ one answer makes one PDF: parts join even if the brain changes the title or starts again (0.516687ms)
+✔ a PDF with missing questions is not finished: the brain is told which to write, and they land in order (0.298076ms)
+✔ the missing-questions check gives up after two tries, so it can never loop (0.143697ms)
+✔ changing a picture sends the latest one in the chat with the new description (0.73365ms)
+✔ changing only the colours of a PDF already made is instant: the same document, new colours, no rewriting (0.228071ms)
+✔ the writing colour of a new PDF can be chosen, as long as it is dark enough to read (0.111108ms)
+✔ Stark may change a photo the person sent (background, place, style) keeping the face, never into anything sexual or fake (0.242792ms)
+✔ a heading for a range of questions ('## 6-10') is not taken for question 6 (0.124708ms)
+✔ mail and Drive tools are offered only to an account that gave Google permission for them (0.162765ms)
+✔ versions compare by number, not by text (1.004434ms)
+✔ Android gets the APK and iPhone gets the IPA (0.294032ms)
+✔ a newer release is offered (0.596958ms)
+✔ Android and iPhone each follow their own updates (0.251077ms)
+✔ an update made only for iPhone is never offered to Android (0.166221ms)
+✔ a release that names no platform is for both, and drafts or test builds are skipped (0.610546ms)
+✔ nothing is offered when the app is up to date (0.120007ms)
+✔ GitHub is asked at most every few hours, unless asked by hand (0.230393ms)
+✔ no network or a GitHub error just means no offer (1.009364ms)
+✔ the browser version never asks (0.263042ms)
+✔ a version the owner said 'later' to is not offered again on its own (0.147223ms)
+✔ only changed or new files are fetched; the rest are copied from the running app (0.603566ms)
+✔ a web update is prepared in its own folder, checked file by file (7.565376ms)
+✔ a file that does not match its fingerprint stops the update and leaves nothing behind (0.963101ms)
+✔ a copied file that differs from the record is downloaded instead (0.645088ms)
+✔ a web update that needs newer native code waits for a full update (0.155767ms)
+✔ the manifest of a release is read from that release's files (0.288934ms)
+✔ the running copy is recognised however its path is written (0.195635ms)
+✔ an update that is already in its folder is not downloaded again (0.168268ms)
+✔ this release needs the new app: phones with the old one get the full download, not a web update (0.22493ms)
+✔ GitHub is asked again after a quarter of an hour, so a new version is noticed the next time Stark opens (0.149641ms)
+✔ an older downloaded copy is reused: only files that differ from it are written (2.114001ms)
+✔ a reused copy whose making was cut off is not trusted again (1.244812ms)
+✔ a spare copy without its record is not used (0.674131ms)
+✔ the update reports its progress, file by file (0.588756ms)
+✔ several files are fetched at the same time (21.26002ms)
+✔ search results come back clean: real links, no ads, no markup (2.152832ms)
+✔ when DuckDuckGo gives nothing, Wikipedia in the query's language is tried (0.482816ms)
+✔ with no way to search, it says so instead of making things up (1.015979ms)
+✔ a page is read as plain text, without scripts, menus or footers (0.90274ms)
+✔ only public web pages can be opened (0.288397ms)
+✔ a long page is cut and says so (1.527068ms)
+✔ a page without an article still loses its scripts, menus and footer (0.406131ms)
+✔ You.com's free search answers first; when its share for today is used up it is left alone (0.662894ms)
+✔ Bing answers when the first two don't (0.374114ms)
+✔ several pages are read a few at a time, long, and one that hangs or fails is passed over (60.2343ms)
+ℹ tests 389
+ℹ suites 0
+ℹ pass 389
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3089.80875
+✔ Copying web assets from www to android/app/src/main/assets/public in 134.79ms
+✔ Creating capacitor.config.json in android/app/src/main/assets in 463.05μs
+✔ copy android in 145.06ms
+✔ Updating Android plugins in 1.52ms
+[info] Found 11 Capacitor plugins for android:
+       @capacitor/app@9.0.2
+       @capacitor/browser@9.0.2
+       @capacitor/filesystem@9.0.0
+       @capacitor/haptics@9.0.0
+       @capacitor/keyboard@9.0.0
+       @capacitor/local-notifications@9.0.1
+       @capacitor/network@9.0.2
+       @capacitor/share@9.0.2
+       @capacitor/splash-screen@9.0.2
+       @capacitor/status-bar@9.0.2
+       stark-llama@1.0.0
+✔ update android in 34.27ms
+[info] Sync finished in 0.199s
+
+Welcome to Gradle 9.8.2!
+
+Here are the highlights of this release:
+ - Java 27 support
+ - Maven mirror settings reuse
+ - Linked problem locations in build output
+
+For more details see https://docs.gradle.org/9.8.2/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :stark-llama
+Checking the license for package NDK (Side by side) 28.2.13676358 in /usr/local/lib/android/sdk/licenses
+License for package NDK (Side by side) 28.2.13676358 accepted.
+Preparing "Install NDK (Side by side) 28.2.13676358 v.28.2.13676358".
+"Install NDK (Side by side) 28.2.13676358 v.28.2.13676358" ready.
+Installing NDK (Side by side) 28.2.13676358 in /usr/local/lib/android/sdk/ndk/28.2.13676358
+"Install NDK (Side by side) 28.2.13676358 v.28.2.13676358" complete.
+"Install NDK (Side by side) 28.2.13676358 v.28.2.13676358" finished.
+
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :capacitor-android:preBuild UP-TO-DATE
+> Task :capacitor-android:preReleaseBuild UP-TO-DATE
+> Task :capacitor-android:mergeReleaseJniLibFolders
+> Task :capacitor-android:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-app:preBuild UP-TO-DATE
+> Task :capacitor-app:preReleaseBuild UP-TO-DATE
+> Task :capacitor-android:copyReleaseJniLibsProjectOnly
+> Task :capacitor-app:mergeReleaseJniLibFolders
+> Task :capacitor-app:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-browser:preBuild UP-TO-DATE
+> Task :capacitor-browser:preReleaseBuild UP-TO-DATE
+> Task :capacitor-app:copyReleaseJniLibsProjectOnly
+> Task :capacitor-browser:mergeReleaseJniLibFolders
+> Task :capacitor-browser:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-filesystem:preBuild UP-TO-DATE
+> Task :capacitor-filesystem:preReleaseBuild UP-TO-DATE
+> Task :capacitor-browser:copyReleaseJniLibsProjectOnly
+> Task :capacitor-filesystem:mergeReleaseJniLibFolders
+> Task :capacitor-filesystem:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-haptics:preBuild UP-TO-DATE
+> Task :capacitor-haptics:preReleaseBuild UP-TO-DATE
+> Task :capacitor-filesystem:copyReleaseJniLibsProjectOnly
+> Task :capacitor-haptics:mergeReleaseJniLibFolders
+> Task :capacitor-haptics:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-keyboard:preBuild UP-TO-DATE
+> Task :capacitor-haptics:copyReleaseJniLibsProjectOnly
+> Task :capacitor-keyboard:preReleaseBuild UP-TO-DATE
+> Task :capacitor-keyboard:mergeReleaseJniLibFolders
+> Task :capacitor-keyboard:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-local-notifications:preBuild UP-TO-DATE
+> Task :capacitor-keyboard:copyReleaseJniLibsProjectOnly
+> Task :capacitor-local-notifications:preReleaseBuild UP-TO-DATE
+> Task :capacitor-local-notifications:mergeReleaseJniLibFolders
+> Task :capacitor-local-notifications:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-local-notifications:copyReleaseJniLibsProjectOnly
+> Task :capacitor-network:preBuild UP-TO-DATE
+> Task :capacitor-network:preReleaseBuild UP-TO-DATE
+> Task :capacitor-network:mergeReleaseJniLibFolders
+> Task :capacitor-network:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-share:preBuild UP-TO-DATE
+> Task :capacitor-share:preReleaseBuild UP-TO-DATE
+> Task :capacitor-network:copyReleaseJniLibsProjectOnly
+> Task :capacitor-share:mergeReleaseJniLibFolders
+> Task :capacitor-share:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-share:copyReleaseJniLibsProjectOnly
+> Task :capacitor-splash-screen:preBuild UP-TO-DATE
+> Task :capacitor-splash-screen:preReleaseBuild UP-TO-DATE
+> Task :capacitor-splash-screen:mergeReleaseJniLibFolders
+> Task :capacitor-splash-screen:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-status-bar:preBuild UP-TO-DATE
+> Task :capacitor-status-bar:preReleaseBuild UP-TO-DATE
+> Task :capacitor-splash-screen:copyReleaseJniLibsProjectOnly
+> Task :capacitor-status-bar:mergeReleaseJniLibFolders
+> Task :capacitor-status-bar:mergeReleaseNativeLibs NO-SOURCE
+> Task :stark-llama:preBuild UP-TO-DATE
+> Task :stark-llama:preReleaseBuild UP-TO-DATE
+> Task :capacitor-status-bar:copyReleaseJniLibsProjectOnly
+
+> Task :stark-llama:configureCMakeRelease[arm64-v8a]
+Checking the license for package CMake 3.22.1 in /usr/local/lib/android/sdk/licenses
+License for package CMake 3.22.1 accepted.
+Preparing "Install CMake 3.22.1 v.3.22.1".
+"Install CMake 3.22.1 v.3.22.1" ready.
+Installing CMake 3.22.1 in /usr/local/lib/android/sdk/cmake/3.22.1
+"Install CMake 3.22.1 v.3.22.1" complete.
+"Install CMake 3.22.1 v.3.22.1" finished.
+C/C++: CMAKE_BUILD_TYPE=Release
+
+> Task :stark-llama:buildCMakeRelease[arm64-v8a]
+> Task :stark-llama:mergeReleaseJniLibFolders
+> Task :capacitor-android:generateReleaseResources
+> Task :capacitor-android:packageReleaseResources
+> Task :capacitor-android:processReleaseNavigationResources
+> Task :stark-llama:mergeReleaseNativeLibs
+> Task :capacitor-android:javaPreCompileRelease
+> Task :capacitor-app:generateReleaseResources
+> Task :capacitor-app:packageReleaseResources
+> Task :capacitor-app:processReleaseNavigationResources
+> Task :capacitor-app:javaPreCompileRelease
+> Task :capacitor-android:parseReleaseLocalResources
+> Task :capacitor-browser:generateReleaseResources
+> Task :capacitor-app:parseReleaseLocalResources
+> Task :capacitor-app:generateReleaseRFile
+> Task :capacitor-android:generateReleaseRFile
+> Task :stark-llama:copyReleaseJniLibsProjectOnly
+> Task :capacitor-browser:packageReleaseResources
+> Task :capacitor-android:compileReleaseKotlin NO-SOURCE
+> Task :app:mergeReleaseNativeLibs
+
+> Task :capacitor-android:compileReleaseJavaWithJavac
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :capacitor-browser:processReleaseNavigationResources
+> Task :capacitor-browser:javaPreCompileRelease
+> Task :capacitor-filesystem:generateReleaseResources
+> Task :app:stripReleaseDebugSymbols
+> Task :capacitor-browser:parseReleaseLocalResources
+> Task :capacitor-filesystem:packageReleaseResources
+> Task :capacitor-android:bundleLibCompileToJarRelease
+> Task :capacitor-app:compileReleaseKotlin NO-SOURCE
+> Task :app:extractReleaseNativeSymbolTables
+> Task :capacitor-app:compileReleaseJavaWithJavac
+> Task :capacitor-app:bundleLibRuntimeToDirRelease
+> Task :capacitor-filesystem:processReleaseNavigationResources
+> Task :capacitor-browser:generateReleaseRFile
+> Task :capacitor-browser:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-filesystem:parseReleaseLocalResources
+> Task :capacitor-browser:compileReleaseJavaWithJavac
+> Task :capacitor-browser:bundleLibRuntimeToDirRelease
+> Task :capacitor-filesystem:generateReleaseRFile
+> Task :app:mergeReleaseNativeDebugMetadata
+> Task :capacitor-filesystem:javaPreCompileRelease
+> Task :capacitor-haptics:generateReleaseResources
+> Task :capacitor-haptics:packageReleaseResources
+> Task :capacitor-haptics:processReleaseNavigationResources
+> Task :capacitor-haptics:parseReleaseLocalResources
+> Task :capacitor-haptics:generateReleaseRFile
+> Task :capacitor-haptics:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-haptics:javaPreCompileRelease
+> Task :capacitor-haptics:compileReleaseJavaWithJavac
+> Task :capacitor-keyboard:generateReleaseResources
+> Task :capacitor-haptics:bundleLibRuntimeToDirRelease
+> Task :capacitor-keyboard:packageReleaseResources
+> Task :capacitor-keyboard:processReleaseNavigationResources
+> Task :capacitor-keyboard:javaPreCompileRelease
+> Task :capacitor-local-notifications:generateReleaseResources
+> Task :capacitor-keyboard:parseReleaseLocalResources
+> Task :capacitor-local-notifications:packageReleaseResources
+> Task :capacitor-local-notifications:processReleaseNavigationResources
+> Task :capacitor-keyboard:generateReleaseRFile
+> Task :capacitor-keyboard:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-local-notifications:parseReleaseLocalResources
+> Task :capacitor-keyboard:compileReleaseJavaWithJavac
+> Task :capacitor-keyboard:bundleLibRuntimeToDirRelease
+> Task :capacitor-local-notifications:javaPreCompileRelease
+> Task :capacitor-network:generateReleaseResources
+> Task :capacitor-local-notifications:generateReleaseRFile
+> Task :capacitor-network:packageReleaseResources
+> Task :capacitor-network:processReleaseNavigationResources
+> Task :capacitor-network:javaPreCompileRelease
+> Task :capacitor-network:parseReleaseLocalResources
+> Task :capacitor-share:generateReleaseResources
+> Task :capacitor-network:generateReleaseRFile
+> Task :capacitor-share:packageReleaseResources
+> Task :capacitor-network:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-network:compileReleaseJavaWithJavac
+> Task :capacitor-share:processReleaseNavigationResources
+> Task :capacitor-network:bundleLibRuntimeToDirRelease
+> Task :capacitor-share:parseReleaseLocalResources
+> Task :capacitor-share:generateReleaseRFile
+> Task :capacitor-share:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-share:javaPreCompileRelease
+> Task :capacitor-share:compileReleaseJavaWithJavac
+> Task :capacitor-share:bundleLibRuntimeToDirRelease
+> Task :capacitor-splash-screen:generateReleaseResources
+> Task :capacitor-splash-screen:packageReleaseResources
+> Task :capacitor-splash-screen:processReleaseNavigationResources
+> Task :capacitor-splash-screen:parseReleaseLocalResources
+> Task :capacitor-splash-screen:generateReleaseRFile
+> Task :capacitor-splash-screen:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-splash-screen:javaPreCompileRelease
+> Task :capacitor-splash-screen:compileReleaseJavaWithJavac
+> Task :capacitor-splash-screen:bundleLibRuntimeToDirRelease
+> Task :capacitor-status-bar:generateReleaseResources
+> Task :capacitor-status-bar:packageReleaseResources
+> Task :capacitor-status-bar:processReleaseNavigationResources
+> Task :capacitor-status-bar:parseReleaseLocalResources
+> Task :capacitor-status-bar:generateReleaseRFile
+> Task :capacitor-status-bar:compileReleaseKotlin NO-SOURCE
+> Task :capacitor-status-bar:javaPreCompileRelease
+> Task :capacitor-status-bar:compileReleaseJavaWithJavac
+> Task :stark-llama:generateReleaseResources
+> Task :capacitor-status-bar:bundleLibRuntimeToDirRelease
+> Task :stark-llama:packageReleaseResources
+> Task :stark-llama:processReleaseNavigationResources
+> Task :stark-llama:parseReleaseLocalResources
+> Task :stark-llama:generateReleaseRFile
+> Task :stark-llama:compileReleaseKotlin NO-SOURCE
+> Task :stark-llama:javaPreCompileRelease
+> Task :stark-llama:compileReleaseJavaWithJavac
+> Task :stark-llama:bundleLibRuntimeToDirRelease
+> Task :capacitor-android:bundleLibRuntimeToDirRelease
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:processReleaseNavigationResources
+> Task :app:parseReleaseLocalResources
+> Task :app:generateReleaseRFile
+> Task :capacitor-app:bundleLibCompileToJarRelease
+> Task :capacitor-browser:bundleLibCompileToJarRelease
+> Task :capacitor-haptics:bundleLibCompileToJarRelease
+> Task :capacitor-keyboard:bundleLibCompileToJarRelease
+> Task :capacitor-network:bundleLibCompileToJarRelease
+> Task :capacitor-share:bundleLibCompileToJarRelease
+> Task :capacitor-splash-screen:bundleLibCompileToJarRelease
+> Task :capacitor-status-bar:bundleLibCompileToJarRelease
+> Task :stark-llama:bundleLibCompileToJarRelease
+> Task :app:javaPreCompileRelease
+> Task :capacitor-android:writeReleaseAarMetadata
+> Task :capacitor-app:writeReleaseAarMetadata
+> Task :capacitor-browser:writeReleaseAarMetadata
+> Task :capacitor-filesystem:writeReleaseAarMetadata
+> Task :capacitor-haptics:writeReleaseAarMetadata
+> Task :capacitor-keyboard:writeReleaseAarMetadata
+> Task :capacitor-local-notifications:writeReleaseAarMetadata
+> Task :capacitor-network:writeReleaseAarMetadata
+> Task :capacitor-share:writeReleaseAarMetadata
+> Task :capacitor-splash-screen:writeReleaseAarMetadata
+> Task :capacitor-status-bar:writeReleaseAarMetadata
+> Task :stark-llama:writeReleaseAarMetadata
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:compileReleaseNavigationResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :capacitor-android:extractDeepLinksRelease
+> Task :capacitor-android:processReleaseManifest
+> Task :capacitor-app:extractDeepLinksRelease
+> Task :capacitor-app:processReleaseManifest
+> Task :capacitor-browser:extractDeepLinksRelease
+> Task :capacitor-browser:processReleaseManifest
+> Task :capacitor-filesystem:extractDeepLinksRelease
+> Task :capacitor-filesystem:processReleaseManifest
+> Task :capacitor-haptics:extractDeepLinksRelease
+> Task :capacitor-haptics:processReleaseManifest
+> Task :capacitor-keyboard:extractDeepLinksRelease
+> Task :capacitor-keyboard:processReleaseManifest
+> Task :capacitor-local-notifications:extractDeepLinksRelease
+> Task :capacitor-local-notifications:processReleaseManifest
+> Task :capacitor-network:extractDeepLinksRelease
+> Task :capacitor-network:processReleaseManifest
+> Task :capacitor-share:extractDeepLinksRelease
+> Task :capacitor-share:processReleaseManifest
+> Task :capacitor-splash-screen:extractDeepLinksRelease
+> Task :capacitor-splash-screen:processReleaseManifest
+> Task :capacitor-status-bar:extractDeepLinksRelease
+> Task :capacitor-status-bar:processReleaseManifest
+> Task :stark-llama:extractDeepLinksRelease
+> Task :stark-llama:processReleaseManifest
+
+> Task :app:processReleaseMainManifest
+/home/runner/work/stark-app/stark-app/android/app/src/main/AndroidManifest.xml:6:9-41 Warning:
+	android:extractNativeLibs should not be specified in this source AndroidManifest.xml file. See https://d.android.com/guide/topics/manifest/application-element#extractNativeLibs for more information.
+The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml file and update the build file accordingly. See https://d.android.com/studio/build/agp-upgrade-assistant for more information.
+
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :capacitor-android:mapReleaseSourceSetPaths
+> Task :capacitor-android:compileReleaseLibraryResources
+> Task :capacitor-app:mapReleaseSourceSetPaths
+> Task :capacitor-app:compileReleaseLibraryResources
+> Task :capacitor-browser:mapReleaseSourceSetPaths
+> Task :capacitor-browser:compileReleaseLibraryResources
+> Task :capacitor-filesystem:mapReleaseSourceSetPaths
+> Task :capacitor-filesystem:compileReleaseLibraryResources
+> Task :capacitor-haptics:mapReleaseSourceSetPaths
+> Task :capacitor-haptics:compileReleaseLibraryResources
+> Task :capacitor-keyboard:mapReleaseSourceSetPaths
+> Task :capacitor-keyboard:compileReleaseLibraryResources
+> Task :capacitor-local-notifications:mapReleaseSourceSetPaths
+> Task :capacitor-local-notifications:compileReleaseLibraryResources
+> Task :capacitor-network:mapReleaseSourceSetPaths
+> Task :capacitor-network:compileReleaseLibraryResources
+> Task :capacitor-share:mapReleaseSourceSetPaths
+> Task :capacitor-share:compileReleaseLibraryResources
+> Task :app:mergeReleaseResources
+> Task :capacitor-splash-screen:mapReleaseSourceSetPaths
+> Task :capacitor-splash-screen:compileReleaseLibraryResources
+> Task :capacitor-status-bar:mapReleaseSourceSetPaths
+> Task :capacitor-status-bar:compileReleaseLibraryResources
+> Task :stark-llama:mapReleaseSourceSetPaths
+> Task :stark-llama:compileReleaseLibraryResources
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseResources
+> Task :capacitor-android:prepareReleaseArtProfile
+> Task :capacitor-app:prepareReleaseArtProfile
+> Task :capacitor-browser:prepareReleaseArtProfile
+> Task :capacitor-filesystem:prepareReleaseArtProfile
+> Task :capacitor-haptics:prepareReleaseArtProfile
+> Task :capacitor-keyboard:prepareReleaseArtProfile
+> Task :capacitor-local-notifications:prepareReleaseArtProfile
+> Task :capacitor-network:prepareReleaseArtProfile
+> Task :capacitor-share:prepareReleaseArtProfile
+> Task :capacitor-splash-screen:prepareReleaseArtProfile
+> Task :capacitor-status-bar:prepareReleaseArtProfile
+> Task :stark-llama:prepareReleaseArtProfile
+> Task :app:mergeReleaseArtProfile
+> Task :capacitor-app:bundleLibRuntimeToJarRelease
+> Task :capacitor-browser:bundleLibRuntimeToJarRelease
+> Task :capacitor-haptics:bundleLibRuntimeToJarRelease
+> Task :capacitor-keyboard:bundleLibRuntimeToJarRelease
+> Task :capacitor-network:bundleLibRuntimeToJarRelease
+> Task :capacitor-share:bundleLibRuntimeToJarRelease
+> Task :capacitor-splash-screen:bundleLibRuntimeToJarRelease
+> Task :capacitor-status-bar:bundleLibRuntimeToJarRelease
+> Task :stark-llama:bundleLibRuntimeToJarRelease
+> Task :capacitor-android:bundleLibRuntimeToJarRelease
+> Task :capacitor-filesystem:compileReleaseKotlin
+> Task :capacitor-filesystem:compileReleaseJavaWithJavac NO-SOURCE
+> Task :capacitor-filesystem:bundleLibRuntimeToDirRelease
+> Task :capacitor-local-notifications:compileReleaseKotlin
+> Task :capacitor-local-notifications:compileReleaseJavaWithJavac NO-SOURCE
+> Task :capacitor-local-notifications:bundleLibRuntimeToDirRelease
+> Task :capacitor-filesystem:bundleLibCompileToJarRelease
+> Task :capacitor-local-notifications:bundleLibCompileToJarRelease
+> Task :app:compileReleaseKotlin NO-SOURCE
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:dexBuilderRelease
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-android:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-filesystem:bundleLibRuntimeToJarRelease
+> Task :capacitor-local-notifications:bundleLibRuntimeToJarRelease
+> Task :capacitor-android:mergeReleaseAssets
+> Task :capacitor-app:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-app:mergeReleaseAssets
+> Task :capacitor-browser:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-browser:mergeReleaseAssets
+> Task :capacitor-filesystem:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-filesystem:mergeReleaseAssets
+> Task :capacitor-haptics:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-haptics:mergeReleaseAssets
+> Task :capacitor-keyboard:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-keyboard:mergeReleaseAssets
+> Task :capacitor-local-notifications:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-local-notifications:mergeReleaseAssets
+> Task :capacitor-network:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-network:mergeReleaseAssets
+> Task :capacitor-share:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-share:mergeReleaseAssets
+> Task :capacitor-splash-screen:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-splash-screen:mergeReleaseAssets
+> Task :capacitor-status-bar:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-status-bar:mergeReleaseAssets
+> Task :stark-llama:generateReleaseAssets UP-TO-DATE
+> Task :stark-llama:mergeReleaseAssets
+> Task :app:mergeReleaseAssets
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:extractProguardFiles
+> Task :capacitor-android:processReleaseJavaRes
+> Task :capacitor-android:createFullJarRelease
+> Task :capacitor-android:extractProguardFiles
+> Task :capacitor-android:generateReleaseLintModel
+> Task :capacitor-app:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-app:createFullJarRelease
+> Task :capacitor-android:prepareLintJarForPublish
+> Task :capacitor-app:extractProguardFiles
+> Task :capacitor-app:generateReleaseLintModel
+> Task :capacitor-app:prepareLintJarForPublish
+> Task :app:mergeExtDexRelease
+> Task :capacitor-browser:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-browser:createFullJarRelease
+> Task :capacitor-browser:extractProguardFiles
+> Task :app:compressReleaseAssets
+> Task :capacitor-browser:generateReleaseLintModel
+> Task :capacitor-browser:prepareLintJarForPublish
+> Task :capacitor-filesystem:processReleaseJavaRes
+> Task :capacitor-filesystem:createFullJarRelease
+> Task :capacitor-filesystem:extractProguardFiles
+> Task :capacitor-filesystem:generateReleaseLintModel
+> Task :capacitor-filesystem:prepareLintJarForPublish
+> Task :capacitor-haptics:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-haptics:createFullJarRelease
+> Task :capacitor-haptics:extractProguardFiles
+> Task :capacitor-haptics:generateReleaseLintModel
+> Task :capacitor-haptics:prepareLintJarForPublish
+> Task :capacitor-keyboard:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-keyboard:createFullJarRelease
+> Task :capacitor-keyboard:extractProguardFiles
+> Task :capacitor-keyboard:generateReleaseLintModel
+> Task :capacitor-keyboard:prepareLintJarForPublish
+> Task :capacitor-local-notifications:processReleaseJavaRes
+> Task :capacitor-local-notifications:createFullJarRelease
+> Task :capacitor-local-notifications:extractProguardFiles
+> Task :capacitor-local-notifications:generateReleaseLintModel
+> Task :capacitor-local-notifications:prepareLintJarForPublish
+> Task :capacitor-network:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-network:createFullJarRelease
+> Task :capacitor-network:extractProguardFiles
+> Task :capacitor-network:generateReleaseLintModel
+> Task :capacitor-network:prepareLintJarForPublish
+> Task :capacitor-share:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-share:createFullJarRelease
+> Task :capacitor-share:extractProguardFiles
+> Task :capacitor-share:generateReleaseLintModel
+> Task :capacitor-share:prepareLintJarForPublish
+> Task :capacitor-splash-screen:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-splash-screen:createFullJarRelease
+> Task :capacitor-splash-screen:extractProguardFiles
+> Task :capacitor-splash-screen:generateReleaseLintModel
+> Task :capacitor-splash-screen:prepareLintJarForPublish
+> Task :capacitor-status-bar:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-status-bar:createFullJarRelease
+> Task :capacitor-status-bar:extractProguardFiles
+> Task :capacitor-status-bar:generateReleaseLintModel
+> Task :capacitor-status-bar:prepareLintJarForPublish
+> Task :stark-llama:processReleaseJavaRes NO-SOURCE
+> Task :stark-llama:createFullJarRelease
+> Task :stark-llama:extractProguardFiles
+> Task :stark-llama:generateReleaseLintModel
+> Task :stark-llama:prepareLintJarForPublish
+> Task :capacitor-app:checkReleaseAarMetadata
+> Task :app:generateReleaseLintVitalReportModel
+> Task :capacitor-app:extractDeepLinksForAarRelease
+> Task :capacitor-app:extractReleaseAnnotations
+> Task :capacitor-app:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-app:mergeReleaseConsumerProguardFiles
+> Task :capacitor-browser:checkReleaseAarMetadata
+> Task :capacitor-browser:extractDeepLinksForAarRelease
+> Task :capacitor-app:mergeReleaseJavaResource
+> Task :capacitor-browser:extractReleaseAnnotations
+> Task :capacitor-app:syncReleaseLibJars
+> Task :capacitor-app:bundleReleaseLocalLintAar
+> Task :capacitor-browser:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-browser:mergeReleaseConsumerProguardFiles
+> Task :capacitor-browser:mergeReleaseJavaResource
+> Task :capacitor-filesystem:checkReleaseAarMetadata
+> Task :capacitor-browser:syncReleaseLibJars
+> Task :capacitor-browser:bundleReleaseLocalLintAar
+> Task :capacitor-filesystem:extractDeepLinksForAarRelease
+> Task :capacitor-filesystem:extractReleaseAnnotations
+> Task :capacitor-filesystem:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-filesystem:mergeReleaseConsumerProguardFiles
+> Task :capacitor-haptics:extractDeepLinksForAarRelease
+> Task :capacitor-haptics:checkReleaseAarMetadata
+> Task :capacitor-haptics:extractReleaseAnnotations
+> Task :capacitor-haptics:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-haptics:mergeReleaseConsumerProguardFiles
+> Task :capacitor-haptics:mergeReleaseJavaResource
+> Task :capacitor-keyboard:checkReleaseAarMetadata
+> Task :capacitor-haptics:syncReleaseLibJars
+> Task :capacitor-haptics:bundleReleaseLocalLintAar
+> Task :capacitor-filesystem:mergeReleaseJavaResource
+> Task :capacitor-filesystem:syncReleaseLibJars
+> Task :capacitor-filesystem:bundleReleaseLocalLintAar
+> Task :capacitor-keyboard:extractDeepLinksForAarRelease
+> Task :capacitor-keyboard:extractReleaseAnnotations
+> Task :capacitor-keyboard:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-keyboard:mergeReleaseConsumerProguardFiles
+> Task :capacitor-keyboard:mergeReleaseJavaResource
+> Task :capacitor-keyboard:syncReleaseLibJars
+> Task :capacitor-local-notifications:checkReleaseAarMetadata
+> Task :capacitor-keyboard:bundleReleaseLocalLintAar
+> Task :capacitor-local-notifications:extractDeepLinksForAarRelease
+> Task :capacitor-local-notifications:extractReleaseAnnotations
+> Task :capacitor-local-notifications:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-local-notifications:mergeReleaseConsumerProguardFiles
+> Task :capacitor-network:extractDeepLinksForAarRelease
+> Task :capacitor-local-notifications:mergeReleaseJavaResource
+> Task :capacitor-network:checkReleaseAarMetadata
+> Task :capacitor-network:extractReleaseAnnotations
+> Task :capacitor-local-notifications:syncReleaseLibJars
+> Task :capacitor-local-notifications:bundleReleaseLocalLintAar
+> Task :capacitor-network:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-network:mergeReleaseConsumerProguardFiles
+> Task :capacitor-network:mergeReleaseJavaResource
+> Task :capacitor-share:extractDeepLinksForAarRelease
+> Task :capacitor-share:checkReleaseAarMetadata
+> Task :capacitor-network:syncReleaseLibJars
+> Task :capacitor-network:bundleReleaseLocalLintAar
+> Task :capacitor-share:extractReleaseAnnotations
+> Task :capacitor-share:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-share:mergeReleaseConsumerProguardFiles
+> Task :capacitor-share:mergeReleaseJavaResource
+> Task :capacitor-splash-screen:extractDeepLinksForAarRelease
+> Task :capacitor-splash-screen:checkReleaseAarMetadata
+> Task :capacitor-share:syncReleaseLibJars
+> Task :capacitor-share:bundleReleaseLocalLintAar
+> Task :capacitor-splash-screen:extractReleaseAnnotations
+> Task :capacitor-splash-screen:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-splash-screen:mergeReleaseConsumerProguardFiles
+> Task :capacitor-splash-screen:mergeReleaseJavaResource
+> Task :capacitor-status-bar:checkReleaseAarMetadata
+> Task :capacitor-splash-screen:syncReleaseLibJars
+> Task :capacitor-splash-screen:bundleReleaseLocalLintAar
+> Task :capacitor-status-bar:extractDeepLinksForAarRelease
+> Task :capacitor-status-bar:extractReleaseAnnotations
+> Task :capacitor-status-bar:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-status-bar:mergeReleaseConsumerProguardFiles
+> Task :capacitor-status-bar:mergeReleaseJavaResource
+> Task :stark-llama:checkReleaseAarMetadata
+> Task :capacitor-status-bar:syncReleaseLibJars
+> Task :capacitor-status-bar:bundleReleaseLocalLintAar
+> Task :stark-llama:extractDeepLinksForAarRelease
+> Task :stark-llama:extractReleaseAnnotations
+> Task :stark-llama:mergeReleaseGeneratedProguardFiles
+> Task :stark-llama:mergeReleaseConsumerProguardFiles
+> Task :stark-llama:mergeReleaseJavaResource
+> Task :capacitor-android:checkReleaseAarMetadata
+> Task :stark-llama:syncReleaseLibJars
+> Task :stark-llama:bundleReleaseLocalLintAar
+> Task :capacitor-android:extractDeepLinksForAarRelease
+> Task :capacitor-android:extractReleaseAnnotations
+> Task :capacitor-android:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-android:mergeReleaseConsumerProguardFiles
+> Task :capacitor-android:mergeReleaseJavaResource
+> Task :capacitor-android:syncReleaseLibJars
+> Task :capacitor-android:bundleReleaseLocalLintAar
+> Task :capacitor-android:writeReleaseLintModelMetadata
+> Task :capacitor-app:writeReleaseLintModelMetadata
+> Task :capacitor-browser:writeReleaseLintModelMetadata
+> Task :capacitor-filesystem:writeReleaseLintModelMetadata
+> Task :capacitor-haptics:writeReleaseLintModelMetadata
+> Task :capacitor-keyboard:writeReleaseLintModelMetadata
+> Task :capacitor-local-notifications:writeReleaseLintModelMetadata
+> Task :capacitor-network:writeReleaseLintModelMetadata
+> Task :capacitor-share:writeReleaseLintModelMetadata
+> Task :capacitor-splash-screen:writeReleaseLintModelMetadata
+> Task :capacitor-status-bar:writeReleaseLintModelMetadata
+> Task :stark-llama:writeReleaseLintModelMetadata
+> Task :capacitor-android:generateReleaseLintVitalModel
+> Task :capacitor-app:generateReleaseLintVitalModel
+> Task :capacitor-browser:generateReleaseLintVitalModel
+> Task :capacitor-filesystem:generateReleaseLintVitalModel
+> Task :capacitor-haptics:generateReleaseLintVitalModel
+> Task :capacitor-keyboard:generateReleaseLintVitalModel
+> Task :capacitor-local-notifications:generateReleaseLintVitalModel
+> Task :capacitor-network:generateReleaseLintVitalModel
+> Task :capacitor-share:generateReleaseLintVitalModel
+> Task :capacitor-splash-screen:generateReleaseLintVitalModel
+> Task :app:mergeDexRelease
+> Task :capacitor-status-bar:generateReleaseLintVitalModel
+> Task :stark-llama:generateReleaseLintVitalModel
+> Task :app:processReleaseJavaRes NO-SOURCE
+> Task :app:compileReleaseArtProfile
+> Task :app:optimizeReleaseResources
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :capacitor-android:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-android:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-android:bundleReleaseAar
+> Task :capacitor-android:mergeReleaseResources
+> Task :app:mergeReleaseJavaResource
+> Task :capacitor-app:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-android:verifyReleaseResources
+> Task :capacitor-android:assembleRelease
+> Task :capacitor-app:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-app:mergeReleaseResources
+> Task :capacitor-app:bundleReleaseAar
+> Task :capacitor-browser:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-browser:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-browser:bundleReleaseAar
+> Task :capacitor-browser:mergeReleaseResources
+> Task :capacitor-app:verifyReleaseResources
+> Task :capacitor-app:assembleRelease
+> Task :capacitor-filesystem:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-filesystem:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-filesystem:bundleReleaseAar
+> Task :capacitor-browser:verifyReleaseResources
+> Task :capacitor-filesystem:mergeReleaseResources
+> Task :capacitor-browser:assembleRelease
+> Task :capacitor-haptics:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-haptics:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-haptics:bundleReleaseAar
+> Task :capacitor-haptics:mergeReleaseResources
+> Task :capacitor-filesystem:verifyReleaseResources
+> Task :capacitor-filesystem:assembleRelease
+> Task :capacitor-keyboard:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-keyboard:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-keyboard:bundleReleaseAar
+> Task :capacitor-haptics:verifyReleaseResources
+> Task :capacitor-keyboard:mergeReleaseResources
+> Task :capacitor-haptics:assembleRelease
+> Task :capacitor-local-notifications:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-app:lintVitalAnalyzeRelease
+> Task :capacitor-local-notifications:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-local-notifications:bundleReleaseAar
+> Task :capacitor-keyboard:verifyReleaseResources
+> Task :capacitor-local-notifications:mergeReleaseResources
+> Task :capacitor-keyboard:assembleRelease
+> Task :capacitor-network:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-network:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-network:bundleReleaseAar
+> Task :capacitor-network:mergeReleaseResources
+> Task :capacitor-browser:lintVitalAnalyzeRelease
+> Task :capacitor-local-notifications:verifyReleaseResources
+> Task :capacitor-local-notifications:assembleRelease
+> Task :capacitor-share:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-share:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-share:bundleReleaseAar
+> Task :capacitor-share:mergeReleaseResources
+> Task :capacitor-network:verifyReleaseResources
+> Task :capacitor-network:assembleRelease
+> Task :capacitor-splash-screen:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-splash-screen:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-splash-screen:bundleReleaseAar
+> Task :capacitor-splash-screen:mergeReleaseResources
+> Task :capacitor-share:verifyReleaseResources
+> Task :capacitor-share:assembleRelease
+> Task :capacitor-status-bar:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-status-bar:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-status-bar:bundleReleaseAar
+> Task :capacitor-status-bar:mergeReleaseResources
+> Task :capacitor-splash-screen:verifyReleaseResources
+> Task :capacitor-splash-screen:assembleRelease
+> Task :capacitor-android:lintVitalAnalyzeRelease
+> Task :stark-llama:stripReleaseDebugSymbols
+> Task :stark-llama:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-status-bar:verifyReleaseResources
+> Task :capacitor-haptics:lintVitalAnalyzeRelease
+> Task :stark-llama:bundleReleaseAar
+> Task :capacitor-status-bar:assembleRelease
+> Task :stark-llama:mergeReleaseResources
+> Task :stark-llama:verifyReleaseResources
+> Task :stark-llama:assembleRelease
+> Task :capacitor-keyboard:lintVitalAnalyzeRelease
+> Task :capacitor-filesystem:lintVitalAnalyzeRelease
+> Task :capacitor-network:lintVitalAnalyzeRelease
+> Task :capacitor-share:lintVitalAnalyzeRelease
+> Task :capacitor-splash-screen:lintVitalAnalyzeRelease
+> Task :capacitor-local-notifications:lintVitalAnalyzeRelease
+> Task :capacitor-status-bar:lintVitalAnalyzeRelease
+> Task :stark-llama:lintVitalAnalyzeRelease
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+
+[Incubating] Problems report is available at: file:///home/runner/work/stark-app/stark-app/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 3m 39s
+511 actionable tasks: 511 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
+native libraries in the app:
+  1253544  1981-01-01 01:01   lib/arm64-v8a/libc++_shared.so
+   850296  1981-01-01 01:01   lib/arm64-v8a/libggml-base.so
+   915024  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv8.0_1.so
+   936152  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv8.2_1.so
+   935240  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv8.2_2.so
+   947864  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv8.6_1.so
+   973400  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv9.0_1.so
+   973400  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv9.2_1.so
+   973416  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu-android_armv9.2_2.so
+    55896  1981-01-01 01:01   lib/arm64-v8a/libggml.so
+  4742168  1981-01-01 01:01   lib/arm64-v8a/libllama.so
+    48264  1981-01-01 01:01   lib/arm64-v8a/libstark-llama.so
